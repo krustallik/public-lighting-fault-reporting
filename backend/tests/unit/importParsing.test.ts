@@ -11,18 +11,24 @@ describe('import source parser', () => {
     expect(rows.every((row) => row.payload === null)).toBe(true);
   });
 
-  it('parses quoted CSV commas, quotes, CRLF and embedded newlines while retaining field presence', () => {
+  it('reads only id and coordinates; extra legacy columns are ignored, not errors', () => {
     const rows = parseImportBuffer(
-      Buffer.from('inventory_number,latitude,longitude,address,external_id\r\n" LP-1 ",48.1,17.1,"Main, ""East""\r\nSecond",EXT-9'),
+      Buffer.from('inventory_number,latitude,longitude,address,external_id,district,lamp_type,status\r\n" LP-1 ",48.1,17.1,"Main, ""East""\r\nSecond",EXT-9,D1,LED,broken'),
       'text/csv', 'points.csv'
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ rowIndex: 1, inventoryNumber: 'LP-1' });
-    expect(rows[0].payload).toMatchObject({
-      inventory_number: 'LP-1', latitude: 48.1, longitude: 17.1,
-      address: 'Main, "East"\r\nSecond', external_id: 'EXT-9',
-    });
-    expect(rows[0].payload?.present).toContain('external_id');
+    expect(rows[0].errorCode).toBeUndefined();
+    expect(rows[0].payload).toEqual({ inventory_number: 'LP-1', latitude: 48.1, longitude: 17.1 });
+  });
+
+  it('keeps a text pole id with a comma and spaces intact', () => {
+    const rows = parseImportBuffer(
+      Buffer.from('inventory_number,latitude,longitude\n"SOL 001, Aténska",48.758672,21.262478\n'),
+      'text/csv', 'points.csv'
+    );
+    expect(rows[0].inventoryNumber).toBe('SOL 001, Aténska');
+    expect(rows[0].payload?.inventory_number).toBe('SOL 001, Aténska');
   });
 
   it('keeps malformed source records as row failures instead of filtering them out', () => {
@@ -50,39 +56,16 @@ describe('import source parser', () => {
     expect(rows[2]).toMatchObject({ rowIndex: 3, inventoryNumber: 'LP-AFTER-HASH' });
   });
 
-  it('keeps inventory_number and external_id independent in JSON', () => {
+  it('requires inventory_number in JSON and ignores other properties', () => {
     const rows = parseImportBuffer(
       Buffer.from(JSON.stringify([
-        { inventory_number: 'LP-2', external_id: 'EXT-2', lat: 48.2, lon: 17.2, lampType: 'LED' },
+        { inventory_number: 'LP-2', external_id: 'EXT-2', lat: 48.2, lon: 17.2, lampType: 'LED', status: 'nonsense' },
         { external_id: 'EXT-ONLY', lat: 48.3, lon: 17.3 },
       ])),
       'application/json', 'points.json'
     );
-    expect(rows[0].payload).toMatchObject({ inventory_number: 'LP-2', external_id: 'EXT-2', latitude: 48.2, longitude: 17.2, lamp_type: 'LED' });
+    expect(rows[0].payload).toEqual({ inventory_number: 'LP-2', latitude: 48.2, longitude: 17.2 });
     expect(rows[1]).toMatchObject({ errorCode: 'missing_inventory_number' });
-  });
-
-  it('distinguishes absent fields from explicit empty and null values in JSON and CSV', () => {
-    const jsonRows = parseImportBuffer(
-      Buffer.from(JSON.stringify([
-        { inventory_number: 'A-1', latitude: 48, longitude: 17 },
-        { inventory_number: 'A-2', latitude: 48, longitude: 17, address: '', external_id: null },
-      ])),
-      'application/json', 'presence.json'
-    );
-    expect(jsonRows[0].payload?.present).not.toContain('address');
-    expect(jsonRows[0].payload?.present).not.toContain('external_id');
-    expect(jsonRows[1].payload?.present).toContain('address');
-    expect(jsonRows[1].payload?.address).toBeNull();
-    expect(jsonRows[1].payload?.present).toContain('external_id');
-    expect(jsonRows[1].payload?.external_id).toBeNull();
-
-    const csvRows = parseImportBuffer(
-      Buffer.from('inventory_number,latitude,longitude,address\nA-3,48,17,\n'),
-      'text/csv', 'presence.csv'
-    );
-    expect(csvRows[0].payload?.present).toContain('address');
-    expect(csvRows[0].payload?.address).toBeNull();
   });
 
   it('reads GeoJSON Point coordinates as longitude then latitude', () => {
@@ -97,7 +80,6 @@ describe('import source parser', () => {
       })),
       'application/geo+json', 'points.geojson'
     );
-    expect(rows[0].payload).toMatchObject({ inventory_number: 'LP-3', external_id: 'LEGACY-3', latitude: 48.3, longitude: 17.3, address: null });
-    expect(rows[0].payload?.present).toContain('address');
+    expect(rows[0].payload).toEqual({ inventory_number: 'LP-3', latitude: 48.3, longitude: 17.3 });
   });
 });

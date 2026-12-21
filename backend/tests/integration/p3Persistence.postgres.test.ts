@@ -1,47 +1,32 @@
 import { spawn } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const { reverseGeocodeMock } = vi.hoisted(() => ({ reverseGeocodeMock: vi.fn() }));
-vi.mock('../../src/services/geocoding.service.js', () => ({ reverseGeocode: reverseGeocodeMock }));
-
 import { pool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { canonicalizeInventoryNumber } from '../../src/domain/inventoryIdentity.js';
-import { getLightPointsInViewport, createLightPoint, deleteLightPoint, updateLightPoint, ensureLightPointAddress, geocodePendingLightPoints } from '../../src/services/lightPoints.service.js';
+import { getLightPointsInViewport, createLightPoint, deleteLightPoint, updateLightPoint } from '../../src/services/lightPoints.service.js';
 import { buildImportPreview, confirmImport, getImportBatch, getImportPreviewPage, listImportBatchRows, parseImportSource } from '../../src/services/streetLightsImport.service.js';
 import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
-import { postgresLightPointAddressRepository } from '../../src/services/lightPointAddressRepository.js';
-import { config } from '../../src/config/index.js';
 
 const enabled = process.env.P3_POSTGRES_INTEGRATION === 'true';
 const prefix = `p3-integration-${process.pid}-${Date.now()}-`;
 let adminId = 0;
 let workerStarted = false;
-const mutableGeocodingConfig = config.geocoding as unknown as { autoGeocode: boolean };
 
-function enableAutomaticGeocoding(): () => void {
-  const previous = mutableGeocodingConfig.autoGeocode;
-  mutableGeocodingConfig.autoGeocode = true;
-  return () => { mutableGeocodingConfig.autoGeocode = previous; };
-}
-
-function mockGeocodedAddress(address: string): void {
-  reverseGeocodeMock.mockResolvedValue({
-    address, latitude: 48.75, longitude: 21.25, source: 'nominatim',
-  });
-}
-
-async function insertFixture(inventoryNumber: string, values: {
-  externalId?: string | null; longitude?: number; latitude?: number; address?: string | null;
-  district?: string | null; lampType?: string | null; status?: 'active' | 'inactive' | 'maintenance';
-} = {}): Promise<number> {
+async function insertFixture(inventoryNumber: string, values: { longitude?: number; latitude?: number } = {}): Promise<number> {
   const { rows } = await pool.query<{ id: number }>(
-    `INSERT INTO light_points(inventory_number, external_id, geom, address, district, lamp_type, status)
-     VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326), $5, $6, $7, $8) RETURNING id`,
-    [inventoryNumber, values.externalId ?? null, values.longitude ?? 21.25, values.latitude ?? 48.75,
-      values.address ?? null, values.district ?? null, values.lampType ?? null, values.status ?? 'active']
+    `INSERT INTO light_points(inventory_number, geom)
+     VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326)) RETURNING id`,
+    [inventoryNumber, values.longitude ?? 21.25, values.latitude ?? 48.75]
   );
   return rows[0].id;
+}
+
+async function coordinatesOf(id: number): Promise<{ longitude: number; latitude: number; updated_at: Date }> {
+  const { rows } = await pool.query<{ longitude: number; latitude: number; updated_at: Date }>(
+    'SELECT ST_X(geom) AS longitude, ST_Y(geom) AS latitude, updated_at FROM light_points WHERE id = $1', [id]
+  );
+  return rows[0];
 }
 
 async function waitForBatch(batchId: number): Promise<Record<string, unknown>> {
@@ -99,8 +84,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
   it('uses geometry for viewport reads and commits CRUD mutations with exactly-one atomic audit', async () => {
     const identity = `${prefix}crud`;
     const created = await createLightPoint({
-      inventory_number: identity, external_id: 'duplicate-metadata', longitude: 21.2, latitude: 48.7,
-      address: 'Initial', district: 'Test', lamp_type: 'LED', status: 'active',
+      inventory_number: identity, longitude: 21.2, latitude: 48.7,
     }, adminId, 'P3 integration admin');
     expect(Number(created.longitude)).toBeCloseTo(21.2, 6);
     expect(Number(created.latitude)).toBeCloseTo(48.7, 6);
@@ -110,26 +94,25 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     const outside = await getLightPointsInViewport([21.3, 48.8, 21.4, 48.9]);
     expect(outside.some((point) => point.inventory_number === identity)).toBe(false);
 
-    await updateLightPoint(created.id, { address: 'Initial' }, adminId, 'P3 integration admin');
+    await updateLightPoint(created.id, { latitude: 48.7 }, adminId, 'P3 integration admin');
     let audit = await pool.query<{ action: string; changed_fields: Record<string, unknown> }>(
       'SELECT action, changed_fields FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id', [created.id]
     );
     expect(audit.rows.map((row) => row.action)).toEqual(['create']);
 
     const renamedIdentity = `${identity}-renamed`;
-    await updateLightPoint(created.id, { address: 'Changed', inventory_number: renamedIdentity }, adminId, 'P3 integration admin');
+    await updateLightPoint(created.id, { latitude: 48.701, inventory_number: renamedIdentity }, adminId, 'P3 integration admin');
     audit = await pool.query<{ action: string; changed_fields: Record<string, unknown> }>(
       'SELECT action, changed_fields FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id', [created.id]
     );
     expect(audit.rows).toHaveLength(2);
-    expect(audit.rows[1].changed_fields).toHaveProperty('address');
+    expect(audit.rows[1].changed_fields).toHaveProperty('latitude');
     expect(audit.rows[1].changed_fields).toHaveProperty('inventory_number');
 
     const identityLiteral = identity.replace(/'/g, "''");
     await pool.query(`ALTER TABLE inventory_audit_events ADD CONSTRAINT p3_test_force_audit_failure CHECK (inventory_number_snapshot <> '${identityLiteral}-audit-fail')`);
     await expect(createLightPoint({
-      inventory_number: `${identity}-audit-fail`, external_id: null, longitude: 21.2, latitude: 48.7,
-      status: 'active',
+      inventory_number: `${identity}-audit-fail`, longitude: 21.2, latitude: 48.7,
     }, adminId, 'P3 integration admin')).rejects.toThrow();
     await pool.query('ALTER TABLE inventory_audit_events DROP CONSTRAINT p3_test_force_audit_failure');
     const rollback = await pool.query('SELECT id FROM light_points WHERE inventory_number = $1', [`${identity}-audit-fail`]);
@@ -172,176 +155,45 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     ]);
   });
 
-  it('commits automatic geocoding as a separate audited inventory update', async () => {
-    const restoreConfig = enableAutomaticGeocoding();
-    const identity = `${prefix}geocode-audit`;
-    reverseGeocodeMock.mockReset();
-    mockGeocodedAddress('Synthetic create address');
-    try {
-      const created = await createLightPoint({
-        inventory_number: identity, longitude: 21.25, latitude: 48.75,
-      }, adminId, 'P3 integration admin');
-      expect(created.address).toBe('Synthetic create address');
-      let audit = await pool.query<{
-        action: string; actor_admin_id: number | null; actor_username_snapshot: string | null;
-        changed_fields: Record<string, unknown>;
-      }>(
-        `SELECT action, actor_admin_id, actor_username_snapshot, changed_fields
-           FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id`, [created.id]
-      );
-      expect(audit.rows.map((row) => row.action)).toEqual(['create', 'update']);
-      expect(audit.rows[1]).toMatchObject({
-        actor_admin_id: null,
-        actor_username_snapshot: 'system:automatic-geocoding',
-        changed_fields: { address: { before: null, after: 'Synthetic create address' } },
-      });
-
-      mockGeocodedAddress('Synthetic updated address');
-      const updated = await updateLightPoint(created.id, { latitude: 48.751 }, adminId, 'P3 integration admin');
-      expect(updated.address).toBe('Synthetic updated address');
-      audit = await pool.query(
-        `SELECT action, actor_admin_id, actor_username_snapshot, changed_fields
-           FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id`, [created.id]
-      );
-      expect(audit.rows.map((row) => row.action)).toEqual(['create', 'update', 'update', 'update']);
-      expect(audit.rows[3]).toMatchObject({
-        actor_admin_id: null,
-        actor_username_snapshot: 'system:automatic-geocoding',
-        changed_fields: { address: { before: 'Synthetic create address', after: 'Synthetic updated address' } },
-      });
-      expect(reverseGeocodeMock).toHaveBeenCalledTimes(2);
-    } finally {
-      restoreConfig();
-      reverseGeocodeMock.mockReset();
-    }
+  it('keeps a text pole id with a comma and spaces intact through create, rename and audit', async () => {
+    const identity = `${prefix}SOL 001, Aténska`;
+    const created = await createLightPoint({ inventory_number: `  ${identity}  `, longitude: 21.262478, latitude: 48.758672 }, adminId, 'P3 integration admin');
+    expect(created.inventory_number).toBe(identity);
+    const read = await pool.query<{ inventory_number: string }>('SELECT inventory_number FROM light_points WHERE id = $1', [created.id]);
+    expect(read.rows[0].inventory_number).toBe(identity);
+    const audit = await pool.query<{ inventory_number_snapshot: string }>(
+      'SELECT inventory_number_snapshot FROM inventory_audit_events WHERE entity_id_snapshot = $1', [created.id]
+    );
+    expect(audit.rows).toEqual([{ inventory_number_snapshot: identity }]);
   });
 
-  it('persists one selected-point report geocode result atomically and never overwrites inventory data', async () => {
-    const id = await insertFixture(`${prefix}report-geocode-cache`);
-    const coordinates = { latitude: 48.75, longitude: 21.25 };
-    const first = postgresLightPointAddressRepository.persistIfMissing({
-      id, ...coordinates, address: 'Synthetic Geoapify address',
-    });
-    const concurrent = postgresLightPointAddressRepository.persistIfMissing({
-      id, ...coordinates, address: 'Different concurrent result',
-    });
-    const outcomes = await Promise.all([first, concurrent]);
-
-    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['existing', 'stored']);
-    expect(await postgresLightPointAddressRepository.findById(id)).toMatchObject({
-      ...coordinates, address: 'Synthetic Geoapify address',
-    });
-    const persisted = await pool.query<{ address: string | null; address_geocoded_at: Date | null }>(
-      'SELECT address, address_geocoded_at FROM light_points WHERE id = $1', [id]
-    );
-    expect(persisted.rows[0].address).toBe('Synthetic Geoapify address');
-    expect(persisted.rows[0].address_geocoded_at).toBeInstanceOf(Date);
-
-    const audit = await pool.query<{ actor_username_snapshot: string | null; changed_fields: Record<string, unknown> }>(
-      `SELECT actor_username_snapshot, changed_fields
-         FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id`, [id]
-    );
-    expect(audit.rows).toEqual([{
-      actor_username_snapshot: 'system:report-geocoding',
-      changed_fields: { address: { before: null, after: 'Synthetic Geoapify address' } },
-    }]);
-
-    await expect(postgresLightPointAddressRepository.persistIfMissing({
-      id, ...coordinates, address: 'Later provider result',
-    })).resolves.toEqual({ status: 'existing', address: 'Synthetic Geoapify address' });
-    await expect(postgresLightPointAddressRepository.persistIfMissing({
-      id, latitude: 48.751, longitude: 21.25, address: 'Stale coordinate result',
-    })).resolves.toEqual({ status: 'coordinates_changed', address: 'Synthetic Geoapify address' });
-    expect((await pool.query('SELECT id FROM inventory_audit_events WHERE entity_id_snapshot = $1', [id])).rows).toHaveLength(1);
-  });
-
-  it('keeps committed create and update results successful when optional geocoding fails', async () => {
-    const restoreConfig = enableAutomaticGeocoding();
-    reverseGeocodeMock.mockReset();
+  it('never leaves a lamp row or audit behind when the audit insert fails during an update', async () => {
+    const id = await insertFixture(`${prefix}update-audit-fail`);
+    const before = await coordinatesOf(id);
+    await pool.query(`ALTER TABLE inventory_audit_events ADD CONSTRAINT p3_test_update_audit_failure
+      CHECK (inventory_number_snapshot <> '${prefix}update-audit-fail')`);
     try {
-      const createIdentity = `${prefix}geocode-fail-create`;
-      reverseGeocodeMock.mockRejectedValueOnce(new Error('synthetic provider failure'));
-      const created = await createLightPoint({
-        inventory_number: createIdentity, longitude: 21.25, latitude: 48.75,
-      }, adminId, 'P3 integration admin');
-      expect(created.inventory_number).toBe(createIdentity);
-      const createAudit = await pool.query<{ action: string }>(
-        'SELECT action FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id', [created.id]
-      );
-      expect(createAudit.rows.map((row) => row.action)).toEqual(['create']);
-
-      const updateId = await insertFixture(`${prefix}geocode-fail-update`, { district: 'Before' });
-      reverseGeocodeMock.mockRejectedValueOnce(new Error('synthetic provider failure'));
-      const updated = await updateLightPoint(updateId, { district: 'Committed' }, adminId, 'P3 integration admin');
-      expect(updated.district).toBe('Committed');
-      const updateAudit = await pool.query<{ action: string; changed_fields: Record<string, unknown> }>(
-        'SELECT action, changed_fields FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id', [updateId]
-      );
-      expect(updateAudit.rows.map((row) => row.action)).toEqual(['update']);
-      expect(updateAudit.rows[0].changed_fields).toHaveProperty('district');
+      await expect(updateLightPoint(id, { latitude: 48.8 }, adminId, 'P3 integration admin')).rejects.toThrow();
+      const after = await coordinatesOf(id);
+      expect(after.latitude).toBe(before.latitude);
+      expect(after.updated_at.toISOString()).toBe(before.updated_at.toISOString());
     } finally {
-      restoreConfig();
-      reverseGeocodeMock.mockReset();
-    }
-  });
-
-  it('rolls back a geocode address change when its audit event cannot be recorded', async () => {
-    const identity = `${prefix}geocode-audit-fail`;
-    const id = await insertFixture(identity, { address: 'Original address' });
-    const before = await pool.query<{ address: string | null; address_geocoded_at: Date | null; updated_at: Date }>(
-      'SELECT address, address_geocoded_at, updated_at FROM light_points WHERE id = $1', [id]
-    );
-    await pool.query(`ALTER TABLE inventory_audit_events ADD CONSTRAINT p3_test_geocode_audit_failure
-      CHECK (actor_username_snapshot <> 'system:maintenance-geocoding')`);
-    reverseGeocodeMock.mockReset();
-    mockGeocodedAddress('Replacement address');
-    try {
-      await expect(ensureLightPointAddress(id, true, true)).rejects.toThrow();
-      const after = await pool.query<{ address: string | null; address_geocoded_at: Date | null; updated_at: Date }>(
-        'SELECT address, address_geocoded_at, updated_at FROM light_points WHERE id = $1', [id]
-      );
-      expect(after.rows[0].address).toBe(before.rows[0].address);
-      expect(after.rows[0].address_geocoded_at).toBe(before.rows[0].address_geocoded_at);
-      expect(after.rows[0].updated_at.toISOString()).toBe(before.rows[0].updated_at.toISOString());
-      expect((await pool.query('SELECT id FROM inventory_audit_events WHERE entity_id_snapshot = $1', [id])).rows).toHaveLength(0);
-    } finally {
-      await pool.query('ALTER TABLE inventory_audit_events DROP CONSTRAINT IF EXISTS p3_test_geocode_audit_failure');
-      reverseGeocodeMock.mockReset();
-    }
-  });
-
-  it('does not write or audit when a forced geocode returns the unchanged address', async () => {
-    const id = await insertFixture(`${prefix}geocode-unchanged`, { address: 'Already correct' });
-    const before = await pool.query<{ updated_at: Date; address_geocoded_at: Date | null }>(
-      'SELECT updated_at, address_geocoded_at FROM light_points WHERE id = $1', [id]
-    );
-    reverseGeocodeMock.mockReset();
-    mockGeocodedAddress('Already correct');
-    try {
-      await expect(ensureLightPointAddress(id, true, true)).resolves.toBe('Already correct');
-      const after = await pool.query<{ updated_at: Date; address_geocoded_at: Date | null }>(
-        'SELECT updated_at, address_geocoded_at FROM light_points WHERE id = $1', [id]
-      );
-      expect(after.rows[0].updated_at.toISOString()).toBe(before.rows[0].updated_at.toISOString());
-      expect(after.rows[0].address_geocoded_at).toBe(before.rows[0].address_geocoded_at);
-      expect((await pool.query('SELECT id FROM inventory_audit_events WHERE entity_id_snapshot = $1', [id])).rows).toHaveLength(0);
-    } finally {
-      reverseGeocodeMock.mockReset();
+      await pool.query('ALTER TABLE inventory_audit_events DROP CONSTRAINT IF EXISTS p3_test_update_audit_failure');
     }
   });
 
   it('persists previews and confirmation across requests; accounts partial outcomes, OFF/ON semantics, and retries', async () => {
     const existingOff = `${prefix}existing-off`;
-    const existingOffId = await insertFixture(existingOff, { externalId: 'same-ext', address: 'leave me', district: 'D1' });
+    const existingOffId = await insertFixture(existingOff);
     const offUpdatedAt = await pool.query<{ updated_at: Date }>('SELECT updated_at FROM light_points WHERE id = $1', [existingOffId]);
 
     const preview = await createPreview('partial', [
-      { inventory_number: ` ${prefix}new `, longitude: 21.1, latitude: 48.1, address: 'New', external_id: 'same-ext' },
-      { inventory_number: `${prefix}new`, longitude: 21.1, latitude: 48.1, address: 'New', external_id: 'same-ext' },
-      { inventory_number: existingOff, longitude: 21.2, latitude: 48.2, address: 'must stay unchanged' },
+      { inventory_number: ` ${prefix}new `, longitude: 21.1, latitude: 48.1 },
+      { inventory_number: `${prefix}new`, longitude: 21.1, latitude: 48.1 },
+      { inventory_number: existingOff, longitude: 21.2, latitude: 48.2 },
       { inventory_number: `${prefix}invalid`, longitude: 'not-a-number', latitude: 48.2 },
-      { inventory_number: `${prefix}conflict`, longitude: 21.3, latitude: 48.3, address: 'A' },
-      { inventory_number: `${prefix}conflict`, longitude: 21.3, latitude: 48.3, address: 'B' },
+      { inventory_number: `${prefix}conflict`, longitude: 21.3, latitude: 48.3 },
+      { inventory_number: `${prefix}conflict`, longitude: 21.4, latitude: 48.3 },
       { inventory_number: `${prefix}other`, longitude: 0, latitude: 0 },
       { inventory_number: `${prefix}import-audit-fail`, longitude: 21.5, latitude: 48.5 },
     ]);
@@ -383,9 +235,9 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     }
     expect(batch).toMatchObject({ status: 'completed_with_errors', total_rows: 8, successful_rows: 2, created_rows: 2, updated_rows: 0, unchanged_rows: 0, skipped_rows: 2, failed_rows: 4 });
     expect(Number(batch.successful_rows) + Number(batch.skipped_rows) + Number(batch.failed_rows)).toBe(Number(batch.total_rows));
-    const offAfter = await pool.query<{ address: string; updated_at: Date }>('SELECT address, updated_at FROM light_points WHERE id = $1', [existingOffId]);
-    expect(offAfter.rows[0].address).toBe('leave me');
-    expect(offAfter.rows[0].updated_at.toISOString()).toBe(offUpdatedAt.rows[0].updated_at.toISOString());
+    const offAfter = await coordinatesOf(existingOffId);
+    expect([offAfter.longitude, offAfter.latitude]).toEqual([21.25, 48.75]);
+    expect(offAfter.updated_at.toISOString()).toBe(offUpdatedAt.rows[0].updated_at.toISOString());
     const offAudit = await pool.query('SELECT id FROM inventory_audit_events WHERE inventory_number_snapshot = $1', [existingOff]);
     expect(offAudit.rows).toHaveLength(0);
     const importedAudit = await pool.query('SELECT id FROM inventory_audit_events WHERE import_batch_id = $1', [confirmed1.batchId]);
@@ -408,21 +260,19 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
 
     const updateIdentity = `${prefix}update-on`;
     const unchangedIdentity = `${prefix}unchanged-on`;
-    const updateId = await insertFixture(updateIdentity, { externalId: 'shared-ext', address: 'clear me', district: 'Preserve', lampType: 'HPS', status: 'active' });
-    const unchangedId = await insertFixture(unchangedIdentity, { externalId: 'shared-ext', address: 'same', district: 'same-district', lampType: 'LED', status: 'active' });
+    const updateId = await insertFixture(updateIdentity, { longitude: 21.0, latitude: 48.0 });
+    const unchangedId = await insertFixture(unchangedIdentity);
     const unchangedBefore = await pool.query<{ updated_at: Date }>('SELECT updated_at FROM light_points WHERE id = $1', [unchangedId]);
     const onPreview = await createPreview('update-on', [
-      { inventory_number: updateIdentity, longitude: 21.25, latitude: 48.75, address: '' },
-      { inventory_number: unchangedIdentity, external_id: 'shared-ext', longitude: 21.25, latitude: 48.75, address: 'same', district: 'same-district', lamp_type: 'LED', status: 'active' },
-      { inventory_number: `${prefix}created-on`, longitude: 21.26, latitude: 48.76, external_id: 'shared-ext', address: null },
+      { inventory_number: updateIdentity, longitude: 21.25, latitude: 48.75 },
+      { inventory_number: unchangedIdentity, longitude: 21.25, latitude: 48.75 },
+      { inventory_number: `${prefix}created-on`, longitude: 21.26, latitude: 48.76 },
     ]);
     const on = await confirmImport(adminId, onPreview.previewId, true);
     const onBatch = await waitForBatch(on.batchId);
     expect(onBatch).toMatchObject({ status: 'completed', total_rows: 3, successful_rows: 3, created_rows: 1, updated_rows: 1, unchanged_rows: 1, skipped_rows: 0, failed_rows: 0 });
-    const updated = await pool.query<{ address: string | null; district: string | null; external_id: string | null }>(
-      'SELECT address, district, external_id FROM light_points WHERE id = $1', [updateId]
-    );
-    expect(updated.rows[0]).toEqual({ address: null, district: 'Preserve', external_id: 'shared-ext' });
+    const updated = await coordinatesOf(updateId);
+    expect([updated.longitude, updated.latitude]).toEqual([21.25, 48.75]);
     const unchangedAfter = await pool.query<{ updated_at: Date }>('SELECT updated_at FROM light_points WHERE id = $1', [unchangedId]);
     const unchangedAudit = await pool.query('SELECT id FROM inventory_audit_events WHERE inventory_number_snapshot = $1', [unchangedIdentity]);
     expect(unchangedAudit.rows).toHaveLength(0);
@@ -432,28 +282,26 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
       'SELECT action, changed_fields FROM inventory_audit_events WHERE import_batch_id = $1 ORDER BY id', [on.batchId]
     );
     expect(onAudit.rows.map((row) => row.action).sort()).toEqual(['create', 'update']);
-    expect(onAudit.rows.some((row) => JSON.stringify(row.changed_fields).includes('address'))).toBe(true);
+    expect(onAudit.rows.find((row) => row.action === 'update')?.changed_fields).toMatchObject({ latitude: { before: 48, after: 48.75 }, longitude: { before: 21, after: 21.25 } });
     expect(canonicalizeInventoryNumber(`${prefix}new`)).toBe(`${prefix}new`);
 
     const mixedExisting = `${prefix}mixed-existing`;
-    await insertFixture(mixedExisting, { address: 'Keep existing value' });
+    const mixedExistingId = await insertFixture(mixedExisting);
     const mixedPreview = await createPreview('mixed-existing-and-new', [
-      { inventory_number: mixedExisting, longitude: 21.3, latitude: 48.7, address: 'Do not update' },
-      { inventory_number: `${prefix}mixed-new`, longitude: 21.31, latitude: 48.71, address: 'Create new value' },
+      { inventory_number: mixedExisting, longitude: 21.3, latitude: 48.7 },
+      { inventory_number: `${prefix}mixed-new`, longitude: 21.31, latitude: 48.71 },
     ]);
     const mixedConfirmed = await confirmImport(adminId, mixedPreview.previewId, false);
     const mixedBatch = await waitForBatch(mixedConfirmed.batchId);
     expect(mixedBatch).toMatchObject({ status: 'completed', total_rows: 2, successful_rows: 1, created_rows: 1, skipped_rows: 1, failed_rows: 0 });
     const mixedOutcomes = await listImportBatchRows(mixedConfirmed.batchId, undefined, 10, 0);
     expect(mixedOutcomes.items.map((row) => row.outcome).sort()).toEqual(['created', 'skipped']);
-    const mixedPoints = await pool.query<{ inventory_number: string; address: string | null }>(
-      'SELECT inventory_number, address FROM light_points WHERE inventory_number = ANY($1::text[]) ORDER BY inventory_number',
-      [[mixedExisting, `${prefix}mixed-new`]]
+    const mixedKept = await coordinatesOf(mixedExistingId);
+    expect([mixedKept.longitude, mixedKept.latitude]).toEqual([21.25, 48.75]);
+    const mixedCreated = await pool.query<{ longitude: number; latitude: number }>(
+      'SELECT ST_X(geom) AS longitude, ST_Y(geom) AS latitude FROM light_points WHERE inventory_number = $1', [`${prefix}mixed-new`]
     );
-    expect(mixedPoints.rows).toEqual([
-      { inventory_number: mixedExisting, address: 'Keep existing value' },
-      { inventory_number: `${prefix}mixed-new`, address: 'Create new value' },
-    ]);
+    expect(mixedCreated.rows).toEqual([{ longitude: 21.31, latitude: 48.71 }]);
     const mixedAudits = await pool.query<{ inventory_number_snapshot: string; action: string }>(
       'SELECT inventory_number_snapshot, action FROM inventory_audit_events WHERE import_batch_id = $1', [mixedConfirmed.batchId]
     );
@@ -463,7 +311,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
 
   it('removes expired unconfirmed preview staging without retaining a raw file or stale job', async () => {
     const preview = await createPreview('expires', [{
-      inventory_number: `${prefix}preview-expired`, longitude: 21.4, latitude: 48.4, address: 'Normalized only',
+      inventory_number: `${prefix}preview-expired`, longitude: 21.4, latitude: 48.4,
     }]);
     await pool.query('UPDATE import_batches SET preview_expires_at = NOW() - INTERVAL \'1 second\' WHERE confirmation_key = $1', [preview.previewId]);
     await expect(getImportPreviewPage(adminId, preview.previewId)).rejects.toThrow(/expired or not found/i);
@@ -630,51 +478,26 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     await stopTestWorker();
   }, 90_000);
 
-  it('keeps imports geocoder-free and audits startup/background geocoding with a system actor', async () => {
-    const restoreConfig = enableAutomaticGeocoding();
-    reverseGeocodeMock.mockReset();
-    mockGeocodedAddress('Synthetic background address');
+  it('importing the same file twice is idempotent: the second run reports everything unchanged and writes no audit', async () => {
+    const file = [
+      { inventory_number: `${prefix}idem-numeric`, longitude: 21.31, latitude: 48.81 },
+      { inventory_number: `${prefix}SOL 001, Aténska`, longitude: 21.262478, latitude: 48.758672 },
+    ];
     try {
-      const existingIdentity = `${prefix}geocode-import-update`;
-      await insertFixture(existingIdentity, { address: 'Before import' });
-      const preview = await createPreview('geocode-import', [
-        { inventory_number: `${prefix}geocode-import-create`, longitude: 21.3, latitude: 48.8 },
-        { inventory_number: existingIdentity, longitude: 21.31, latitude: 48.81, address: 'After import' },
-      ]);
-      const confirmed = await confirmImport(adminId, preview.previewId, true);
       await startImportQueueWorker();
       workerStarted = true;
-      const imported = await waitForBatch(confirmed.batchId);
-      expect(imported).toMatchObject({ status: 'completed', total_rows: 2, created_rows: 1, updated_rows: 1 });
-      expect(reverseGeocodeMock).not.toHaveBeenCalled();
-      await stopTestWorker();
-
-      const backgroundId = await insertFixture(`${prefix}geocode-background`, { address: null });
-      reverseGeocodeMock.mockClear();
-      const processed = await geocodePendingLightPoints();
-      expect(processed).toBeGreaterThan(0);
-      expect(reverseGeocodeMock).toHaveBeenCalled();
-      const background = await pool.query<{ address: string | null }>(
-        'SELECT address FROM light_points WHERE id = $1', [backgroundId]
-      );
-      expect(background.rows[0].address).toBe('Synthetic background address');
-      const audit = await pool.query<{
-        actor_admin_id: number | null; actor_username_snapshot: string | null;
-        action: string; changed_fields: Record<string, unknown>;
-      }>(
-        `SELECT actor_admin_id, actor_username_snapshot, action, changed_fields
-           FROM inventory_audit_events WHERE entity_id_snapshot = $1 ORDER BY id`, [backgroundId]
-      );
-      expect(audit.rows).toEqual([{
-        actor_admin_id: null,
-        actor_username_snapshot: 'system:automatic-geocoding',
-        action: 'update',
-        changed_fields: { address: { before: null, after: 'Synthetic background address' } },
-      }]);
+      const first = await confirmImport(adminId, (await createPreview('idem-1', file)).previewId, true);
+      expect(await waitForBatch(first.batchId)).toMatchObject({ status: 'completed', created_rows: 2, unchanged_rows: 0, failed_rows: 0 });
+      const second = await confirmImport(adminId, (await createPreview('idem-2', file)).previewId, true);
+      expect(await waitForBatch(second.batchId)).toMatchObject({ status: 'completed', created_rows: 0, updated_rows: 0, unchanged_rows: 2, failed_rows: 0 });
+      const audits = await pool.query('SELECT id FROM inventory_audit_events WHERE import_batch_id = $1', [second.batchId]);
+      expect(audits.rows).toHaveLength(0);
+      const rows = await pool.query('SELECT id FROM light_points WHERE inventory_number LIKE $1', [`${prefix}idem-%`]);
+      expect(rows.rows).toHaveLength(1);
+      const textRows = await pool.query('SELECT id FROM light_points WHERE inventory_number = $1', [`${prefix}SOL 001, Aténska`]);
+      expect(textRows.rows).toHaveLength(1);
     } finally {
-      if (workerStarted) await stopTestWorker();
-      restoreConfig();
-      reverseGeocodeMock.mockReset();
+      await stopTestWorker();
     }
   }, 60_000);
 });

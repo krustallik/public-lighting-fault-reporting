@@ -17,7 +17,8 @@ try {
     || !files.includes('0004_privacy_safe_fault_history.sql')
     || !files.includes('0005_report_submission_idempotency.sql')
     || !files.includes('0006_inventory_search_trgm.sql')
-    || !files.includes('0007_admin_activity_identity.sql')) {
+    || !files.includes('0007_admin_activity_identity.sql')
+    || !files.includes('0008_reduce_light_points.sql')) {
     throw new Error('Compiled SQL migration assets are missing from dist/db/migrations.');
   }
   for (const file of files) {

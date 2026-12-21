@@ -48,14 +48,9 @@ describe.skipIf(!enabled)('P3 PostgreSQL export integration', () => {
   beforeAll(async () => {
     await runMigrations(pool);
     await pool.query(
-      `INSERT INTO light_points (inventory_number, external_id, geom, address, district, lamp_type, status)
-       SELECT $1 || lpad(n::text, 4, '0'),
-              CASE WHEN n % 2 = 0 THEN 'DUPLICATE-EXTERNAL' ELSE NULL END,
-              ST_SetSRID(ST_MakePoint(17 + n / 100000.0, 48 + n / 100000.0), 4326),
-              CASE WHEN n = 1 THEN E'Line A, "North"\r\nLine B' ELSE 'Synthetic address ' || n END,
-              CASE WHEN n % 2 = 0 THEN 'Synthetic district' ELSE NULL END,
-              CASE WHEN n % 3 = 0 THEN NULL ELSE 'LED' END,
-              CASE WHEN n % 4 = 0 THEN 'maintenance' ELSE 'active' END
+      `INSERT INTO light_points (inventory_number, geom)
+       SELECT CASE WHEN n = 1 THEN $1 || lpad(n::text, 4, '0') || ', "North"' ELSE $1 || lpad(n::text, 4, '0') END,
+              ST_SetSRID(ST_MakePoint(17 + n / 100000.0, 48 + n / 100000.0), 4326)
          FROM generate_series(1, 260) n`, [prefix]
     );
     await startServer();
@@ -71,9 +66,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL export integration', () => {
     const parsed = JSON.parse(json.body) as { schemaVersion: number; items: Array<Record<string, unknown>> };
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.items).toHaveLength(260);
-    expect(parsed.items[0]).toMatchObject({ inventory_number: `${prefix}0001`, external_id: null, longitude: 17.00001, latitude: 48.00001 });
-    expect(parsed.items[0]).toHaveProperty('created_at');
-    expect(parsed.items[0]).toHaveProperty('updated_at');
+    expect(parsed.items[0]).toEqual({ inventory_number: `${prefix}0001, "North"`, longitude: 17.00001, latitude: 48.00001 });
     expect(parsed.items).toEqual([...parsed.items].sort((a, b) => String(a.inventory_number).localeCompare(String(b.inventory_number), 'en')));
 
     const geo = await get('geojson');
@@ -81,18 +74,18 @@ describe.skipIf(!enabled)('P3 PostgreSQL export integration', () => {
     expect(geoParsed.type).toBe('FeatureCollection');
     expect(geoParsed.features).toHaveLength(260);
     expect(geoParsed.features[0].geometry.coordinates).toEqual([17.00001, 48.00001]);
-    expect(geoParsed.features[0].properties).toMatchObject({ inventory_number: `${prefix}0001`, external_id: null });
+    expect(geoParsed.features[0].properties).toEqual({ inventory_number: `${prefix}0001, "North"` });
 
     const csv = await get('csv');
     expect(csv.contentType).toContain('text/csv');
-    expect(csv.body.startsWith('id,inventory_number,external_id,longitude,latitude,address,district,lamp_type,status,created_at,updated_at\r\n')).toBe(true);
-    expect(csv.body).toContain('"Line A, ""North""\r\nLine B"');
+    expect(csv.body.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
+    expect(csv.body).toContain('0001, ""North""');
   });
 
   it('streams unfiltered exports across the PostgreSQL chunk boundary', async () => {
     const csv = await getUnfiltered('csv');
     expect(csv.contentType).toContain('text/csv');
-    expect(csv.body.startsWith('id,inventory_number,external_id,longitude,latitude,address,district,lamp_type,status,created_at,updated_at\r\n')).toBe(true);
+    expect(csv.body.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
     const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const exportedFixtureNumbers = [...csv.body.matchAll(new RegExp(`${escapedPrefix}(\\d{4}),`, 'g'))]
       .map((match) => match[1]);
@@ -150,12 +143,9 @@ describe.skipIf(!enabled)('P3 PostgreSQL export integration', () => {
     const baseRss = process.memoryUsage().rss;
     let peakRss = baseRss;
     await pool.query(
-      `INSERT INTO light_points (inventory_number, external_id, geom, address, district, lamp_type, status)
+      `INSERT INTO light_points (inventory_number, geom)
        SELECT $1 || lpad(n::text, 6, '0'),
-              'EXT-' || lpad((n % 1000)::text, 3, '0'),
-              ST_SetSRID(ST_MakePoint(17 + (n % 10000) / 100000.0, 48 + (n % 5000) / 100000.0), 4326),
-              repeat('Representative synthetic address ', 5) || n,
-              'District ' || (n % 20), 'LED', CASE WHEN n % 4 = 0 THEN 'maintenance' ELSE 'active' END
+              ST_SetSRID(ST_MakePoint(17 + (n % 10000) / 100000.0, 48 + (n % 5000) / 100000.0), 4326)
          FROM generate_series(1, 100000) AS n`, [resourcePrefix]
     );
     const insertedAt = performance.now();

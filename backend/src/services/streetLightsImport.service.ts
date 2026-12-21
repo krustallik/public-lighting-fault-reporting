@@ -2,19 +2,12 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../db/pool.js';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
-import type { LightPointStatus } from '../types/index.js';
 import { AppError } from '../utils/AppError.js';
 
 export interface ImportPayload {
   inventory_number: string;
-  external_id?: string | null;
   latitude: number;
   longitude: number;
-  address?: string | null;
-  district?: string | null;
-  lamp_type?: string | null;
-  status?: LightPointStatus;
-  present: string[];
 }
 
 export interface ParsedImportRow {
@@ -54,7 +47,7 @@ const IMPORT_PREVIEW_SORT_COLUMNS: Record<ImportPreviewSortBy, string> = {
   message: `NULLIF(safe_reason, '') COLLATE "C"`,
 };
 
-const ALLOWED_FIELDS = ['inventory_number', 'external_id', 'latitude', 'longitude', 'address', 'district', 'lamp_type', 'status'] as const;
+const ALLOWED_FIELDS = ['inventory_number', 'latitude', 'longitude'] as const;
 export const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 50_000;
 
@@ -64,13 +57,6 @@ async function cleanupExpiredPreviews(): Promise<void> {
 
 function safeFilename(filename: string): string {
   return path.basename(filename.replace(/\\/g, '/')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255) || 'import';
-}
-
-function asOptionalText(value: unknown): string | null | undefined {
-  if (value === null || value === '') return null;
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return undefined;
 }
 
 function firstOwn(record: Record<string, unknown>, keys: string[]): { found: boolean; value?: unknown } {
@@ -106,38 +92,12 @@ function parseRecord(raw: unknown, rowIndex: number, coordinates?: unknown): Par
     return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_coordinates', message: 'Coordinates are outside the valid range' };
   }
 
-  const payload: ImportPayload = { inventory_number: inventoryNumber, latitude, longitude, present: ['inventory_number', 'latitude', 'longitude'] };
-  const external = firstOwn(record, ['external_id', 'externalId']);
-  if (external.found) {
-    const value = asOptionalText(external.value);
-    if (value === undefined) return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_external_id', message: 'External ID must be text or null' };
-    payload.external_id = value;
-    payload.present.push('external_id');
-  }
-  const fields: Array<[string, string[]]> = [
-    ['address', ['address']], ['district', ['district']], ['lamp_type', ['lamp_type', 'lampType']],
-  ];
-  for (const [target, aliases] of fields) {
-    const field = firstOwn(record, aliases);
-    if (!field.found) continue;
-    const value = asOptionalText(field.value);
-    if (value === undefined) return { rowIndex, inventoryNumber, payload: null, errorCode: `invalid_${target}`, message: `${target} must be text or null` };
-    (payload as unknown as Record<string, unknown>)[target] = value;
-    payload.present.push(target);
-  }
-  const status = firstOwn(record, ['status']);
-  if (status.found) {
-    if (typeof status.value !== 'string' || !['active', 'inactive', 'maintenance'].includes(status.value)) {
-      return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_status', message: 'Status must be active, inactive, or maintenance' };
-    }
-    payload.status = status.value as LightPointStatus;
-    payload.present.push('status');
-  }
+  const payload: ImportPayload = { inventory_number: inventoryNumber, latitude, longitude };
   return { rowIndex, inventoryNumber, payload };
 }
 
 /** Parse RFC-style quoted CSV records, including embedded CR/LF and doubled quotes. */
-function parseCsvRecords(text: string): string[][] {
+export function parseCsvRecords(text: string, delimiter = ','): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let cell = '';
@@ -157,11 +117,11 @@ function parseCsvRecords(text: string): string[][] {
       else cell += ch;
       continue;
     }
-    if (closedQuote && ch !== ',' && ch !== '\r' && ch !== '\n' && ch !== ' ' && ch !== '\t') {
+    if (closedQuote && ch !== delimiter && ch !== '\r' && ch !== '\n' && ch !== ' ' && ch !== '\t') {
       throw new AppError(400, 'Malformed quoted CSV field');
     }
     if (ch === '"' && cell.length === 0) { quoted = true; continue; }
-    if (ch === ',') { finishCell(); continue; }
+    if (ch === delimiter) { finishCell(); continue; }
     if (ch === '\r' || ch === '\n') {
       if (ch === '\r' && text[i + 1] === '\n') i += 1;
       finishRecord();
@@ -248,7 +208,7 @@ export async function buildImportPreview(
   const duplicateConflicts = new Set<number>();
   for (const row of parsedRows) {
     if (!row.inventoryNumber) continue;
-    const signature = row.payload ? JSON.stringify({ ...row.payload, present: [...row.payload.present].sort() }) : null;
+    const signature = row.payload ? JSON.stringify(row.payload) : null;
     const group = duplicateGroups.get(row.inventoryNumber);
     if (!group) {
       duplicateGroups.set(row.inventoryNumber, { first: row, firstSignature: signature, duplicates: [], conflict: signature === null });
@@ -324,7 +284,7 @@ export async function buildImportPreview(
           summary.errors += 1;
         } else if (existingId) {
           action = 'update'; existingIdValue = existingId;
-          reason = 'Matching inventory number exists; checkbox controls whether represented fields are replaced';
+          reason = 'Matching inventory number exists; checkbox controls whether its coordinates are replaced';
           summary.toUpdate += 1;
         } else {
           action = 'create';

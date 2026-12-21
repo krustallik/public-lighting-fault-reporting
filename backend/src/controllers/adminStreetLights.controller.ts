@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { CreateLightPointInput, LightPointStatus, UpdateLightPointInput } from '../types/lightPoint.js';
+import type { CreateLightPointInput, UpdateLightPointInput } from '../types/lightPoint.js';
 import * as streetLightsService from '../services/adminStreetLights.service.js';
 import {
   buildImportPreview,
@@ -24,23 +24,10 @@ export async function list(
       page: Number(req.query.page) || 1,
       limit: Number(req.query.limit) || 20,
       search: String(req.query.search || ''),
-      status: req.query.status as LightPointStatus | undefined,
-      district: String(req.query.district || ''),
-      districtMissing: req.query.districtMissing === 'true',
-      lampType: String(req.query.lampType || ''),
-      lampTypeMissing: req.query.lampTypeMissing === 'true',
-      sortBy: req.query.sortBy as 'id' | 'inventory_number' | 'external_id' | 'address' | 'district' | 'lamp_type' | 'status' | 'created_at' | 'updated_at',
+      sortBy: req.query.sortBy as 'id' | 'inventory_number' | 'created_at' | 'updated_at' | undefined,
       sortOrder: req.query.sortOrder === 'desc' ? 'desc' : 'asc',
     });
     res.json({ success: true, data });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function filterOptions(_req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    res.json({ success: true, data: await streetLightsService.getStreetLightFilterOptions() });
   } catch (err) {
     next(err);
   }
@@ -68,13 +55,8 @@ export async function create(
     const body = req.body as CreateLightPointInput & { inventoryNumber?: string };
     const input: CreateLightPointInput = {
       inventory_number: body.inventory_number ?? body.inventoryNumber ?? '',
-      external_id: body.external_id ?? null,
       latitude: Number(body.latitude),
       longitude: Number(body.longitude),
-      address: body.address,
-      district: body.district,
-      lamp_type: body.lamp_type,
-      status: body.status,
     };
     const data = await streetLightsService.createLightPoint(input, req.admin?.id ?? null, req.admin?.username ?? null);
     res.status(201).json({ success: true, data });
@@ -91,8 +73,9 @@ export async function update(
   try {
     const body = req.body as UpdateLightPointInput & { inventoryNumber?: string };
     const input: UpdateLightPointInput = {
-      ...body,
       inventory_number: body.inventory_number ?? body.inventoryNumber,
+      ...(body.latitude === undefined ? {} : { latitude: Number(body.latitude) }),
+      ...(body.longitude === undefined ? {} : { longitude: Number(body.longitude) }),
     };
     const data = await streetLightsService.updateLightPoint(req.params.id, input, req.admin?.id ?? null, req.admin?.username ?? null);
     res.json({ success: true, data });
@@ -216,14 +199,7 @@ export async function exportFile(
     if (format !== 'csv' && format !== 'json' && format !== 'geojson') {
       throw new AppError(400, 'Invalid export format');
     }
-    await streamStreetLightsExport(format, {
-      search: String(req.query.search || ''),
-      status: req.query.status as LightPointStatus | undefined,
-      district: String(req.query.district || ''),
-      districtMissing: req.query.districtMissing === 'true',
-      lampType: String(req.query.lampType || ''),
-      lampTypeMissing: req.query.lampTypeMissing === 'true',
-    }, res);
+    await streamStreetLightsExport(format, { search: String(req.query.search || '') }, res);
   } catch (err) {
     next(err);
   }

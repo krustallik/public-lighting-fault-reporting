@@ -592,7 +592,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
 
   it('runs canonical migrations and proves the three roles have distinct, restricted PostgreSQL identities', async () => {
     const ledger = await pools!.runtime.query('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
-    expect(ledger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+    expect(ledger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008']);
 
     const roleIdentities = await Promise.all([
       pools!.migration.query<{ current_user: string }>('SELECT current_user'),
@@ -916,15 +916,12 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
         inventory_number: inventoryNumber,
         latitude: 48.7164,
         longitude: 21.2611,
-        address: 'Synthetic runtime address',
-        district: 'Synthetic district',
-        lamp_type: 'Synthetic lamp',
       }, firstAdminId!, 'synthetic.runtime');
       expect((await inventory.getLightPointById(point.id))?.inventory_number).toBe(inventoryNumber);
       expect((await inventory.getLightPointsInViewport([21.2, 48.6, 21.4, 48.8]))
         .some((row) => row.id === point.id)).toBe(true);
-      const updated = await inventory.updateLightPoint(point.id, { status: 'maintenance' }, firstAdminId!, 'synthetic.runtime');
-      expect(updated.status).toBe('maintenance');
+      const updated = await inventory.updateLightPoint(point.id, { latitude: 48.7165 }, firstAdminId!, 'synthetic.runtime');
+      expect(Number(updated.latitude)).toBe(48.7165);
       expect((await adminInventory.listStreetLights({ search: inventoryNumber })).items[0]?.id).toBe(point.id);
 
       await activity.logAdminActivity(firstAdminId!, 'production_foundation_runtime_probe', 'light_point', point.id, {
