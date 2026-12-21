@@ -63,7 +63,8 @@ BEGIN
     'integration_logs', 'import_batches', 'admin_activity_logs',
     'import_batch_rows', 'inventory_audit_events', 'fault_report_history',
     'report_submission_attempts',
-    'email_verification_challenges', 'email_verification_rate_limits'
+    'email_verification_challenges', 'email_verification_rate_limits',
+    'app_settings'
   ] LOOP
     IF to_regclass(format('public.%I', relation_name)) IS NOT NULL THEN
       EXECUTE format('ALTER TABLE public.%I OWNER TO lighting_migrator', relation_name);
@@ -108,6 +109,9 @@ BEGIN
   END IF;
   IF to_regclass('public.admin_refresh_sessions') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.admin_refresh_sessions TO lighting_runtime;
+  END IF;
+  IF to_regclass('public.app_settings') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE public.app_settings TO lighting_runtime;
   END IF;
   IF to_regclass('public.integration_logs') IS NOT NULL THEN
     GRANT SELECT ON TABLE public.integration_logs TO lighting_runtime;
