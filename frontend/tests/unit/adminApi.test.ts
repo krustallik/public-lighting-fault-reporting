@@ -176,4 +176,14 @@ describe('admin API client', () => {
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/auth\/me$/);
     expect(fetchMock.mock.calls[2][0]).toMatch(/\/admin\/auth\/refresh$/);
   });
+
+  it('reads and writes the email-verification switch through the admin settings endpoint', async () => {
+    fetchMock.mockImplementation(async () => response({ success: true, data: { enabled: true, resendConfigured: true } }));
+    expect(await adminApi.getEmailVerificationSetting()).toEqual({ enabled: true, resendConfigured: true });
+    await adminApi.setEmailVerificationSetting(false);
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/admin\/settings\/email-verification$/);
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/settings\/email-verification$/);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ enabled: false }) });
+  });
 });

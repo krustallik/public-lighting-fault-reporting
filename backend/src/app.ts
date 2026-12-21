@@ -23,6 +23,9 @@ import { EmailVerificationService } from './services/emailVerification.service.j
 import type { EmailVerificationStore } from './services/emailVerificationStore.js';
 import { PostgresEmailVerificationStore } from './services/emailVerificationStore.js';
 import { PostgresFaultHistoryStore, type FaultHistoryStore } from './services/faultReportHistory.service.js';
+import { createAppSettingsService, type AppSettingsService } from './services/appSettings.service.js';
+import { createAdminSettingsRouter } from './routes/adminSettings.routes.js';
+import { requireAdmin } from './middleware/requireAdmin.js';
 
 export interface AppOptions {
   serviceAreaClassifier?: typeof kosiceServiceAreaClassifier;
@@ -60,26 +63,18 @@ export function createApp(
   app.use('/api', healthRoutes);
   const publicHost = createHostBoundary(runtimeConfig, 'public');
   const adminHost = createHostBoundary(runtimeConfig, 'admin');
-  const addressSuggestionService = options.reportAddressSuggestionService ?? reportAddressSuggestionService;
-  app.use(
-    '/api/reports',
-    publicHost,
-    createReportAddressSuggestionRouter(
-      addressSuggestionService,
-      options.addressIpLimiter ?? addressIpLimiter,
-      options.serviceAreaClassifier ?? kosiceServiceAreaClassifier,
-      options.reportTargetCoordinateRepository,
-      options.reportTargetAddressRepository,
-      runtimeConfig.jwtSecret,
-      options.reportTargetValidationIpLimiter ?? reportTargetValidationIpLimiter
-    )
-  );
-  const emailVerificationEnabled = runtimeConfig.emailVerification.enabled;
   const faultHistoryStore = options.faultHistoryStore ?? new PostgresFaultHistoryStore(
     pool,
     options.serviceAreaClassifier ?? kosiceServiceAreaClassifier
   );
-  const emailVerificationService = emailVerificationEnabled
+  // The environment flag is only the initial default; the admin switch (app_settings) decides at runtime.
+  const appSettings = options.appSettings ?? createAppSettingsService({
+    query: pool.query.bind(pool) as typeof pool.query,
+    defaultEmailVerificationEnabled: runtimeConfig.emailVerification.enabled,
+  });
+  const emailVerificationAvailable = Boolean(runtimeConfig.emailVerification.resendApiKey) ||
+    runtimeConfig.emailVerification.enabled || options.emailVerificationProvider !== undefined;
+  const emailVerificationService = emailVerificationAvailable
     ? new EmailVerificationService(
       options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
       options.emailVerificationProvider ?? new ResendEmailVerificationProvider(
@@ -89,10 +84,11 @@ export function createApp(
       new EmailVerificationCrypto(runtimeConfig.jwtSecret)
     )
     : undefined;
+  const isEmailVerificationEnabled = () => appSettings.getEmailVerificationEnabled();
   app.use(
     '/api/reports',
     publicHost,
-    createEmailVerificationRouter(emailVerificationEnabled, emailVerificationService)
+    createEmailVerificationRouter(isEmailVerificationEnabled, emailVerificationService)
   );
   app.use('/api/light-points', publicHost, lightPointsRoutes);
   mountLocalTestSubmitRoutes(app, env, emailVerificationService, faultHistoryStore);

@@ -105,6 +105,12 @@ export interface ImportConfirmResult {
   totalRows: number;
 }
 
+export interface EmailVerificationSetting {
+  enabled: boolean;
+  /** Without a Resend API key on the server the switch can only be turned off. */
+  resendConfigured: boolean;
+}
+
 export interface IntegrationSettings {
   baseUrl: string;
   testMode: boolean;

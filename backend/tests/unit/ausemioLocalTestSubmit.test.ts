@@ -205,8 +205,8 @@ describe('local test endpoint gate', () => {
       LOCAL_TEST_SUBMIT_ENABLED: 'false',
       REPORT_SUBMISSION_MODE: 'local-persistence',
     };
-    expect(() => mountLocalTestSubmitRoutes(express(), productionEnv, undefined, fakeFaultHistory))
-      .toThrow(/email verification service/);
+    // Verification is a runtime switch now: mounting without a service is allowed (switch simply off).
+    expect(() => mountLocalTestSubmitRoutes(express(), productionEnv, undefined, fakeFaultHistory)).not.toThrow();
 
     const consumeSubmissionVerification = vi.fn(async () => true);
     await startServer(productionEnv, { consumeSubmissionVerification }, fakeFaultHistory);

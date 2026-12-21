@@ -239,9 +239,6 @@ export function mountLocalTestSubmitRoutes(
 ): LocalTestUploadStorage | undefined {
   const productionLocalPersistence = isProductionLocalPersistenceEnabled(env);
   if (!isLocalTestSubmitEnabled(env) && !productionLocalPersistence) return undefined;
-  if (productionLocalPersistence && !emailVerification) {
-    throw new Error('Production local-persistence submissions require the email verification service.');
-  }
 
   const limits = resolveUploadLimits(env);
   const storage = new MetadataOnlyUploadStorage(limits);
@@ -300,6 +297,9 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
+        // An intent that was started while verification was on may still arrive after it is switched off:
+        // the verification fields are always accepted and simply ignored when the switch is off.
+        const verificationRequired = emailVerification !== undefined && await isEmailVerificationEnabled();
         const uploadedFiles = (request.files as Express.Multer.File[] | undefined) ?? [];
         const attachmentMetadata: VoAttachmentMetadata[] = uploadedFiles.map((file) => ({
           originalName: file.originalname,
@@ -322,8 +322,7 @@ export function mountLocalTestSubmitRoutes(
           lightPointId: mapping.draft.lightPointId,
           detailDescription: mapping.draft.detailDescription,
           faultTypeCode: mapping.draft.faultType,
-          reportTarget,
-        }, emailVerification ? async (client) => {
+        }, verificationRequired && emailVerification ? async (client) => {
           const intentId = fields[FIELD.verificationIntent];
           const verificationToken = fields[FIELD.verificationToken];
           return intentId && verificationToken

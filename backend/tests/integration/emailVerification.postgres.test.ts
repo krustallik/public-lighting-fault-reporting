@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailVerificationCrypto, EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS } from '../../src/services/emailVerificationCrypto.js';
+import { createAppSettingsService } from '../../src/services/appSettings.service.js';
 import { PostgresEmailVerificationStore, type NewEmailChallenge, type VerifyChallengeInput } from '../../src/services/emailVerificationStore.js';
 
 const connectionString = process.env.EMAIL_VERIFICATION_TEST_DATABASE_URL;
@@ -354,5 +355,19 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     expect(result).toMatchObject({ status: 'rate_limited' });
     expect(counter?.rows[0]?.attempt_count).toBe(4);
     expect(counter?.rows[0]?.window_started_at.getTime()).toBe(windowStartedAt.getTime());
+  });
+
+  it('persists the admin email-verification switch in app_settings and survives a service restart', async () => {
+    await testPool!.query(readFileSync(new URL('../../src/db/migrations/0009_app_settings.sql', import.meta.url), 'utf8'));
+    const first = createAppSettingsService({ query: testPool!.query.bind(testPool!) as never, defaultEmailVerificationEnabled: false });
+    expect(await first.getEmailVerificationEnabled()).toBe(false);
+    await expect(first.setEmailVerificationEnabled(true, { resendConfigured: false })).rejects.toMatchObject({ status: 409 });
+    await first.setEmailVerificationEnabled(true, { resendConfigured: true });
+
+    const afterRestart = createAppSettingsService({ query: testPool!.query.bind(testPool!) as never, defaultEmailVerificationEnabled: false });
+    expect(await afterRestart.getEmailVerificationEnabled()).toBe(true);
+    await afterRestart.setEmailVerificationEnabled(false, { resendConfigured: false });
+    const rows = await testPool!.query('SELECT key, value FROM app_settings');
+    expect(rows.rows).toEqual([{ key: 'email_verification_enabled', value: false }]);
   });
 });

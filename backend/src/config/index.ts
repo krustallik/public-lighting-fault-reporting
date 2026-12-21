@@ -188,7 +188,14 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
     throw new Error('EMAIL_VERIFICATION_ENABLED must be exactly true or false.');
   }
   const emailVerificationEnabled = emailVerificationFlag === 'true';
-  const resendApiKey = emailVerificationEnabled ? secret(env, 'RESEND_API_KEY')?.trim() || '' : '';
+  // The flag is only the initial default (the admin switch decides at runtime), so a configured key is always
+  // exposed; an unreadable key file is fatal only when verification is switched on from the start.
+  let resendApiKey = '';
+  try {
+    resendApiKey = secret(env, 'RESEND_API_KEY')?.trim() || '';
+  } catch (error) {
+    if (emailVerificationEnabled) throw error;
+  }
   const resendFromEmail = env.RESEND_FROM_EMAIL?.trim() || '';
   if (emailVerificationEnabled) {
     assertJwtSecret(jwtSecret);
@@ -201,7 +208,7 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
 
   if (production) {
     assertProductionEnvironment(env, {
-      jwtSecret, dbPassword, providerKey, trustProxyCidrs, emailVerificationEnabled,
+      jwtSecret, dbPassword, trustProxyCidrs, emailVerificationEnabled,
     });
   }
 

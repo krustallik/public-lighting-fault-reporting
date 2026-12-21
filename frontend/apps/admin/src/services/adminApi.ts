@@ -7,6 +7,7 @@ import type {
   ImportPreview,
   ImportBatchRowPage,
   IntegrationLog,
+  EmailVerificationSetting,
   IntegrationSettings,
   PaginatedStreetLights,
   StreetLightsListParams,
@@ -240,6 +241,15 @@ export const adminApi = {
     const qs = buildQuery({ format, search: filters.search });
     await downloadExport(`${API_BASE}/admin/street-lights/export${qs}`, format);
   },
+
+  getEmailVerificationSetting: () =>
+    adminRequest<EmailVerificationSetting>('/admin/settings/email-verification'),
+
+  setEmailVerificationSetting: (enabled: boolean) =>
+    adminRequest<EmailVerificationSetting>('/admin/settings/email-verification', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
 
   getIntegrationSettings: () =>
     adminRequest<IntegrationSettings>('/admin/integration/settings'),
