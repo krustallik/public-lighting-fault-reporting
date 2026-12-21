@@ -1,7 +1,5 @@
 import { pool } from '../db/pool.js';
-import type { LightPointStatus } from '../types/lightPoint.js';
 import { AppError } from '../utils/AppError.js';
-import { matchingInventoryStatuses } from './adminStreetLightsFilters.js';
 
 export type AnalyticsPeriod = '24h' | '7d' | '30d' | '90d';
 export type AnalyticsOrder = 'asc' | 'desc';
@@ -9,7 +7,6 @@ export type AnalyticsOrder = 'asc' | 'desc';
 const PERIOD_SECONDS: Record<AnalyticsPeriod, number> = {
   '24h': 86_400, '7d': 604_800, '30d': 2_592_000, '90d': 7_776_000,
 };
-const STATUSES = new Set<LightPointStatus>(['active', 'inactive', 'maintenance']);
 
 function validatePeriod(period: string): asserts period is AnalyticsPeriod {
   if (!Object.hasOwn(PERIOD_SECONDS, period)) throw new AppError(400, 'Invalid analytics period');
@@ -50,14 +47,12 @@ export async function getReportAnalyticsSummary(period: string, referenceTime = 
 }
 
 export interface ListReportAnalyticsQuery {
-  period: string; page?: number; limit?: number; search?: string;
-  status?: LightPointStatus; order?: AnalyticsOrder;
+  period: string; page?: number; limit?: number; search?: string; order?: AnalyticsOrder;
 }
 
 /** Returns every inventory point and counts only anonymous reports explicitly assigned to it. */
 export async function listReportAnalytics(query: ListReportAnalyticsQuery, referenceTime = new Date()) {
   validatePeriod(query.period);
-  if (query.status && !STATUSES.has(query.status)) throw new AppError(400, 'Invalid status filter');
   if (query.order && !['asc', 'desc'].includes(query.order)) throw new AppError(400, 'Invalid report-count order');
   const page = Number.isSafeInteger(query.page) && (query.page ?? 0) > 0 ? query.page! : 1;
   const limit = Math.min(100, Math.max(1, Number.isSafeInteger(query.limit) ? query.limit ?? 25 : 25));
@@ -68,20 +63,16 @@ export async function listReportAnalytics(query: ListReportAnalyticsQuery, refer
   const search = query.search?.trim().slice(0, 100) ?? '';
   if (search) {
     const term = params.push(`%${search}%`);
-    const matches = [`inventory_number ILIKE $${term} OR external_id ILIKE $${term}
-      OR address ILIKE $${term} OR district ILIKE $${term} OR lamp_type ILIKE $${term}`];
-    const statusMatches = matchingInventoryStatuses(search);
-    if (statusMatches.length) matches.push(`status = ANY($${params.push(statusMatches)}::varchar[])`);
+    const matches = [`inventory_number ILIKE $${term}`];
     if (/^\d+$/.test(search) && Number(search) <= 2_147_483_647) matches.push(`id = $${params.push(Number(search))}::integer`);
     conditions.push(`(${matches.join(' OR ')})`);
   }
-  if (query.status) conditions.push(`status = $${params.push(query.status)}`);
 
   const base = `WITH bounds AS (
        SELECT $2::timestamptz - ($1::integer * INTERVAL '1 second') AS period_start,
               $2::timestamptz AS period_end
      ), counts AS (
-       SELECT point.id, point.inventory_number, point.external_id, point.address, point.district, point.lamp_type, point.status,
+       SELECT point.id, point.inventory_number,
               COUNT(history.id)::integer AS report_count, MAX(history.submitted_at) AS last_report
          FROM light_points point CROSS JOIN bounds
          LEFT JOIN fault_report_history history
@@ -95,7 +86,7 @@ export async function listReportAnalytics(query: ListReportAnalyticsQuery, refer
   const listParams = [...params, limit, offset];
   const { rows } = await pool.query(
     `${base}
-     SELECT id, inventory_number, address, district, status, report_count, last_report
+     SELECT id, inventory_number, report_count, last_report
        FROM filtered
       ORDER BY report_count ${order}, inventory_number COLLATE "C" ASC, id ASC
       LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,

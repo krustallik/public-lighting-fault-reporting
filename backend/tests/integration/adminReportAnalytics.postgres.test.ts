@@ -27,17 +27,12 @@ function cookieHeader(response: Response): string {
   return [access, refresh].filter(Boolean).join('; ');
 }
 
-async function insertPoint(input: {
-  inventoryNumber: string;
-  district: string | null;
-  lampType: string;
-  status: 'active' | 'inactive' | 'maintenance';
-}): Promise<number> {
+async function insertPoint(input: { inventoryNumber: string }): Promise<number> {
   const { rows } = await pool.query<{ id: number }>(
-    `INSERT INTO light_points (inventory_number, geom, address, district, lamp_type, status)
-     VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326), 'Synthetic analytics street', $2, $3, $4)
+    `INSERT INTO light_points (inventory_number, geom)
+     VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))
      RETURNING id`,
-    [input.inventoryNumber, input.district, input.lampType, input.status]
+    [input.inventoryNumber]
   );
   seededInventory.push(input.inventoryNumber);
   return rows[0].id;
@@ -79,9 +74,9 @@ suite('admin report analytics PostgreSQL API on explicitly disposable database',
     const anchor = new Date('2026-10-30T12:00:00.000Z');
     const anchorIso = anchor.toISOString();
     const start = new Date(anchor.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const many = await insertPoint({ inventoryNumber: 'ANALYTICS-MANY', district: null, lampType: 'LED', status: 'inactive' });
-    await insertPoint({ inventoryNumber: 'ANALYTICS-LEAST', district: 'Synthetic District', lampType: 'HPS', status: 'maintenance' });
-    await insertPoint({ inventoryNumber: 'ANALYTICS-NONE', district: '', lampType: 'Sodium', status: 'active' });
+    const many = await insertPoint({ inventoryNumber: 'ANALYTICS-MANY' });
+    await insertPoint({ inventoryNumber: 'ANALYTICS-LEAST' });
+    await insertPoint({ inventoryNumber: 'ANALYTICS-NONE' });
 
     await insertHistory({ submittedAt: start.toISOString(), targetKind: 'light-point', pointId: many });
     await insertHistory({ submittedAt: new Date(start.getTime() + 86_400_000).toISOString(), targetKind: 'light-point', pointId: many });
@@ -139,24 +134,20 @@ suite('admin report analytics PostgreSQL API on explicitly disposable database',
     const mostResponse = await fetch(`${baseUrl}/api/admin/reports/analytics?period=7d&sortOrder=desc&limit=25`, { headers: { Cookie: cookie } });
     expect(mostResponse.status).toBe(200);
     const most = (await mostResponse.json() as { data: { items: Array<Record<string, unknown>> } }).data.items;
-    expect(most[0]).toMatchObject({ inventory_number: 'ANALYTICS-MANY', report_count: 3, status: 'inactive' });
+    expect(most[0]).toMatchObject({ inventory_number: 'ANALYTICS-MANY', report_count: 3 });
     expect(most.map((item) => item.inventory_number)).toContain('ANALYTICS-NONE');
 
     const leastResponse = await fetch(`${baseUrl}/api/admin/reports/analytics?period=7d&sortOrder=asc&limit=25`, { headers: { Cookie: cookie } });
     const least = (await leastResponse.json() as { data: { items: Array<Record<string, unknown>> } }).data.items;
-    expect(least[0]).toMatchObject({ inventory_number: 'ANALYTICS-NONE', report_count: 0, status: 'active' });
+    expect(least[0]).toMatchObject({ inventory_number: 'ANALYTICS-NONE', report_count: 0 });
 
-    const filteredResponse = await fetch(`${baseUrl}/api/admin/reports/analytics?period=7d&search=ANALYTICS-MANY&status=inactive`, { headers: { Cookie: cookie } });
+    const filteredResponse = await fetch(`${baseUrl}/api/admin/reports/analytics?period=7d&search=ANALYTICS-MANY`, { headers: { Cookie: cookie } });
     const filtered = (await filteredResponse.json() as { data: { items: Array<Record<string, unknown>> } }).data.items;
     expect(filtered).toHaveLength(1);
     expect(filtered[0].inventory_number).toBe('ANALYTICS-MANY');
 
-    const optionsResponse = await fetch(`${baseUrl}/api/admin/street-lights/filter-options`, { headers: { Cookie: cookie } });
-    const options = (await optionsResponse.json() as { data: { lampTypes: string[]; districts: string[]; hasMissingDistrict: boolean; statuses: Array<{ value: string }> } }).data;
-    expect(options).toMatchObject({ hasMissingDistrict: true });
-    expect(options.lampTypes).toContain('LED');
-    expect(options.districts).toContain('Synthetic District');
-    expect(options.statuses.map(({ value }) => value)).toContain('maintenance');
+    const removedOptions = await fetch(`${baseUrl}/api/admin/street-lights/filter-options`, { headers: { Cookie: cookie } });
+    expect(removedOptions.status).toBe(404);
 
     const deterministicSummary = await getReportAnalyticsSummary('7d', anchor);
     expect(deterministicSummary).toMatchObject({

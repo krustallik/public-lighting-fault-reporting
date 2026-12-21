@@ -3,29 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import type { ReportAnalyticsPage, ReportAnalyticsSummary, StreetLightFilterOptions } from '@admin/types/admin';
+import type { ReportAnalyticsPage, ReportAnalyticsSummary } from '@admin/types/admin';
 import { AdminReportAnalyticsPage } from '@admin/pages/AdminReportAnalyticsPage/AdminReportAnalyticsPage';
 
 const { api } = vi.hoisted(() => ({ api: {
-  getStreetLightFilterOptions: vi.fn(), getReportAnalyticsSummary: vi.fn(), listReportAnalytics: vi.fn(),
+  getReportAnalyticsSummary: vi.fn(), listReportAnalytics: vi.fn(),
 } }));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const options: StreetLightFilterOptions = {
-  lampTypes: [], hasMissingLampType: false, districts: [], hasMissingDistrict: false,
-  hasMoreLampTypes: false, hasMoreDistricts: false,
-  statuses: [{ value: 'active', label: 'Aktívny' }, { value: 'inactive', label: 'Neaktívny' }],
-};
 const summary: ReportAnalyticsSummary = {
   period: '7d', periodStart: '2026-10-24T00:00:00.000Z', periodEnd: '2026-10-31T00:00:00.000Z',
   totalLocalReports: 8, assignedToInventoryPoints: 5, customOrManualReports: 2, reportsForDeletedPoints: 1,
 };
 const result: ReportAnalyticsPage = {
   items: [
-    { id: 269, inventory_number: 'LP-269', address: 'Jarná 1', district: 'Sever', status: 'active', report_count: 4, last_report: '2026-10-30T16:04:00.000Z' },
-    { id: 270, inventory_number: 'LP-270', address: null, district: null, status: 'inactive', report_count: 0, last_report: null },
+    { id: 269, inventory_number: 'LP-269', report_count: 4, last_report: '2026-10-30T16:04:00.000Z' },
+    { id: 270, inventory_number: 'LP-270', report_count: 0, last_report: null },
   ],
   pagination: { page: 1, limit: 25, total: 2, totalPages: 1 },
 };
@@ -37,7 +32,6 @@ function renderAnalytics(path = '/panel-svietidla/analytics') {
 
 describe('AdminReportAnalyticsPage', () => {
   beforeEach(() => {
-    api.getStreetLightFilterOptions.mockResolvedValue(options);
     api.getReportAnalyticsSummary.mockResolvedValue(summary);
     api.listReportAnalytics.mockResolvedValue(result);
   });
@@ -49,8 +43,11 @@ describe('AdminReportAnalyticsPage', () => {
     expect(screen.getByText('Priradené k evidovanému bodu').parentElement?.textContent).toContain('5');
     expect(screen.getByText('Vlastné, ručné alebo GPS miesto').parentElement?.textContent).toContain('2');
     expect(screen.getByText('Historické hlásenia odstránených bodov').parentElement?.textContent).toContain('1');
-    expect(screen.getByText('LP-269').closest('tr')?.textContent).toContain('Jarná 1');
+    expect(screen.getByText('LP-269').closest('tr')?.textContent).toContain('4');
     expect(screen.getByText('LP-270').closest('tr')?.textContent).toContain('—');
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent?.replace(/[▲▼↑↓↕]/g, '').trim())).toEqual([
+      'Číslo stožiara', 'Počet zaznamenaných hlásení', 'Posledné hlásenie', 'Detail',
+    ]);
     expect(screen.getByRole('link', { name: 'Bod #269' })).toBeTruthy();
     expect(api.getReportAnalyticsSummary).toHaveBeenCalledWith('7d');
     expect(api.listReportAnalytics).toHaveBeenCalledWith(expect.objectContaining({ period: '7d', order: 'desc' }));
@@ -65,14 +62,13 @@ describe('AdminReportAnalyticsPage', () => {
     expect(api.listReportAnalytics).toHaveBeenCalledWith(expect.objectContaining({ period: '7d', page: 9, order: 'asc' }));
   });
 
-  it('updates period, status, sort order and debounced search; reset returns to defaults', async () => {
+  it('updates period, sort order and debounced search; reset returns to defaults', async () => {
     const user = userEvent.setup();
-    renderAnalytics('/panel-svietidla/analytics?period=30d&search=LP-1&status=inactive&order=desc');
+    renderAnalytics('/panel-svietidla/analytics?period=30d&search=LP-1&order=desc');
     await screen.findByText('LP-269');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie štatistík' }), '24h');
     await waitFor(() => expect(api.getReportAnalyticsSummary).toHaveBeenLastCalledWith('24h'));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filtrovať podľa technického stavu' }), 'active');
-    await waitFor(() => expect(api.listReportAnalytics).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'active' })));
+    expect(screen.queryByRole('combobox', { name: 'Filtrovať podľa technického stavu' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Počet zaznamenaných hlásení, aktuálne zostupne' }));
     await waitFor(() => expect(api.listReportAnalytics).toHaveBeenLastCalledWith(expect.objectContaining({ order: 'asc' })));
     await user.clear(screen.getByRole('searchbox', { name: 'Hľadať svetelný bod' }));
@@ -97,13 +93,10 @@ describe('AdminReportAnalyticsPage', () => {
     expect(screen.queryByText('private')).toBeNull();
   });
 
-  it('keeps the report list available when filter options fail and renders an empty result honestly', async () => {
-    api.getStreetLightFilterOptions.mockRejectedValueOnce({ internal: 'secret error' });
+  it('renders an empty result honestly', async () => {
     api.listReportAnalytics.mockResolvedValue({ ...result, items: [], pagination: { ...result.pagination, total: 0, totalPages: 1 } });
     renderAnalytics();
     expect(await screen.findByText('Inventár neobsahuje svetelné body zodpovedajúce týmto filtrom.')).toBeTruthy();
-    expect((await screen.findByRole('alert')).textContent).toContain('Možnosti filtrov sa nepodarilo načítať');
-    expect(screen.queryByText('secret error')).toBeNull();
   });
 
   it('handles empty analytics periods without deleted-point or date claims and cancels stale work on unmount', async () => {

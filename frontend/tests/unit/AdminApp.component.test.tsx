@@ -14,7 +14,7 @@ const { api } = vi.hoisted(() => ({
     updateStreetLight: vi.fn(), deleteStreetLight: vi.fn(), exportStreetLights: vi.fn(), createAdminAccount: vi.fn(),
     importPreview: vi.fn(), getImportPreviewRows: vi.fn(), importConfirm: vi.fn(),
     getImportStatus: vi.fn(), getImportRows: vi.fn(), getIntegrationSettings: vi.fn(),
-    getStreetLightFilterOptions: vi.fn(), getInventoryAuditLogs: vi.fn(),
+    getInventoryAuditLogs: vi.fn(),
     getActivityLogs: vi.fn(), getImportBatches: vi.fn(), getIntegrationLogs: vi.fn(), getFaultReportHistory: vi.fn(), getDashboardOverview: vi.fn(),
     getReportAnalyticsSummary: vi.fn(), listReportAnalytics: vi.fn(),
   },
@@ -31,13 +31,8 @@ const admin = { id: 7, username: 'synthetic-admin', fullName: 'Synthetic Admin' 
 const lightPointRow = {
   id: 31,
   inventory_number: 'P5-SYNTHETIC-31',
-  external_id: null,
   latitude: '48.7164',
   longitude: '21.2611',
-  address: 'Synthetic street',
-  district: 'Synthetic district',
-  lamp_type: 'LED',
-  status: 'active' as const,
   created_at: '2026-10-01T10:00:00.000Z',
   updated_at: '2026-10-01T10:00:00.000Z',
 };
@@ -95,7 +90,6 @@ beforeEach(() => {
     started_at: '2026-10-01T10:00:01.000Z', completed_at: '2026-10-01T10:00:02.000Z',
   });
   api.getImportRows.mockResolvedValue({ items: [], nextCursor: null });
-  api.getStreetLightFilterOptions.mockResolvedValue({ lampTypes: ['LED'], hasMissingLampType: false, districts: ['Synthetic district'], hasMissingDistrict: true, hasMoreLampTypes: false, hasMoreDistricts: false, statuses: [{ value: 'active', label: 'Aktívny' }] });
   api.getInventoryAuditLogs.mockResolvedValue([]);
   api.getImportPreviewRows.mockResolvedValue({
     previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
@@ -370,16 +364,13 @@ describe('separated admin application', () => {
     expect(document.documentElement.dataset.theme).toBe(expected);
   });
 
-  it('requests inventory sorting on the server for district and lamp type', async () => {
+  it('requests inventory sorting on the server for the lamp number', async () => {
     const user = userEvent.setup();
     renderAdmin('/panel-svietidla/street-lights');
     await screen.findByText('P5-SYNTHETIC-31');
-    expect(screen.getByRole('combobox', { name: 'Stav' })).toBeTruthy();
-    expect(screen.getAllByRole('combobox')).toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Okres / lokalita, vzostupne' }));
-    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'district', sortOrder: 'asc', page: 1 })));
-    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Typ, vzostupne' }));
-    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'lamp_type', sortOrder: 'asc', page: 1 })));
+    expect(screen.queryByRole('combobox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
+    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'inventory_number', sortOrder: 'asc', page: 1 })));
   });
 
   it('renders one all-inventory analytics table with local-report semantics', async () => {
@@ -396,8 +387,8 @@ describe('separated admin application', () => {
     api.getFaultReportHistory.mockResolvedValue({
       items: [{
         id: 'history-1', submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
-        locality: 'Jarná', location_block_code: 'Q10', fault_type_code: 'Q1',
-        target_kind: 'light-point', light_point_id: 31, latitude: 48.7164, longitude: 21.2611,
+        fault_type_code: 'Q1',
+        light_point_id: 31, latitude: 48.7164, longitude: 21.2611,
         automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'],
       }],
       total: 1,
@@ -408,7 +399,6 @@ describe('separated admin application', () => {
     expect(await screen.findByText('2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.')).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Čas (Europe/Bratislava)' })).toBeTruthy();
     expect(screen.getByText('25. 10. 2026, 11:00:00')).toBeTruthy();
-    expect(screen.getByText('Jarná')).toBeTruthy();
     expect(screen.getByText('Svietidlo #31')).toBeTruthy();
     expect(screen.queryByText(/private user description|resident@example\.test|synthetic-phone/i)).toBeNull();
     expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 1 });
@@ -433,18 +423,18 @@ describe('separated admin application', () => {
     await act(async () => navigate('/panel-svietidla/reports?page=2'));
     await waitFor(() => expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 2 }));
 
-    const report = (id: string, locality: string) => ({
-      id, submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2, locality,
-      location_block_code: null, fault_type_code: 'Q1', target_kind: 'manual',
+    const report = (id: string, faultType: string) => ({
+      id, submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
+      fault_type_code: faultType,
       light_point_id: null, latitude: null, longitude: null, automatic_notes: [],
     });
-    await act(async () => resolveFirst({ items: [report('old', 'Stale page')], total: 0 }));
+    await act(async () => resolveFirst({ items: [report('old', 'Q-STALE')], total: 0 }));
     expect(screen.getByRole('status').textContent).toContain('Načítavam hlásenia');
-    expect(screen.queryByText('Stale page')).toBeNull();
+    expect(screen.queryByText('Q-STALE')).toBeNull();
 
-    await act(async () => resolveSecond({ items: [report('current', 'Current page')], total: 51 }));
-    expect(await screen.findByText('Current page')).toBeTruthy();
-    expect(screen.queryByText('Stale page')).toBeNull();
+    await act(async () => resolveSecond({ items: [report('current', 'Q-CURRENT')], total: 51 }));
+    expect(await screen.findByText('Q-CURRENT')).toBeTruthy();
+    expect(screen.queryByText('Q-STALE')).toBeNull();
     expect(screen.getByLabelText('Stránkovanie').textContent).toContain('Strana 2 z 3');
   });
 });

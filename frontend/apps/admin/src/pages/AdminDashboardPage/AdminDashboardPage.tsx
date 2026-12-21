@@ -82,11 +82,10 @@ export function AdminDashboardPage() {
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
-                  <thead><tr><th>Čas (Europe/Bratislava)</th><th>Lokalita</th><th>Miesto</th><th>Typ</th><th>Poznámky pre operátora</th></tr></thead>
+                  <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámky pre operátora</th></tr></thead>
                   <tbody>{overview.recent.map((row) => (
                     <tr key={row.id}>
                       <td>{formatOperatorDateTime(row.submitted_at)}</td>
-                      <td>{row.locality}</td>
                       <td>{reportLocation(row)}</td>
                       <td>{row.fault_type_code ?? '—'}</td>
                       <td>{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>

@@ -10,10 +10,9 @@ import { normalizePageParam, readPageParam, updateAdminQuery } from '@admin/util
 const PAGE_SIZE = 25;
 
 function targetLabel(row: FaultReportHistoryRow): string {
-  if (row.target_kind === 'light-point') return `Svietidlo #${row.light_point_id}`;
-  if (row.target_kind === 'manual') return 'Manuálna lokalita';
-  if (row.latitude === null || row.longitude === null) return row.target_kind;
-  return `${row.target_kind === 'device' ? 'GPS' : 'Vlastný bod'} · ${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}`;
+  if (row.light_point_id !== null) return `Svietidlo #${row.light_point_id}`;
+  if (row.latitude !== null && row.longitude !== null) return `${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}`;
+  return 'Miesto zadané ručne';
 }
 
 export function AdminFaultReportsPage() {
@@ -58,13 +57,11 @@ export function AdminFaultReportsPage() {
       {!busy && !error && items.length > 0 && (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <thead><tr><th>Čas (Europe/Bratislava)</th><th>Lokalita</th><th>Miesto</th><th>Blok</th><th>Typ</th><th>Poznámka pre operátora</th></tr></thead>
+            <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámka pre operátora</th></tr></thead>
             <tbody>{items.map((row) => (
               <tr key={row.id}>
                 <td>{formatOperatorDateTime(row.submitted_at)}</td>
-                <td>{row.locality}</td>
                 <td>{targetLabel(row)}</td>
-                <td>{row.location_block_code ?? '—'}</td>
                 <td>{row.fault_type_code ?? '—'}</td>
                 <td>{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
               </tr>

@@ -12,13 +12,11 @@ import type {
   StreetLightsListParams,
   FaultReportHistoryPage,
   AdminDashboardOverview,
-  StreetLightFilterOptions,
   ReportAnalyticsPage,
   ReportAnalyticsPeriod,
   ReportAnalyticsSummary,
 } from '@admin/types/admin';
 import type { AdminStreetLightRow } from '@admin/types/admin';
-import type { LightPointStatus } from '@shared/LightPointStatus';
 import type { ApiResponse } from '@admin/types/apiResponse';
 import { adminPath } from '@admin/config/adminRoutes';
 
@@ -169,70 +167,35 @@ export const adminApi = {
         page: params.page,
         limit: params.limit,
         search: params.search,
-        status: params.status || undefined,
-        district: params.district,
-        districtMissing: params.districtMissing ? 'true' : undefined,
-        lampType: params.lampType,
-        lampTypeMissing: params.lampTypeMissing ? 'true' : undefined,
         sortBy: params.sortBy,
         sortOrder: params.sortOrder,
       })}`,
       { signal: params.signal }
     ),
 
-  getStreetLightFilterOptions: () => adminRequest<StreetLightFilterOptions>('/admin/street-lights/filter-options'),
-
   getStreetLight: (id: number) =>
     adminRequest<AdminStreetLightRow>(`/admin/street-lights/${id}`),
 
-  createStreetLight: (payload: {
-    inventoryNumber: string;
-    externalId?: string | null;
-    latitude: number;
-    longitude: number;
-    address?: string;
-    district?: string;
-    lampType?: string;
-    status?: LightPointStatus;
-  }) =>
+  createStreetLight: (payload: { inventoryNumber: string; latitude: number; longitude: number }) =>
     adminRequest<AdminStreetLightRow>('/admin/street-lights', {
       method: 'POST',
       body: JSON.stringify({
         inventory_number: payload.inventoryNumber,
-        external_id: payload.externalId ?? null,
         latitude: payload.latitude,
         longitude: payload.longitude,
-        address: payload.address,
-        district: payload.district,
-        lamp_type: payload.lampType,
-        status: payload.status,
       }),
     }),
 
   updateStreetLight: (
     id: number,
-    payload: {
-      inventoryNumber?: string;
-      externalId?: string | null;
-      latitude?: number;
-      longitude?: number;
-      address?: string | null;
-      district?: string | null;
-      lampType?: string | null;
-      status?: LightPointStatus;
-    }
+    payload: { inventoryNumber?: string; latitude?: number; longitude?: number }
   ) =>
     adminRequest<AdminStreetLightRow>(`/admin/street-lights/${id}`, {
       method: 'PUT',
       body: JSON.stringify({
         inventory_number: payload.inventoryNumber,
-        external_id: payload.externalId,
         latitude: payload.latitude,
         longitude: payload.longitude,
-        address: payload.address,
-        district: payload.district,
-        lamp_type: payload.lampType,
-        status: payload.status,
       }),
     }),
 
@@ -272,17 +235,9 @@ export const adminApi = {
 
   exportStreetLights: async (
     format: 'csv' | 'json' | 'geojson',
-    filters: Pick<StreetLightsListParams, 'search' | 'status' | 'district' | 'districtMissing' | 'lampType' | 'lampTypeMissing'> = {}
+    filters: Pick<StreetLightsListParams, 'search'> = {}
   ): Promise<void> => {
-    const qs = buildQuery({
-      format,
-      search: filters.search,
-      status: filters.status || undefined,
-      district: filters.district,
-      districtMissing: filters.districtMissing ? 'true' : undefined,
-      lampType: filters.lampType,
-      lampTypeMissing: filters.lampTypeMissing ? 'true' : undefined,
-    });
+    const qs = buildQuery({ format, search: filters.search });
     await downloadExport(`${API_BASE}/admin/street-lights/export${qs}`, format);
   },
 
@@ -314,10 +269,9 @@ export const adminApi = {
     page?: number;
     limit?: number;
     search?: string;
-    status?: LightPointStatus | '';
     order?: 'asc' | 'desc';
   }) => adminRequest<ReportAnalyticsPage>(`/admin/reports/analytics${buildQuery({
     period: params.period, page: params.page, limit: params.limit,
-    search: params.search, status: params.status || undefined, sortOrder: params.order,
+    search: params.search, sortOrder: params.order,
   })}`),
 };

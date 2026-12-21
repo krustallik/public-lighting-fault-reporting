@@ -49,16 +49,25 @@ describe('local report analytics SQL', () => {
     expect(query.mock.calls[1][1]).toEqual([2_592_000, referenceTime, 25, 25]);
   });
 
-  it('sorts the complete inventory ascending including zeroes, with parameterized universal search and status', async () => {
+  it('sorts the complete inventory ascending including zeroes, with a parameterized id search', async () => {
     query.mockResolvedValueOnce({ rows: [{ total: '1' }] }).mockResolvedValueOnce({ rows: [{ id: 1, report_count: 0 }] });
-    await listReportAnalytics({ period: '24h', search: "%' OR TRUE --", status: 'inactive', page: 1, limit: 25, order: 'asc' });
+    await listReportAnalytics({ period: '24h', search: "%' OR TRUE --", page: 1, limit: 25, order: 'asc' });
     const [sql, params] = query.mock.calls[0];
     expect(sql).toContain('report_count');
-    expect(sql).toContain('status = $4');
+    expect(sql).toContain('inventory_number ILIKE $3');
+    expect(sql).not.toMatch(/external_id|address|district|lamp_type|status/);
     expect(sql).not.toContain("%' OR TRUE");
-    expect(params).toEqual([86_400, expect.any(Date), "%%' OR TRUE --%", 'inactive']);
+    expect(params).toEqual([86_400, expect.any(Date), "%%' OR TRUE --%"]);
     expect(query.mock.calls[1][0]).toContain('ORDER BY report_count ASC, inventory_number COLLATE "C" ASC, id ASC');
-    expect(query.mock.calls[1][1]).toEqual([86_400, expect.any(Date), "%%' OR TRUE --%", 'inactive', 25, 0]);
+    expect(query.mock.calls[1][1]).toEqual([86_400, expect.any(Date), "%%' OR TRUE --%", 25, 0]);
+  });
+
+  it('selects only id, inventory number, count and last report for each lamp', async () => {
+    query.mockResolvedValueOnce({ rows: [{ total: '0' }] }).mockResolvedValueOnce({ rows: [] });
+    await listReportAnalytics({ period: '7d' });
+    const sql = query.mock.calls[1][0] as string;
+    expect(sql).toContain('SELECT id, inventory_number, report_count, last_report');
+    expect(sql).not.toMatch(/external_id|address|district|lamp_type|status/);
   });
 
   it('counts only explicitly linked inventory reports and never assigns custom reports to a point', async () => {
@@ -73,8 +82,7 @@ describe('local report analytics SQL', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('rejects unsupported status and order without executing database work', async () => {
-    await expect(listReportAnalytics({ period: '7d', status: 'admin' as never })).rejects.toMatchObject({ status: 400 });
+  it('rejects an unsupported order without executing database work', async () => {
     await expect(listReportAnalytics({ period: '7d', order: 'sideways' as never })).rejects.toMatchObject({ status: 400 });
     expect(query).not.toHaveBeenCalled();
   });

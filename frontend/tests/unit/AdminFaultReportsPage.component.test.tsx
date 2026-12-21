@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 function report(overrides: Partial<FaultReportHistoryRow> = {}): FaultReportHistoryRow {
   return {
     id: 'report-default', submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
-    locality: 'Jarná', location_block_code: null, fault_type_code: 'Q1', target_kind: 'manual',
+    fault_type_code: 'Q1',
     light_point_id: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
   };
 }
@@ -31,22 +31,23 @@ function renderReports(path = '/panel-svietidla/reports') {
 describe('AdminFaultReportsPage', () => {
   beforeEach(() => getFaultReportHistory.mockResolvedValue({ items: [], total: 0 }));
 
-  it('formats inventory, manual, coordinate and target-only locations and operator notes', async () => {
+  it('formats lamp, legacy coordinate and legacy manual locations and operator notes', async () => {
     getFaultReportHistory.mockResolvedValueOnce({
       total: 4,
       items: [
-        report({ id: 'light', target_kind: 'light-point', light_point_id: 269, location_block_code: 'Q1' }),
-        report({ id: 'manual', target_kind: 'manual', locality: 'Sever', fault_type_code: null }),
-        report({ id: 'device', target_kind: 'device', latitude: 48.123456, longitude: 21.987654, automatic_notes: ['Len pre tento bod.'] }),
-        report({ id: 'custom', target_kind: 'custom', latitude: 48.5, longitude: 21.25 }),
+        report({ id: 'light', light_point_id: 269, latitude: 48.7164, longitude: 21.2611 }),
+        report({ id: 'legacy-manual', fault_type_code: null }),
+        report({ id: 'legacy-coordinates', latitude: 48.123456, longitude: 21.987654, automatic_notes: ['Len pre tento bod.'] }),
+        report({ id: 'legacy-custom', latitude: 48.5, longitude: 21.25 }),
       ],
     });
     renderReports();
 
     expect(await screen.findByText('Svietidlo #269')).toBeTruthy();
-    expect(screen.getByText('Manuálna lokalita')).toBeTruthy();
-    expect(screen.getByText('GPS · 48.12346, 21.98765')).toBeTruthy();
-    expect(screen.getByText('Vlastný bod · 48.50000, 21.25000')).toBeTruthy();
+    expect(screen.getByText('Miesto zadané ručne')).toBeTruthy();
+    expect(screen.getByText('48.12346, 21.98765')).toBeTruthy();
+    expect(screen.getByText('48.50000, 21.25000')).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: /Lokalita|Blok/ })).toBeNull();
     expect(screen.getByText('Len pre tento bod.')).toBeTruthy();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByText(/resident@example|phone|private description/i)).toBeNull();

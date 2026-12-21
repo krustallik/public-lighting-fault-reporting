@@ -13,9 +13,8 @@ vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const light = {
-  id: 19, inventory_number: 'SYN-LP-19', external_id: null,
-  latitude: '48.7164', longitude: '21.2611', address: null, district: 'Košice',
-  lamp_type: null, status: 'active' as const,
+  id: 19, inventory_number: 'SYN-LP-19',
+  latitude: '48.7164', longitude: '21.2611',
   created_at: '2026-10-01T10:00:00.000Z', updated_at: '2026-10-01T10:00:00.000Z',
 };
 
@@ -66,31 +65,38 @@ describe('AdminStreetLightFormPage', () => {
     const user = userEvent.setup();
     renderForm();
     await fillValidForm(user);
-    await user.type(screen.getByLabelText('Adresa / ulica'), 'Jarná 12');
-    await user.selectOptions(screen.getByLabelText('Technický stav'), 'maintenance');
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
-    await waitFor(() => expect(api.createStreetLight).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(api.createStreetLight).toHaveBeenCalledWith({
       inventoryNumber: 'SYN-NEW-1', latitude: 48.7164, longitude: 21.2611,
-      address: 'Jarná 12', status: 'maintenance',
-    })));
+    }));
     expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
     expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/panel-svietidla/street-lights/20');
   });
 
-  it('loads a nullable inventory record, preserves existing fields, and saves edits', async () => {
+  it('offers only the lamp ID and the two coordinates', async () => {
+    renderForm();
+    expect(screen.getByLabelText('Inventárne číslo *')).toBeTruthy();
+    expect(screen.getByLabelText('Zemepisná šírka *')).toBeTruthy();
+    expect(screen.getByLabelText('Zemepisná dĺžka *')).toBeTruthy();
+    for (const removed of ['Externé ID (nepovinné)', 'Adresa / ulica', 'Okres / lokalita', 'Typ svietidla', 'Technický stav']) {
+      expect(screen.queryByLabelText(removed)).toBeNull();
+    }
+    expect(screen.getAllByRole('textbox').length + screen.getAllByRole('spinbutton').length).toBe(3);
+  });
+
+  it('loads an inventory record and saves edits', async () => {
     const user = userEvent.setup();
     renderForm('/panel-svietidla/street-lights/19/edit');
     expect((await screen.findByLabelText('Inventárne číslo *') as HTMLInputElement).value).toBe('SYN-LP-19');
-    expect((screen.getByLabelText('Externé ID (nepovinné)') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('Adresa / ulica') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Zemepisná šírka *') as HTMLInputElement).value).toBe('48.7164');
     await user.clear(screen.getByLabelText('Inventárne číslo *'));
     await user.type(screen.getByLabelText('Inventárne číslo *'), 'SYN-LP-19-EDIT');
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
-    await waitFor(() => expect(api.updateStreetLight).toHaveBeenCalledWith(19, expect.objectContaining({
+    await waitFor(() => expect(api.updateStreetLight).toHaveBeenCalledWith(19, {
       inventoryNumber: 'SYN-LP-19-EDIT', latitude: 48.7164, longitude: 21.2611,
-    })));
+    }));
     expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
   });
 

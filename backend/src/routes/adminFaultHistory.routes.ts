@@ -60,10 +60,8 @@ router.get('/analytics', async (request, response, next) => {
       throw new AppError(400, 'Invalid analytics filter');
     }
     const search = typeof request.query.search === 'string' ? request.query.search.slice(0, 100) : '';
-    const status = typeof request.query.status === 'string' ? request.query.status : undefined;
     const data = await listReportAnalytics({
       period: typeof request.query.period === 'string' ? request.query.period : '7d', page, limit, search,
-      status: status as 'active' | 'inactive' | 'maintenance' | undefined,
       order: sortOrder as 'asc' | 'desc',
     });
     response.json({ success: true, data });

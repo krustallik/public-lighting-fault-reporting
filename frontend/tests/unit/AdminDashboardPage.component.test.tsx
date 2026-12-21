@@ -28,15 +28,15 @@ describe('AdminDashboardPage', () => {
   it('renders inventory, custom-coordinate and manual locations without exposing public details', async () => {
     const row = (overrides: Partial<FaultReportHistoryRow>): FaultReportHistoryRow => ({
       id: crypto.randomUUID(), submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
-      locality: 'Jarná', location_block_code: null, fault_type_code: 'Q1', target_kind: 'manual',
+      fault_type_code: 'Q1',
       light_point_id: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
     });
     getDashboardOverview.mockResolvedValueOnce({
       inventoryTotal: 3, reports24h: 1, reports7d: 2, reports30d: 3,
       recent: [
-        row({ id: 'history-light', target_kind: 'light-point', light_point_id: 269 }),
-        row({ id: 'history-coordinates', target_kind: 'custom', latitude: 48.123456, longitude: 21.987654, fault_type_code: null }),
-        row({ id: 'history-manual', target_kind: 'manual', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
+        row({ id: 'history-light', light_point_id: 269 }),
+        row({ id: 'history-coordinates', latitude: 48.123456, longitude: 21.987654, fault_type_code: null }),
+        row({ id: 'history-manual', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
       ],
     });
 
@@ -48,6 +48,8 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText('Predchádzajúce hlásenie: 1.')).toBeTruthy();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByText(/email|phone|опис/i)).toBeNull();
+    // Reports carry no locality any more, so the table has no locality column.
+    expect(screen.queryByRole('columnheader', { name: 'Lokalita' })).toBeNull();
   });
 
   it.each([

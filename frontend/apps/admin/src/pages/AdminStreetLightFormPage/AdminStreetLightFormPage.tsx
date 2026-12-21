@@ -27,13 +27,8 @@ export function AdminStreetLightFormPage() {
     resolver: zodResolver(streetLightSchema),
     defaultValues: {
       inventoryNumber: '',
-      externalId: '',
       latitude: '',
       longitude: '',
-      address: '',
-      district: '',
-      lampType: '',
-      status: 'active',
     },
   });
 
@@ -44,13 +39,8 @@ export function AdminStreetLightFormPage() {
       .then((row) => {
         reset({
           inventoryNumber: row.inventory_number,
-          externalId: row.external_id ?? '',
           latitude: Number(row.latitude),
           longitude: Number(row.longitude),
-          address: row.address ?? '',
-          district: row.district ?? '',
-          lampType: row.lamp_type ?? '',
-          status: row.status,
         });
       })
       .catch((err) =>
@@ -99,11 +89,6 @@ export function AdminStreetLightFormPage() {
         </div>
 
         <div className={styles.field}>
-          <label htmlFor="externalId">Externé ID (nepovinné)</label>
-          <input id="externalId" {...register('externalId')} />
-        </div>
-
-        <div className={styles.field}>
           <label htmlFor="latitude">Zemepisná šírka *</label>
           <input id="latitude" type="number" step="any" {...register('latitude')} />
           {errors.latitude && <span className={styles.error}>{errors.latitude.message}</span>}
@@ -113,30 +98,6 @@ export function AdminStreetLightFormPage() {
           <label htmlFor="longitude">Zemepisná dĺžka *</label>
           <input id="longitude" type="number" step="any" {...register('longitude')} />
           {errors.longitude && <span className={styles.error}>{errors.longitude.message}</span>}
-        </div>
-
-        <div className={styles.field}>
-          <label htmlFor="address">Adresa / ulica</label>
-          <input id="address" {...register('address')} />
-        </div>
-
-        <div className={styles.field}>
-          <label htmlFor="district">Okres / lokalita</label>
-          <input id="district" {...register('district')} />
-        </div>
-
-        <div className={styles.field}>
-          <label htmlFor="lampType">Typ svietidla</label>
-          <input id="lampType" {...register('lampType')} />
-        </div>
-
-        <div className={styles.field}>
-          <label htmlFor="status">Technický stav</label>
-          <select id="status" {...register('status')}>
-            <option value="active">Aktívny</option>
-            <option value="inactive">Neaktívny</option>
-            <option value="maintenance">Údržba</option>
-          </select>
         </div>
 
         {errors.root && <p className={styles.error}>{errors.root.message}</p>}

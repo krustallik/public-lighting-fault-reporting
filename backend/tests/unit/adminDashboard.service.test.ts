@@ -12,8 +12,8 @@ describe('admin dashboard overview', () => {
     query
       .mockResolvedValueOnce({ rows: [{ inventory_total: '255', reports_24h: '2', reports_7d: '6', reports_30d: '12' }] })
       .mockResolvedValueOnce({ rows: [{
-        id: '41', submitted_at: '2026-10-30T10:00:00.000Z', locality: 'Jarná',
-        target_kind: 'light-point', light_point_id: 17, latitude: 48.7, longitude: 21.2,
+        id: '41', submitted_at: '2026-10-30T10:00:00.000Z',
+        light_point_id: 17, latitude: 48.7, longitude: 21.2,
         fault_type_code: 'Q', automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #17 za posledné 3 dni.'],
       }] });
 
@@ -22,6 +22,8 @@ describe('admin dashboard overview', () => {
     expect(result.recent).toHaveLength(1);
     expect(query.mock.calls[0][0]).toContain("INTERVAL '30 days'");
     expect(query.mock.calls[1][0]).toContain('LIMIT 8');
+    // Reports no longer carry a locality or target kind; the overview must not select them.
+    expect(query.mock.calls[1][0]).not.toMatch(/locality|target_kind/);
     expect(query.mock.calls[1][0]).not.toMatch(/email|phone|description|attachment|ip_address/i);
   });
 });

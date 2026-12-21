@@ -40,7 +40,7 @@ test('real admin auth protects inventory and executes import history and export 
   await page.getByLabel('Súbor').setInputFiles({
     name: 'p5-synthetic.csv',
     mimeType: 'text/csv',
-    buffer: Buffer.from('inventory_number,latitude,longitude,address,district,lamp_type,status\nP5-E2E-IMPORTED-1,48.72,21.27,Synthetic Import Street,Synthetic district,LED,active\n'),
+    buffer: Buffer.from('inventory_number,latitude,longitude\nP5-E2E-IMPORTED-1,48.72,21.27\n'),
   });
   await page.getByRole('button', { name: 'Náhľad importu' }).click();
   await expect(page.getByRole('heading', { name: 'Náhľad: p5-synthetic.csv' })).toBeVisible();
@@ -64,7 +64,7 @@ test('real admin auth protects inventory and executes import history and export 
   const downloadPath = await download.path();
   expect(downloadPath).not.toBeNull();
   const exportCsv = await readFile(downloadPath!, 'utf8');
-  expect(exportCsv.startsWith('id,inventory_number,external_id,longitude,latitude,address,district,lamp_type,status,created_at,updated_at\r\n')).toBe(true);
+  expect(exportCsv.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
   expect(exportCsv).toContain('P5-E2E-SEED-1');
   expect(exportCsv).toContain('P5-E2E-IMPORTED-1');
 
@@ -95,13 +95,8 @@ test('admin inventory remains responsive with a 50k server-paginated result set'
       return {
         id,
         inventory_number: `SYNTHETIC-50K-${String(id).padStart(5, '0')}`,
-        external_id: `VO-${String(id).padStart(6, '0')}`,
         latitude: '48.7164',
         longitude: '21.2611',
-        address: index % 2 ? 'Štúrova 12, Košice' : 'Hlavná 1, Košice',
-        district: index % 2 ? 'Sídlisko Ťahanovce' : 'Staré Mesto',
-        lamp_type: 'LED 24 W',
-        status: 'active',
         created_at: '2026-10-30T10:00:00.000Z',
         updated_at: '2026-10-30T10:00:00.000Z',
       };
@@ -112,14 +107,6 @@ test('admin inventory remains responsive with a 50k server-paginated result set'
     const url = new URL(route.request().url());
     if (url.pathname === '/api/admin/auth/me') {
       await route.fulfill({ json: { success: true, data: { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin' } } });
-      return;
-    }
-    if (url.pathname === '/api/admin/street-lights/filter-options') {
-      await route.fulfill({ json: { success: true, data: {
-        lampTypes: ['LED 24 W'], districts: ['Staré Mesto', 'Sídlisko Ťahanovce'],
-        hasMissingDistrict: false, hasMoreLampTypes: false, hasMoreDistricts: false,
-        statuses: [{ value: 'active', label: 'Aktívny' }, { value: 'inactive', label: 'Neaktívny' }, { value: 'maintenance', label: 'Údržba' }],
-      } } });
       return;
     }
     if (url.pathname === '/api/admin/street-lights') {

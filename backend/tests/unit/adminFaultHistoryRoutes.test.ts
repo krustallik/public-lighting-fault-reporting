@@ -110,13 +110,13 @@ describe('admin report history and analytics routes', () => {
     const response = await get(`/analytics?period=30d&page=2&limit=20&sortOrder=asc&search=${search}&status=inactive`);
     expect(response.status).toBe(200);
     expect(mocks.listAnalytics).toHaveBeenCalledWith({
-      period: '30d', page: 2, limit: 20, search: 'x'.repeat(100), status: 'inactive', order: 'asc',
+      period: '30d', page: 2, limit: 20, search: 'x'.repeat(100), order: 'asc',
     });
 
     const defaults = await get('/analytics?search[]=ignored&status[]=ignored&sortOrder[]=asc');
     expect(defaults.status).toBe(200);
     expect(mocks.listAnalytics).toHaveBeenNthCalledWith(2, {
-      period: '7d', page: 1, limit: 10, search: '', status: undefined, order: 'desc',
+      period: '7d', page: 1, limit: 10, search: '', order: 'desc',
     });
   });
 

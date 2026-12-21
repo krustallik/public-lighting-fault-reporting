@@ -153,8 +153,9 @@ export function AdminImportPage() {
 
       <div className={styles.card}>
         <p className={styles.muted}>
-          Podporované formáty: CSV, JSON, GeoJSON. Povinné polia: inventárne číslo, zemepisná
-          šírka, dĺžka. Import nemení externé ID, pokiaľ ho súbor výslovne neobsahuje.
+          Podporované formáty: CSV, JSON, GeoJSON. Svetelný bod tvoria tri polia:
+          inventárne číslo (číslo stožiara), zemepisná šírka a zemepisná dĺžka (stĺpce <code>inventory_number</code>,{' '}
+          <code>latitude</code>, <code>longitude</code>). Iné stĺpce sa ignorujú.
         </p>
 
         <div className={styles.field}>
@@ -232,8 +233,7 @@ export function AdminImportPage() {
           )}
           <p className={styles.muted}>
             Predvolene je aktualizácia vypnutá: existujúce záznamy sa preskočia bez zmeny. Ak ju zapneš,
-            nahradia sa len polia zastúpené v súbore; prázdne alebo explicitne null voliteľné polia vymažú
-            existujúcu hodnotu, chýbajúce stĺpce/polia ju zachovajú. Identické riadky sa označia ako nezmenené.
+            existujúcemu svetelnému bodu sa prepíšu súradnice. Identické riadky sa označia ako nezmenené.
           </p>
 
           <div className={styles.tableWrap} style={{ marginTop: 'var(--space-md)' }}>
