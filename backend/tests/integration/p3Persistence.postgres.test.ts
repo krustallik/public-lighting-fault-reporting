@@ -481,7 +481,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
   it('importing the same file twice is idempotent: the second run reports everything unchanged and writes no audit', async () => {
     const file = [
       { inventory_number: `${prefix}idem-numeric`, longitude: 21.31, latitude: 48.81 },
-      { inventory_number: `${prefix}SOL 001, Aténska`, longitude: 21.262478, latitude: 48.758672 },
+      { inventory_number: `${prefix}idem-SOL 001, Aténska`, longitude: 21.262478, latitude: 48.758672 },
     ];
     try {
       await startImportQueueWorker();
@@ -493,8 +493,8 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
       const audits = await pool.query('SELECT id FROM inventory_audit_events WHERE import_batch_id = $1', [second.batchId]);
       expect(audits.rows).toHaveLength(0);
       const rows = await pool.query('SELECT id FROM light_points WHERE inventory_number LIKE $1', [`${prefix}idem-%`]);
-      expect(rows.rows).toHaveLength(1);
-      const textRows = await pool.query('SELECT id FROM light_points WHERE inventory_number = $1', [`${prefix}SOL 001, Aténska`]);
+      expect(rows.rows).toHaveLength(2);
+      const textRows = await pool.query('SELECT id FROM light_points WHERE inventory_number = $1', [`${prefix}idem-SOL 001, Aténska`]);
       expect(textRows.rows).toHaveLength(1);
     } finally {
       await stopTestWorker();

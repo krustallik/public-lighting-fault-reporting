@@ -115,7 +115,11 @@ describe.skipIf(!enabled)('P3 PostgreSQL export integration', () => {
       req.end();
     });
     expect(slowResult.ended).toBe(true);
-    expect(slowResult.bytes).toBeGreaterThan(20_000);
+    // The paused stream must deliver exactly the body an unpaused request gets.
+    // (The fixture spans two database chunks, so pausing crosses a chunk boundary.)
+    const unpaused = await get('csv');
+    expect(slowResult.bytes).toBe(Buffer.byteLength(unpaused.body, 'utf8'));
+    expect(slowResult.bytes).toBeGreaterThan(0);
 
     const released = new Promise<void>((resolve, reject) => {
       const req = httpRequest(`${baseUrl}/?format=json&search=${encodeURIComponent(prefix)}`);

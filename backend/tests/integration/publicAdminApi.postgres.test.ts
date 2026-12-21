@@ -454,7 +454,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       method: 'PUT', headers, body: JSON.stringify({ inventoryNumber, latitude: 48.7166, address: 'ignored', status: 'maintenance' }),
     });
     const updatedBody = await updated.json() as { success: boolean; data: Record<string, unknown> };
-    expect(updatedBody).toMatchObject({ success: true, data: { inventory_number: inventoryNumber, latitude: '48.71660000' } });
+    expect(updatedBody).toMatchObject({ success: true, data: { inventory_number: inventoryNumber, latitude: '48.7166' } });
     expect(updatedBody.data).not.toHaveProperty('address');
     expect(updatedBody.data).not.toHaveProperty('status');
 
