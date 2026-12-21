@@ -282,7 +282,7 @@ describe('guarded AUSEMIO submitter wiring', () => {
 
   it('is mounted in production for the AUSEMIO modes and hands the built multipart to the submitter', async () => {
     await stopServer();
-    const submit = vi.fn(async () => ({ ok: true, status: null, dryRun: true }));
+    const submit = vi.fn(async (_parts: Array<[string, string | Blob]>) => ({ ok: true, status: null, dryRun: true }));
     await startServer(productionEnv, undefined, historyWithLamp(), async () => false, { submit });
 
     const response = await postHostedForm(createForm(

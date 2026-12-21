@@ -251,7 +251,7 @@ test('unavailable map offers a lamp-number search instead of a manual form', asy
 
   await expect(page.getByRole('heading', { name: 'Mapa momentálne nie je dostupná' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Otvoriť formulár a zadať miesto ručne/ })).toHaveCount(0);
-  const search = page.getByRole('textbox', { name: 'Hľadať podľa čísla svetelného bodu' });
+  const search = page.getByRole('searchbox', { name: 'Hľadať podľa čísla svetelného bodu' });
   await expect(search).toBeVisible();
   await search.fill('LP-42');
   await page.getByRole('button', { name: 'SYNTHETIC-LP-42' }).click();
