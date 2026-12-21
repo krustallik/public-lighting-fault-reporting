@@ -14,9 +14,9 @@ const LIGHT_POINT_COLUMNS = `
 `;
 
 function normalizeIdentity(value: unknown): string {
-  if (typeof value !== 'string') throw new AppError(400, 'Inventory number is required');
+  if (typeof value !== 'string') throw new AppError(400, 'Číslo stožiara je povinné');
   const identity = canonicalizeInventoryNumber(value);
-  if (!identity) throw new AppError(400, 'Inventory number is required');
+  if (!identity) throw new AppError(400, 'Číslo stožiara je povinné');
   return identity;
 }
 
@@ -124,13 +124,13 @@ export async function updateLightPoint(
   importBatchId: number | null = null
 ): Promise<LightPointRow> {
   const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Invalid light point id');
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Neplatné ID svetelného bodu');
   const point = await withTransaction(async (client) => {
     const { rows: found } = await client.query<LightPointRow>(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]
     );
     const existing = found[0];
-    if (!existing) throw new AppError(404, 'Light point not found');
+    if (!existing) throw new AppError(404, 'Svetelný bod sa nenašiel');
     const next: LightPointRow = {
       ...existing,
       inventory_number: input.inventory_number === undefined ? existing.inventory_number : normalizeIdentity(input.inventory_number),
@@ -166,14 +166,14 @@ export async function deleteLightPoint(
   actorUsernameSnapshot: string | null = null
 ): Promise<{ id: number; deleted: true }> {
   const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Invalid light point id');
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Neplatné ID svetelného bodu');
   return withTransaction(async (client) => {
     const { rows } = await client.query<{ id: number; inventory_number: string; geom: string }>(
       `SELECT id, inventory_number, ST_AsText(geom) AS geom
          FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]
     );
     const existing = rows[0];
-    if (!existing) throw new AppError(404, 'Street light not found');
+    if (!existing) throw new AppError(404, 'Svetelný bod sa nenašiel');
     await insertAudit(client, actorAdminId, actorUsernameSnapshot, numericId, existing.inventory_number, 'delete', {
       inventory_number: { before: existing.inventory_number, after: null },
       geom: { before: existing.geom, after: null },

@@ -86,10 +86,10 @@ describe('parseGisplanCsv', () => {
 
   it('rejects a file that lacks the pole id or coordinate columns', () => {
     expect(() => parseGisplanCsv('ogc_fid_01;LAT;LON\r\n1;48,7;21,2\r\n'))
-      .toThrow(/cislo___04, LAT and LON/);
+      .toThrow(/cislo___04, LAT a LON/);
   });
 
   it('rejects a file with no data rows', () => {
-    expect(() => parseGisplanCsv(`${HEADER}\r\n`)).toThrow(/no data rows/i);
+    expect(() => parseGisplanCsv(`${HEADER}\r\n`)).toThrow(/neobsahuje žiadne dátové riadky/i);
   });
 });

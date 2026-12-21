@@ -34,7 +34,7 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
 
     async setEmailVerificationEnabled(enabled, { resendConfigured }) {
       if (enabled && !resendConfigured) {
-        throw new AppError(409, 'Email verification cannot be enabled until a Resend API key is configured.');
+        throw new AppError(409, 'Overenie e-mailu nie je možné zapnúť, kým nie je nastavený kľúč Resend (RESEND_API_KEY).');
       }
       await options.query(
         `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2::jsonb, NOW())

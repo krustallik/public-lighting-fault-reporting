@@ -20,7 +20,7 @@ export function createAdminSettingsRouter(settings: AppSettingsService, resendCo
       const body: unknown = request.body;
       if (body === null || typeof body !== 'object' || Array.isArray(body) ||
         Object.keys(body).length !== 1 || typeof (body as { enabled?: unknown }).enabled !== 'boolean') {
-        throw new AppError(400, 'Body must be exactly { "enabled": boolean }.');
+        throw new AppError(400, 'Telo požiadavky musí byť presne { "enabled": boolean }.');
       }
       await settings.setEmailVerificationEnabled((body as { enabled: boolean }).enabled, { resendConfigured });
       response.json({ success: true, data: await state() });

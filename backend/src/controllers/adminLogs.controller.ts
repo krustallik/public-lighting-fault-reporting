@@ -66,7 +66,7 @@ function readPage(req: Request, defaultLimit: number): { limit: number; offset: 
   const offset = (page - 1) * limit;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
     !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset) || offset < 0) {
-    throw new AppError(400, 'Invalid log pagination');
+    throw new AppError(400, 'Neplatné stránkovanie záznamov');
   }
   return { limit, offset };
 }

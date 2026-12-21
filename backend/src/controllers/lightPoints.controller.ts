@@ -27,7 +27,7 @@ export async function getById(
   try {
     const data = await lightPointsService.getLightPointById(req.params.id);
     if (!data) {
-      res.status(404).json({ success: false, message: 'Light point not found' });
+      res.status(404).json({ success: false, message: 'Svetelný bod sa nenašiel' });
       return;
     }
     res.json({ success: true, data });

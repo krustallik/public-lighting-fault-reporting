@@ -45,7 +45,7 @@ describe('unmounted legacy admin controller adapter contract', () => {
     const deleteResponse = response();
     await controller.deleteLightPoint({ params: { id: '2' }, admin: actor } as never, deleteResponse as never, vi.fn());
     expect(services.deleteLightPoint).toHaveBeenCalledWith('2', 7, 'legacy.admin');
-    expect(deleteResponse.json).toHaveBeenCalledWith({ success: true, message: 'Light point deleted' });
+    expect(deleteResponse.json).toHaveBeenCalledWith({ success: true, message: 'Svetelný bod bol odstránený' });
   });
 
   it.each([

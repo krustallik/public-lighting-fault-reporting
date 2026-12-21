@@ -93,7 +93,7 @@ describe('admin report history and analytics routes', () => {
   ])('rejects invalid history pagination (%s) before querying storage', async (_label, query) => {
     const response = await get(`/history${query}`);
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ success: false, message: 'Invalid report history page.' });
+    expect(await response.json()).toMatchObject({ success: false, message: 'Neplatná strana histórie hlásení.' });
     expect(mocks.listHistory).not.toHaveBeenCalled();
   });
 

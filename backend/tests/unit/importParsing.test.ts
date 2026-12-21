@@ -82,4 +82,35 @@ describe('import source parser', () => {
     );
     expect(rows[0].payload).toEqual({ inventory_number: 'LP-3', latitude: 48.3, longitude: 17.3 });
   });
+  describe('GISPLAN export', () => {
+    const header = 'ogc_fid_01;cislo___04;popis___08;stav_ti_34;LAT;LON';
+    const gisplan = (...rows: string[]) => Buffer.from(`\uFEFF${[header, ...rows].join('\r\n')}\r\n`, 'utf8');
+
+    it('is recognised by its header and read with semicolons, decimal commas and no extra columns', () => {
+      const rows = parseImportBuffer(gisplan('1;20557;stĺp;1;48,7431;21,2678'), 'text/csv', 'pasport.csv');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ rowIndex: 1, inventoryNumber: '20557' });
+      expect(rows[0].payload).toEqual({ inventory_number: '20557', latitude: 48.7431, longitude: 21.2678 });
+    });
+
+    it('turns placeholder ids and bad coordinates into row errors with Slovak messages', () => {
+      const rows = parseImportBuffer(
+        gisplan('1;ID;x;0;48,7;21,2', '2;20558;x;0;abc;21,2', '3;20559;x;0;48,8;21,3'), 'text/csv', 'pasport.csv'
+      );
+      expect(rows.map((row) => row.errorCode)).toEqual(['placeholder_id', 'invalid_coordinates', undefined]);
+      expect(rows[0].message).toMatch(/Zástupné/);
+      expect(rows[1].message).toMatch(/Neplatné súradnice/);
+      expect(rows[2].payload).toEqual({ inventory_number: '20559', latitude: 48.8, longitude: 21.3 });
+    });
+
+    it('keeps repeated ids so the preview can classify them', () => {
+      const rows = parseImportBuffer(gisplan('1;20557;x;0;48,7;21,2', '2;20557;x;0;48,7;21,2'), 'text/csv', 'p.csv');
+      expect(rows.map((row) => row.inventoryNumber)).toEqual(['20557', '20557']);
+    });
+  });
+
+  it('reports a CSV without the required columns in Slovak', () => {
+    expect(() => parseImportBuffer(Buffer.from('a,b\n1,2\n'), 'text/csv', 'x.csv'))
+      .toThrow(/CSV musí obsahovať stĺpce/);
+  });
 });

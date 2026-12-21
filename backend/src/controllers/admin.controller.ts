@@ -67,7 +67,7 @@ export async function deleteLightPoint(
 ): Promise<void> {
   try {
     await adminService.deleteLightPoint(req.params.id, req.admin?.id ?? null, req.admin?.username ?? null);
-    res.json({ success: true, message: 'Light point deleted' });
+    res.json({ success: true, message: 'Svetelný bod bol odstránený' });
   } catch (err) {
     next(err);
   }

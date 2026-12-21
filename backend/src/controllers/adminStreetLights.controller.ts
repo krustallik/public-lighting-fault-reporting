@@ -24,8 +24,9 @@ export async function list(
       page: Number(req.query.page) || 1,
       limit: Number(req.query.limit) || 20,
       search: String(req.query.search || ''),
-      sortBy: req.query.sortBy as 'id' | 'inventory_number' | 'created_at' | 'updated_at' | undefined,
+      sortBy: req.query.sortBy as streetLightsService.ListStreetLightsQuery['sortBy'],
       sortOrder: req.query.sortOrder === 'desc' ? 'desc' : 'asc',
+      period: typeof req.query.period === 'string' ? req.query.period as streetLightsService.ReportCountPeriod : undefined,
     });
     res.json({ success: true, data });
   } catch (err) {
@@ -91,7 +92,7 @@ export async function remove(
 ): Promise<void> {
   try {
     await streetLightsService.deleteLightPoint(req.params.id, req.admin?.id ?? null, req.admin?.username ?? null);
-    res.json({ success: true, message: 'Street light deleted' });
+    res.json({ success: true, message: 'Svetelný bod bol odstránený' });
   } catch (err) {
     next(err);
   }
@@ -104,7 +105,7 @@ export async function importPreview(
 ): Promise<void> {
   try {
     if (!req.file) {
-      throw new AppError(400, 'File is required');
+      throw new AppError(400, 'Vyberte súbor na import');
     }
     const rows = parseImportBuffer(
       req.file.buffer,
@@ -112,7 +113,7 @@ export async function importPreview(
       req.file.originalname
     );
     if (!rows.length) {
-      throw new AppError(400, 'No valid rows found in file');
+      throw new AppError(400, 'Súbor neobsahuje žiadne riadky');
     }
     const preview = await buildImportPreview(
       req.admin!.id,
@@ -132,11 +133,11 @@ export async function getImportPreviewRows(req: Request, res: Response, next: Ne
   try {
     const page = req.query.page === undefined ? 1 : Number(req.query.page);
     const limit = req.query.limit === undefined ? 25 : Number(req.query.limit);
-    if (!Number.isSafeInteger(page) || !Number.isSafeInteger(limit)) throw new AppError(400, 'Invalid preview pagination');
+    if (!Number.isSafeInteger(page) || !Number.isSafeInteger(limit)) throw new AppError(400, 'Neplatné stránkovanie náhľadu');
     const sortByValue = req.query.sortBy === undefined ? 'rowIndex' : String(req.query.sortBy);
     const sortOrderValue = req.query.sortOrder === undefined ? 'asc' : String(req.query.sortOrder);
     if (!['rowIndex', 'inventoryNumber', 'action', 'message'].includes(sortByValue) || !['asc', 'desc'].includes(sortOrderValue)) {
-      throw new AppError(400, 'Invalid preview sorting');
+      throw new AppError(400, 'Neplatné triedenie náhľadu');
     }
     const data = await getImportPreviewPage(
       req.admin!.id, req.params.previewId, page, limit,
@@ -157,7 +158,7 @@ export async function importConfirm(
       allowUpdate?: boolean;
     };
     if (!previewId || typeof allowUpdate !== 'boolean') {
-      throw new AppError(400, 'previewId and an explicit allowUpdate boolean are required');
+      throw new AppError(400, 'Chýba identifikátor náhľadu alebo voľba aktualizácie');
     }
     const data = await confirmImport(req.admin!.id, previewId, allowUpdate);
     res.status(202).json({ success: true, data });
@@ -169,9 +170,9 @@ export async function importConfirm(
 export async function getImportStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const id = Number(req.params.id);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, 'Invalid import batch id');
+    if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, 'Neplatné číslo dávky importu');
     const data = await getImportBatch(id);
-    if (!data) throw new AppError(404, 'Import batch not found');
+    if (!data) throw new AppError(404, 'Dávka importu sa nenašla');
     res.json({ success: true, data });
   } catch (err) { next(err); }
 }
@@ -179,11 +180,11 @@ export async function getImportStatus(req: Request, res: Response, next: NextFun
 export async function getImportRows(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const id = Number(req.params.id);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, 'Invalid import batch id');
-    if (!await getImportBatch(id)) throw new AppError(404, 'Import batch not found');
+    if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, 'Neplatné číslo dávky importu');
+    if (!await getImportBatch(id)) throw new AppError(404, 'Dávka importu sa nenašla');
     const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
     const cursor = req.query.cursor === undefined ? 0 : Number(req.query.cursor);
-    if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(cursor)) throw new AppError(400, 'Invalid import row pagination');
+    if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(cursor)) throw new AppError(400, 'Neplatné stránkovanie riadkov importu');
     const data = await listImportBatchRows(id, typeof req.query.outcome === 'string' ? req.query.outcome : undefined, limit, cursor);
     res.json({ success: true, data });
   } catch (err) { next(err); }
@@ -197,7 +198,7 @@ export async function exportFile(
   try {
     const format = String(req.query.format || 'csv').toLowerCase();
     if (format !== 'csv' && format !== 'json' && format !== 'geojson') {
-      throw new AppError(400, 'Invalid export format');
+      throw new AppError(400, 'Neplatný formát exportu');
     }
     await streamStreetLightsExport(format, { search: String(req.query.search || '') }, res);
   } catch (err) {

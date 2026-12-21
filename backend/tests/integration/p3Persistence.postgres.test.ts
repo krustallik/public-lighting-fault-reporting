@@ -314,7 +314,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
       inventory_number: `${prefix}preview-expired`, longitude: 21.4, latitude: 48.4,
     }]);
     await pool.query('UPDATE import_batches SET preview_expires_at = NOW() - INTERVAL \'1 second\' WHERE confirmation_key = $1', [preview.previewId]);
-    await expect(getImportPreviewPage(adminId, preview.previewId)).rejects.toThrow(/expired or not found/i);
+    await expect(getImportPreviewPage(adminId, preview.previewId)).rejects.toThrow(/vypršal alebo sa nenašiel/i);
     const staged = await pool.query('SELECT id FROM import_batch_rows WHERE inventory_number = $1', [`${prefix}preview-expired`]);
     expect(staged.rows).toHaveLength(0);
     const batch = await pool.query('SELECT id FROM import_batches WHERE confirmation_key = $1', [preview.previewId]);

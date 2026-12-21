@@ -75,3 +75,44 @@ describe('admin inventory search and sort SQL', () => {
     expect('getStreetLightFilterOptions' in adminStreetLights).toBe(false);
   });
 });
+
+describe('admin inventory report counts', () => {
+  it('joins the anonymous report history without a time bound when no period is given', async () => {
+    await listStreetLights({});
+    const rowsSql = query.mock.calls[1][0] as string;
+    expect(rowsSql).toContain('FROM fault_report_history');
+    expect(rowsSql).toContain("target_kind = 'light-point'");
+    expect(rowsSql).not.toContain('submitted_at >=');
+    expect(rowsSql).toMatch(/AS report_count/);
+    expect(rowsSql).toMatch(/AS last_report/);
+    expect(query.mock.calls[1][1]).toEqual([20, 0]);
+  });
+
+  it.each([['24h', 86_400], ['7d', 604_800], ['30d', 2_592_000], ['90d', 7_776_000]])(
+    'bounds the counts to the %s period with a bound parameter', async (period, seconds) => {
+      await listStreetLights({ period: period as never, search: 'x' });
+      const [sql, params] = query.mock.calls[1];
+      expect(sql).toContain("submitted_at >= NOW() - ($2::integer * INTERVAL '1 second')");
+      expect(params).toEqual(['%x%', seconds, 20, 0]);
+      expect(query.mock.calls[0][1]).toEqual(['%x%']);
+    });
+
+  it('treats the period "all" like no period', async () => {
+    await listStreetLights({ period: 'all' });
+    expect(query.mock.calls[1][0]).not.toContain('submitted_at >=');
+  });
+
+  it('rejects an unknown period before touching the database', async () => {
+    query.mockReset();
+    await expect(listStreetLights({ period: '1y' as never })).rejects.toMatchObject({ status: 400, message: 'Neplatné obdobie' });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['report_count', 'ORDER BY report_count DESC NULLS LAST, id ASC'],
+    ['last_report', 'ORDER BY last_report DESC NULLS LAST, id ASC'],
+  ])('can sort by %s using the aggregated columns', async (sortBy, orderBy) => {
+    await listStreetLights({ sortBy: sortBy as never, sortOrder: 'desc' });
+    expect(query.mock.calls[1][0]).toContain(orderBy);
+  });
+});

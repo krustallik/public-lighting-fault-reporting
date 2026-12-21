@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import type { PoolClient } from 'pg';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
-import { parseCsvRecords } from './streetLightsImport.service.js';
+import { parseCsvRecords } from './csvRecords.js';
+import type { ParsedImportRow } from './streetLightsImport.service.js';
 
 export interface GisplanLamp {
   inventoryNumber: string;
@@ -35,42 +36,93 @@ function parseCoordinate(raw: string, limit: number): number | null {
   return Number.isFinite(value) && Math.abs(value) <= limit ? value : null;
 }
 
-/**
- * Reads the GISPLAN streetlight export (`;` separated, decimal comma, WGS84 `LAT`/`LON`).
- * Only the pole id and coordinates are kept; every other column is ignored.
- */
-export function parseGisplanCsv(text: string): { lamps: GisplanLamp[]; skipped: GisplanSkippedRow[] } {
+interface GisplanScanRow {
+  /** 1-based data row (header excluded). */
+  dataRow: number;
+  lamp?: GisplanLamp;
+  reason?: GisplanSkipReason;
+}
+
+function scanGisplanCsv(text: string, dedupe: boolean): GisplanScanRow[] {
   const records = parseCsvRecords(text.replace(/^\uFEFF/, ''), ';');
   const headers = (records[0] ?? []).map((cell) => cell.trim());
   const idIndex = headers.indexOf(ID_COLUMN);
   const latIndex = headers.indexOf(LAT_COLUMN);
   const lonIndex = headers.indexOf(LON_COLUMN);
   if (idIndex < 0 || latIndex < 0 || lonIndex < 0) {
-    throw new AppError(400, `GISPLAN CSV requires ${ID_COLUMN}, ${LAT_COLUMN} and ${LON_COLUMN} columns`);
+    throw new AppError(400, `Súbor GISPLAN musí obsahovať stĺpce ${ID_COLUMN}, ${LAT_COLUMN} a ${LON_COLUMN}`);
   }
-  if (records.length < 2) throw new AppError(400, 'GISPLAN CSV has no data rows');
+  if (records.length < 2) throw new AppError(400, 'Súbor GISPLAN neobsahuje žiadne dátové riadky');
 
-  const lamps: GisplanLamp[] = [];
-  const skipped: GisplanSkippedRow[] = [];
+  const rows: GisplanScanRow[] = [];
   const seen = new Set<string>();
   for (let index = 1; index < records.length; index += 1) {
-    const row = index + 1;
     const record = records[index];
-    if (record.length !== headers.length) {
-      skipped.push({ row, reason: 'malformed_record' });
-      continue;
-    }
+    if (record.length !== headers.length) { rows.push({ dataRow: index, reason: 'malformed_record' }); continue; }
     const inventoryNumber = canonicalizeInventoryNumber(record[idIndex]);
-    if (!inventoryNumber) { skipped.push({ row, reason: 'missing_id' }); continue; }
-    if (inventoryNumber === PLACEHOLDER_ID) { skipped.push({ row, reason: 'placeholder_id' }); continue; }
+    if (!inventoryNumber) { rows.push({ dataRow: index, reason: 'missing_id' }); continue; }
+    if (inventoryNumber === PLACEHOLDER_ID) { rows.push({ dataRow: index, reason: 'placeholder_id' }); continue; }
     const latitude = parseCoordinate(record[latIndex], 90);
     const longitude = parseCoordinate(record[lonIndex], 180);
-    if (latitude === null || longitude === null) { skipped.push({ row, reason: 'invalid_coordinates' }); continue; }
-    if (seen.has(inventoryNumber)) { skipped.push({ row, reason: 'duplicate_id' }); continue; }
-    seen.add(inventoryNumber);
-    lamps.push({ inventoryNumber, latitude, longitude });
+    if (latitude === null || longitude === null) { rows.push({ dataRow: index, reason: 'invalid_coordinates' }); continue; }
+    if (dedupe) {
+      if (seen.has(inventoryNumber)) { rows.push({ dataRow: index, reason: 'duplicate_id' }); continue; }
+      seen.add(inventoryNumber);
+    }
+    rows.push({ dataRow: index, lamp: { inventoryNumber, latitude, longitude } });
+  }
+  return rows;
+}
+
+/**
+ * Reads the GISPLAN streetlight export (`;` separated, decimal comma, WGS84 `LAT`/`LON`).
+ * Only the pole id and coordinates are kept; every other column is ignored.
+ */
+export function parseGisplanCsv(text: string): { lamps: GisplanLamp[]; skipped: GisplanSkippedRow[] } {
+  const lamps: GisplanLamp[] = [];
+  const skipped: GisplanSkippedRow[] = [];
+  for (const row of scanGisplanCsv(text, true)) {
+    if (row.lamp) lamps.push(row.lamp);
+    // The reported row number is the file row, where the header is row 1.
+    else skipped.push({ row: row.dataRow + 1, reason: row.reason! });
   }
   return { lamps, skipped };
+}
+
+/** True when the first line looks like a GISPLAN export, so the admin import can read it as is. */
+export function isGisplanCsv(text: string): boolean {
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
+  const headers = firstLine.split(';').map((cell) => cell.trim());
+  return headers.includes(ID_COLUMN) && headers.includes(LAT_COLUMN) && headers.includes(LON_COLUMN);
+}
+
+const GISPLAN_SKIP_MESSAGES: Record<GisplanSkipReason, string> = {
+  placeholder_id: 'Zástupné číslo „ID“ namiesto čísla stožiara',
+  missing_id: 'Chýba číslo stožiara',
+  invalid_coordinates: 'Neplatné súradnice',
+  duplicate_id: 'Číslo stožiara sa v súbore opakuje',
+  malformed_record: 'Riadok má iný počet stĺpcov než hlavička',
+};
+
+/** GISPLAN rows in the shape of the admin import preview (duplicates are resolved by the preview itself). */
+export function parseGisplanImportRows(text: string): ParsedImportRow[] {
+  return scanGisplanCsv(text, false).map((row): ParsedImportRow => {
+    if (row.lamp) {
+      const { inventoryNumber, latitude, longitude } = row.lamp;
+      return {
+        rowIndex: row.dataRow,
+        inventoryNumber,
+        payload: { inventory_number: inventoryNumber, latitude, longitude },
+      };
+    }
+    return {
+      rowIndex: row.dataRow,
+      inventoryNumber: '',
+      payload: null,
+      errorCode: row.reason!,
+      message: GISPLAN_SKIP_MESSAGES[row.reason!],
+    };
+  });
 }
 
 export interface GisplanImportReport {

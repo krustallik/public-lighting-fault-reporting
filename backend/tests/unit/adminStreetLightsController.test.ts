@@ -42,16 +42,16 @@ describe('admin street-light HTTP controller contracts', () => {
     const defaultResponse = response();
     await controller.list({ query: {} } as never, defaultResponse as never, middleware());
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc',
+      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc', period: undefined,
     });
     expect(defaultResponse.json).toHaveBeenCalledWith({ success: true, data: { items: [] } });
 
     const next = middleware();
     const failure = new Error('inventory query failed');
     dependencies.listStreetLights.mockRejectedValueOnce(failure);
-    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc' } } as never, response() as never, next);
+    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d' } } as never, response() as never, next);
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc',
+      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d',
     });
     expect(next).toHaveBeenCalledWith(failure);
   });
@@ -83,20 +83,20 @@ describe('admin street-light HTTP controller contracts', () => {
     const deleteResponse = response();
     await controller.remove({ params: { id: '5' } } as never, deleteResponse as never, middleware());
     expect(dependencies.deleteLightPoint).toHaveBeenCalledWith('5', null, null);
-    expect(deleteResponse.json).toHaveBeenCalledWith({ success: true, message: 'Street light deleted' });
+    expect(deleteResponse.json).toHaveBeenCalledWith({ success: true, message: 'Svetelný bod bol odstránený' });
   });
 
   it('validates import upload and pagination inputs before delegating', async () => {
     const next = middleware();
     await controller.importPreview({ body: {}, query: {} } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'File is required' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Vyberte súbor na import' }));
 
     dependencies.parseImportBuffer.mockReturnValueOnce([]);
     await controller.importPreview({
       file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'empty.json' },
       query: {}, admin: { id: 2, username: 'operator' },
     } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'No valid rows found in file' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Súbor neobsahuje žiadne riadky' }));
 
     dependencies.buildImportPreview.mockResolvedValue({ previewId: 'preview-1' });
     const uploadResponse = response();
@@ -108,7 +108,7 @@ describe('admin street-light HTTP controller contracts', () => {
     expect(uploadResponse.json).toHaveBeenCalledWith({ success: true, data: { previewId: 'preview-1' } });
 
     await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: { page: '1.5' }, admin: { id: 2 } } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Invalid preview pagination' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatné stránkovanie náhľadu' }));
     dependencies.getImportPreviewPage.mockResolvedValue({ results: [] });
     const previewRowsResponse = response();
     await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: {}, admin: { id: 2 } } as never, previewRowsResponse as never, next);
@@ -153,7 +153,7 @@ describe('admin street-light HTTP controller contracts', () => {
   it('rejects unsupported export formats and forwards export adapter errors', async () => {
     const next = middleware();
     await controller.exportFile({ query: { format: 'xlsx' } } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Invalid export format' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatný formát exportu' }));
     const error = new Error('export database unavailable');
     dependencies.streamStreetLightsExport.mockRejectedValueOnce(error);
     const exportResponse = response();

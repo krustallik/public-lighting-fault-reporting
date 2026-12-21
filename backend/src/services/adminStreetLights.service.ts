@@ -9,12 +9,16 @@ import {
 import { AppError } from '../utils/AppError.js';
 import { buildStreetLightFilters } from './adminStreetLightsFilters.js';
 
+export type ReportCountPeriod = 'all' | '24h' | '7d' | '30d' | '90d';
+
 export interface ListStreetLightsQuery {
   page?: number;
   limit?: number;
   search?: string;
-  sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at';
+  sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at' | 'report_count' | 'last_report';
   sortOrder?: 'asc' | 'desc';
+  /** Time window for the per-lamp report counts; "all" (default) counts every stored report. */
+  period?: ReportCountPeriod;
 }
 
 const SORT_COLUMNS: Record<string, string> = {
@@ -22,6 +26,12 @@ const SORT_COLUMNS: Record<string, string> = {
   inventory_number: 'inventory_number COLLATE "C"',
   created_at: 'created_at',
   updated_at: 'updated_at',
+  report_count: 'report_count',
+  last_report: 'last_report',
+};
+
+const PERIOD_SECONDS: Record<Exclude<ReportCountPeriod, 'all'>, number> = {
+  '24h': 86_400, '7d': 604_800, '30d': 2_592_000, '90d': 7_776_000,
 };
 
 export async function listStreetLights(query: ListStreetLightsQuery) {
@@ -30,21 +40,37 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
   const offset = (page - 1) * limit;
   const sortBy = SORT_COLUMNS[query.sortBy ?? 'id'] ?? 'id';
   const sortOrder = query.sortOrder === 'desc' ? 'DESC' : 'ASC';
+  const period = query.period ?? 'all';
+  if (period !== 'all' && !Object.hasOwn(PERIOD_SECONDS, period)) throw new AppError(400, 'Neplatné obdobie');
 
   const { where, params } = buildStreetLightFilters(query);
+  const countParams = [...params];
+  const periodFilter = period === 'all'
+    ? ''
+    : ` AND submitted_at >= NOW() - ($${params.push(PERIOD_SECONDS[period])}::integer * INTERVAL '1 second')`;
   const pageParamIndex = params.length + 1;
 
   const countResult = await pool.query<{ count: string }>(
     `SELECT COUNT(*)::text AS count FROM light_points ${where}`,
-    params
+    countParams
   );
   const total = Number(countResult.rows[0]?.count ?? 0);
 
   const listParams = [...params, limit, offset];
-  const { rows } = await pool.query<LightPointRow & { created_at: Date; updated_at: Date }>(
+  const { rows } = await pool.query<LightPointRow & {
+    created_at: Date; updated_at: Date; report_count: number; last_report: Date | null;
+  }>(
     `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
-            created_at, updated_at
+            created_at, updated_at,
+            COALESCE(reports.report_count, 0)::integer AS report_count,
+            reports.last_report AS last_report
      FROM light_points
+     LEFT JOIN (
+       SELECT light_point_id, COUNT(*)::integer AS report_count, MAX(submitted_at) AS last_report
+         FROM fault_report_history
+        WHERE target_kind = 'light-point'${periodFilter}
+        GROUP BY light_point_id
+     ) reports ON reports.light_point_id = light_points.id
      ${where}
      ORDER BY ${sortBy} ${sortOrder} NULLS LAST, id ASC
      LIMIT $${pageParamIndex} OFFSET $${pageParamIndex + 1}`,
@@ -65,7 +91,7 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
 export async function getStreetLightDetail(id: string | number) {
   const numericId = Number(id);
   if (!Number.isSafeInteger(numericId) || numericId <= 0) {
-    throw new AppError(400, 'Invalid street light id');
+    throw new AppError(400, 'Neplatné ID svetelného bodu');
   }
   const { rows } = await pool.query<LightPointRow & { created_at: Date; updated_at: Date }>(
     `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
@@ -75,7 +101,7 @@ export async function getStreetLightDetail(id: string | number) {
   );
   const row = rows[0];
   if (!row) {
-    throw new AppError(404, 'Street light not found');
+    throw new AppError(404, 'Svetelný bod sa nenašiel');
   }
   return row;
 }

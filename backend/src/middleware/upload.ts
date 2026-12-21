@@ -32,6 +32,6 @@ export const importUpload = multer({
       cb(null, true);
       return;
     }
-    cb(new AppError(400, 'Only CSV, JSON, or GeoJSON files are allowed'));
+    cb(new AppError(400, 'Povolené sú iba súbory CSV, JSON alebo GeoJSON'));
   },
 });

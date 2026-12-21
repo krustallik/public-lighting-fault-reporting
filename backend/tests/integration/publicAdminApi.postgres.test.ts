@@ -97,7 +97,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect((await publicList.json() as { success: boolean; data: unknown[] }).success).toBe(true);
     expect((await fetch(`${baseUrl}/api/light-points?bbox=21.2%2C48.6%2C21.4%2C48.8`)).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/light-points?bbox=21.2&bbox=21.4`)).status).toBe(400);
-    expect(await (await fetch(`${baseUrl}/api/light-points/not-a-number`)).json()).toMatchObject({ success: false, message: 'Light point not found' });
+    expect(await (await fetch(`${baseUrl}/api/light-points/not-a-number`)).json()).toMatchObject({ success: false, message: 'Svetelný bod sa nenašiel' });
     expect(await (await fetch(`${baseUrl}/api/admin/street-lights`)).json()).toMatchObject({ success: false, message: 'Authentication required' });
     expect((await fetch(`${baseUrl}/api/admin/street-lights/1`, { method: 'DELETE' })).status).toBe(401);
     expect((await fetch(`${baseUrl}/api/admin/reports/history`)).status).toBe(401);
@@ -446,7 +446,39 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     const sortedById = await fetch(`${baseUrl}/api/admin/street-lights?search=${encodeURIComponent(inventoryNumber)}&sortBy=inventory_number&sortOrder=desc`, { headers });
     const sortedBody = await sortedById.json() as { data: { items: Array<Record<string, unknown>> } };
     expect(sortedBody.data.items).toEqual([expect.objectContaining({ id: created.data.id, inventory_number: inventoryNumber })]);
-    expect(Object.keys(sortedBody.data.items[0]).sort()).toEqual(['created_at', 'id', 'inventory_number', 'latitude', 'longitude', 'updated_at']);
+    expect(Object.keys(sortedBody.data.items[0]).sort()).toEqual(['created_at', 'id', 'inventory_number', 'last_report', 'latitude', 'longitude', 'report_count', 'updated_at']);
+    // Reports of earlier test runs can still reference this id (history has no foreign key), so start clean.
+    await pool.query('DELETE FROM fault_report_history WHERE light_point_id = $1', [created.data.id]);
+    const cleanList = await (await fetch(`${baseUrl}/api/admin/street-lights?search=${encodeURIComponent(inventoryNumber)}`, { headers })).json() as { data: { items: Array<Record<string, unknown>> } };
+    expect(cleanList.data.items[0]).toMatchObject({ report_count: 0, last_report: null });
+
+    // Per-lamp report counts honour the requested period; reports of other lamps are not mixed in.
+    const insertReport = (interval: string) => pool.query(
+      `INSERT INTO fault_report_history (submitted_at, service_code, locality, fault_type_code, target_kind, light_point_id, target_geom)
+       VALUES (NOW() - $2::interval, 2, 'test', 'Q', 'light-point', $1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326))`,
+      [created.data.id, interval]
+    );
+    await insertReport('2 hours');
+    await insertReport('40 days');
+    try {
+      const countFor = async (period: string) => {
+        const response = await fetch(`${baseUrl}/api/admin/street-lights?search=${encodeURIComponent(inventoryNumber)}&period=${period}`, { headers });
+        expect(response.status).toBe(200);
+        const body = await response.json() as { data: { items: Array<{ report_count: number; last_report: string | null }> } };
+        return body.data.items[0];
+      };
+      expect((await countFor('24h')).report_count).toBe(1);
+      expect((await countFor('7d')).report_count).toBe(1);
+      expect((await countFor('90d')).report_count).toBe(2);
+      const everything = await countFor('all');
+      expect(everything.report_count).toBe(2);
+      expect(everything.last_report).not.toBeNull();
+      expect((await fetch(`${baseUrl}/api/admin/street-lights?period=1y`, { headers })).status).toBe(400);
+      expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=report_count&sortOrder=desc&period=30d`, { headers })).status).toBe(200);
+      expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=last_report&sortOrder=desc`, { headers })).status).toBe(200);
+    } finally {
+      await pool.query('DELETE FROM fault_report_history WHERE light_point_id = $1', [created.data.id]);
+    }
     expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=lamp_type&sortOrder=asc`, { headers })).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=untrusted-column&sortOrder=sideways`, { headers })).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/admin/street-lights/${created.data.id}`, { headers })).status).toBe(200);
@@ -523,7 +555,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect((await fetch(`${baseUrl}/api/admin/street-lights/imports/999999/rows`, { headers })).status).toBe(404);
 
     expect((await fetch(`${baseUrl}/api/admin/street-lights/not-a-number`, { headers })).status).toBe(400);
-    expect(await (await fetch(`${baseUrl}/api/admin/street-lights/not-a-number`, { headers })).json()).toMatchObject({ success: false, message: 'Invalid street light id' });
+    expect(await (await fetch(`${baseUrl}/api/admin/street-lights/not-a-number`, { headers })).json()).toMatchObject({ success: false, message: 'Neplatné ID svetelného bodu' });
     expect((await fetch(`${baseUrl}/api/admin/street-lights/not-a-number`, { method: 'PUT', headers, body: JSON.stringify({ address: 'invalid id' }) })).status).toBe(400);
     expect((await fetch(`${baseUrl}/api/admin/street-lights/not-a-number`, { method: 'DELETE', headers })).status).toBe(400);
 

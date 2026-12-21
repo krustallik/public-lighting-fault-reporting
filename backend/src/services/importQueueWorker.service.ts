@@ -87,7 +87,7 @@ WITH selected AS MATERIALIZED (
          CASE WHEN e.update_existing THEN 'unchanged' ELSE 'skipped' END::text,
          e.point_id,
          CASE WHEN e.update_existing THEN NULL::varchar ELSE 'existing_update_disabled'::varchar END,
-         CASE WHEN e.update_existing THEN NULL::text ELSE 'Existing inventory number was left unchanged'::text END
+         CASE WHEN e.update_existing THEN NULL::text ELSE 'Existujúci svetelný bod ostal bez zmeny'::text END
     FROM existing e
    WHERE NOT EXISTS (SELECT 1 FROM updated u WHERE u.id = e.point_id)
 ), marked AS (

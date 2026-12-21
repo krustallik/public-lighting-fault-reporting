@@ -90,7 +90,7 @@ export async function createAdmin(req: Request, res: Response, next: NextFunctio
     const body = req.body as { username?: unknown; password?: unknown; fullName?: unknown };
     if (typeof body.username !== 'string' || typeof body.password !== 'string' ||
       (body.fullName !== undefined && typeof body.fullName !== 'string') || !req.admin) {
-      res.status(400).json({ success: false, message: 'Invalid administrator details' });
+      res.status(400).json({ success: false, message: 'Neplatné údaje administrátora' });
       return;
     }
     const created = await provisionAdmin({ username: body.username, password: body.password,
