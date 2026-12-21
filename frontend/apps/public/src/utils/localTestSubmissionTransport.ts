@@ -24,11 +24,14 @@ export function resolveLocalTestSubmitUrl(apiBase: string, runtime: LocalTestRun
     throw new LocalTestTransportConfigurationError('Local test submission is disabled outside development/test mode.');
   }
 
+  // The Docker dev stack proxies the API under a relative "/api"; resolve it against the page
+  // origin (the loopback and same-origin checks below still apply). "//host" is not relative.
+  const relativeBase = /^\/(?!\/)/.test(apiBase);
+  const resolveAgainstPage = staticLocalUat || hostedLocalPersistence || relativeBase;
+
   let url: URL;
   try {
-    url = staticLocalUat || hostedLocalPersistence
-      ? new URL(apiBase, runtime.pageOrigin)
-      : new URL(apiBase);
+    url = resolveAgainstPage ? new URL(apiBase, runtime.pageOrigin) : new URL(apiBase);
   } catch {
     throw new LocalTestTransportConfigurationError('The local test API base URL is malformed.');
   }
@@ -36,7 +39,7 @@ export function resolveLocalTestSubmitUrl(apiBase: string, runtime: LocalTestRun
   const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
   let samePageOrigin = true;
-  if (staticLocalUat || hostedLocalPersistence) {
+  if (resolveAgainstPage) {
     try {
       samePageOrigin = url.origin === new URL(runtime.pageOrigin ?? '').origin;
     } catch {
