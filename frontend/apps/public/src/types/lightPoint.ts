@@ -1,28 +1,17 @@
-import type { LightPointStatus } from '@shared/LightPointStatus';
-
-export type { LightPointStatus } from '@shared/LightPointStatus';
-
-/** Raw row shape returned by GET /api/light-points */
+/** Raw row shape returned by GET /api/light-points (extra columns from older backends are ignored). */
 export interface LightPointApiRow {
   id: number;
   inventory_number: string;
-  external_id: string | null;
   latitude: number | string;
   longitude: number | string;
-  address: string | null;
-  district: string | null;
-  lamp_type: string | null;
-  status: LightPointStatus;
 }
 
+/** A lamp as the public app knows it: the city's ID and where it stands. */
 export interface LightPoint {
   id: number;
-  inventory_number: string | null;
+  inventory_number: string;
   latitude: number;
   longitude: number;
-  address: string | null;
-  type: string | null;
-  status: LightPointStatus;
 }
 
 export function mapLightPointFromApi(row: LightPointApiRow): LightPoint {
@@ -31,9 +20,6 @@ export function mapLightPointFromApi(row: LightPointApiRow): LightPoint {
     inventory_number: row.inventory_number,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
-    address: row.address,
-    type: row.lamp_type,
-    status: row.status,
   };
 }
 

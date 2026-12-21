@@ -3,13 +3,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
-import { LocalityCombobox } from '@/components/LocalityCombobox/LocalityCombobox';
-import { AUSEMIO_VO_LOCALITIES } from '@/config/data/ausemioVoLocalities.generated';
 import { AUSEMIO_INFO_URL, KOSICE_PRIVACY_POLICY_URL } from '@/config/externalLinks';
-import {
-  REPORT_FAULT_TYPE_CODES,
-  REPORT_LOCATION_BLOCK_CODES,
-} from '@/config/reportFormOptions';
+import { REPORT_FAULT_TYPE_CODES } from '@/config/reportFormOptions';
 import {
   useReportFormLocale,
 } from '@/context/ReportFormLocaleContext';
@@ -19,20 +14,9 @@ import {
   LocalTestEndpointError,
   LocalTestTransportUnavailableError,
 } from '@/services/api';
-import {
-  isRecoverableAddressEnrichmentFailure,
-  isReportTargetValidationFailure,
-  suggestReportAddress,
-} from '@/services/geocodingApi';
 import { getLightPoint } from '@/services/lightPointsApi';
 import { buildReportFormData } from '@/utils/buildReportFormData';
-import {
-  buildInventoryDetailLine,
-} from '@/utils/inventoryDetailLine';
-import {
-  type ReportTarget,
-  readReportTarget,
-} from '@/utils/reportNavigationTarget';
+import { readReportTarget } from '@/utils/reportNavigationTarget';
 import {
   createReportFilesSchema,
   createReportFormSchema,
@@ -40,10 +24,6 @@ import {
   shouldShowOtherFault,
   type ReportFormValues,
 } from '@/schemas/reportSchema';
-import {
-  AutofillPrecedenceTracker,
-  findUniqueLocalityInAddress,
-} from '@/utils/autofillPrecedence';
 import {
   INITIAL_REPORT_FORM_VALUES,
   getReportTargetIdentity,
@@ -70,20 +50,6 @@ import {
 } from '@/utils/reportDraftStorage';
 import styles from './ReportFormPage.module.css';
 
-interface InventoryAddressResolution {
-  lightPointId: number;
-  address: string;
-  locality: string | null;
-  source: 'inventory' | 'geocoder';
-}
-
-function reportTargetIdentityFor(target: ReportTarget | null): string | null {
-  if (!target) return null;
-  if (target.kind === 'light-point') return getReportTargetIdentity(target.lightPointId, null, null);
-  if (target.kind === 'manual') return getReportTargetIdentity(null, null, null, 'manual');
-  return getReportTargetIdentity(null, target.latitude, target.longitude, target.kind);
-}
-
 export function ReportFormPage() {
   return <ReportFormPageContent />;
 }
@@ -92,8 +58,6 @@ function ReportFormPageContent() {
   const navigate = useNavigate();
   const routeLocation = useLocation();
   const { locale, messages } = useReportFormLocale();
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
   const { form: t } = messages;
   const routeDraftId = useMemo(() => getReportDraftId(routeLocation.search), [routeLocation.search]);
   const storedDraft = useMemo(() => readReportDraft(routeDraftId), [routeDraftId]);
@@ -126,17 +90,8 @@ function ReportFormPageContent() {
   const attachmentCountRef = useRef(attachmentCount);
   attachmentCountRef.current = attachmentCount;
   const [draftStorageFailed, setDraftStorageFailed] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(true);
-  const [inventoryAddress, setInventoryAddress] = useState<InventoryAddressResolution | null>(null);
-  const [inventoryAddressLookupFailed, setInventoryAddressLookupFailed] = useState(false);
-  const [isInventoryLocalityEditing, setIsInventoryLocalityEditing] = useState(false);
-  const inventoryAddressCache = useRef(new Map<number, InventoryAddressResolution>());
-  const inventoryAddressLookupAttempted = useRef(new Set<number>());
-  const [inventoryPointData, setInventoryPointData] = useState<{
-    lightPointId: number;
-    inventoryNumber: string | null;
-  } | null>(null);
-  const [coordinateCopyStatus, setCoordinateCopyStatus] = useState('');
+  const [lamp, setLamp] = useState<{ lightPointId: number; inventoryNumber: string } | null>(null);
+  const [lampLookupFailed, setLampLookupFailed] = useState(false);
   const [emailVerificationEnabled, setEmailVerificationEnabled] = useState<boolean | null>(null);
   const [emailVerificationStatusFailed, setEmailVerificationStatusFailed] = useState(false);
   const [verificationIntentId, setVerificationIntentId] = useState<string | null>(null);
@@ -158,15 +113,6 @@ function ReportFormPageContent() {
   const attachmentSaveSequence = useRef(0);
   const attachmentPersistenceQueue = useRef<Promise<void>>(Promise.resolve());
   const verificationRequestSequence = useRef(0);
-  const autofillSources = useRef<
-    AutofillPrecedenceTracker<'locality' | 'detailDescription'> | null
-  >(null);
-  if (!autofillSources.current) {
-    const tracker = new AutofillPrecedenceTracker<'locality' | 'detailDescription'>();
-    if (storedDraft?.userEditedFields.includes('locality')) tracker.markUser('locality');
-    if (storedDraft?.userEditedFields.includes('detailDescription')) tracker.markUser('detailDescription');
-    autofillSources.current = tracker;
-  }
 
   const reportFormSchema = useMemo(() => createReportFormSchema(messages), [messages]);
   const reportFormStep1Schema = useMemo(
@@ -183,25 +129,9 @@ function ReportFormPageContent() {
   const selectedLightPointId = reportTarget?.kind === 'light-point'
     ? reportTarget.lightPointId
     : null;
-  const coordinateTarget = reportTarget?.kind === 'custom' || reportTarget?.kind === 'device'
-    ? reportTarget
-    : null;
-  const isCustomLocation = coordinateTarget != null;
-  const isDeviceLocation = reportTarget?.kind === 'device';
-  const customLatitude = coordinateTarget?.latitude ?? null;
-  const customLongitude = coordinateTarget?.longitude ?? null;
 
   const hasValidReportTarget = reportTarget != null;
-  const reportTargetIdentity = getReportTargetIdentity(
-    selectedLightPointId,
-    isCustomLocation ? customLatitude : null,
-    isCustomLocation ? customLongitude : null,
-    reportTarget?.kind === 'device'
-      ? 'device'
-      : reportTarget?.kind === 'manual'
-        ? 'manual'
-        : 'custom'
-  );
+  const reportTargetIdentity = getReportTargetIdentity(selectedLightPointId);
   const previousReportTargetIdentity = useRef(reportTargetIdentity);
 
   const {
@@ -226,7 +156,6 @@ function ReportFormPageContent() {
   const watchedFormValuesJson = JSON.stringify(watchedFormValues);
   const faultType = watchedFormValues.faultType;
   const consent = watchedFormValues.consent;
-  const localityValue = watchedFormValues.locality ?? '';
   const phoneValue = watchedFormValues.phone ?? '';
   const currentEmail = watchedFormValues.email ?? '';
   const normalizedCurrentEmail = currentEmail.trim().toLowerCase();
@@ -245,15 +174,6 @@ function ReportFormPageContent() {
   );
   const totalSteps = emailVerificationEnabled ? 3 : 2;
   const attachmentsReady = !attachmentSaving && (!routeDraftId || attachmentsRestoredDraftId === routeDraftId);
-  const sourceTracker = autofillSources.current;
-  const inventoryLocalityResolved = Boolean(
-    selectedLightPointId != null &&
-    inventoryAddress?.lightPointId === selectedLightPointId &&
-    inventoryAddress.locality &&
-    inventoryAddress.locality === localityValue &&
-    !isInventoryLocalityEditing &&
-    sourceTracker.sourceOf('locality') !== 'user'
-  );
 
   const resetEmailVerification = useCallback(() => {
     verificationRequestSequence.current += 1;
@@ -328,12 +248,7 @@ function ReportFormPageContent() {
     const previousIdentity = previousReportTargetIdentity.current;
     previousReportTargetIdentity.current = reportTargetIdentity;
 
-    const changed = transitionReportTarget(
-      previousIdentity,
-      reportTargetIdentity,
-      sourceTracker,
-      reset
-    );
+    const changed = transitionReportTarget(previousIdentity, reportTargetIdentity, reset);
     if (changed && currentDraftId.current) {
       const previousDraftId = currentDraftId.current;
       removeReportDraft(previousDraftId);
@@ -350,8 +265,6 @@ function ReportFormPageContent() {
     draftCreationIdentity.current = null;
     attachmentSaveSequence.current += 1;
     attachmentCountRef.current = 0;
-    setCoordinateCopyStatus('');
-
     setSelectedFiles([]);
     setAttachmentCount(0);
     setFileInputKey((key) => key + 1);
@@ -368,8 +281,7 @@ function ReportFormPageContent() {
     resetEmailVerification();
     localSubmissionStarted.current = false;
     setStep(1);
-    setLocationLoading(selectedLightPointId != null);
-  }, [reportTargetIdentity, sourceTracker, reset, clearErrors, isCustomLocation, selectedLightPointId, resetEmailVerification]);
+  }, [reportTargetIdentity, reset, clearErrors, resetEmailVerification]);
 
   useEffect(() => {
     if (!submissionPending) return;
@@ -424,10 +336,7 @@ function ReportFormPageContent() {
       submissionPending,
       submissionPendingSince,
       submissionRetryBlocked,
-      preparedSubmission,
-      userEditedFields: (['locality', 'detailDescription'] as const).filter(
-        (field) => sourceTracker.sourceOf(field) === 'user'
-      ),
+      preparedSubmission
     });
     setDraftStorageFailed(!saved);
     const query = new URLSearchParams();
@@ -437,7 +346,7 @@ function ReportFormPageContent() {
       replace: true,
       state: routeLocation.state,
     });
-  }, [hasValidReportTarget, routeDraftId, reportTargetIdentity, reportTarget, getValues, step, attachmentCount, submissionPending, submissionPendingSince, submissionRetryBlocked, preparedSubmission, sourceTracker, navigate, routeLocation.pathname, routeLocation.state]);
+  }, [hasValidReportTarget, routeDraftId, reportTargetIdentity, reportTarget, getValues, step, attachmentCount, submissionPending, submissionPendingSince, submissionRetryBlocked, preparedSubmission, navigate, routeLocation.pathname, routeLocation.state]);
 
   useEffect(() => {
     if (!routeDraftId || !hasValidReportTarget) return;
@@ -462,13 +371,10 @@ function ReportFormPageContent() {
       submissionPending,
       submissionPendingSince,
       submissionRetryBlocked,
-      preparedSubmission,
-      userEditedFields: (['locality', 'detailDescription'] as const).filter(
-        (field) => sourceTracker.sourceOf(field) === 'user'
-      ),
+      preparedSubmission
     });
     setDraftStorageFailed(!saved);
-  }, [routeDraftId, hasValidReportTarget, reportTarget, watchedFormValuesJson, step, attachmentCount, submissionPending, submissionPendingSince, submissionRetryBlocked, preparedSubmission, sourceTracker]);
+  }, [routeDraftId, hasValidReportTarget, reportTarget, watchedFormValuesJson, step, attachmentCount, submissionPending, submissionPendingSince, submissionRetryBlocked, preparedSubmission]);
 
   useEffect(() => {
     if (!routeDraftId) {
@@ -509,7 +415,7 @@ function ReportFormPageContent() {
       return;
     }
     const draft = readReportDraft(routeDraftId);
-    if (!draft || reportTargetIdentityFor(draft.target) !== reportTargetIdentity || draft.attachmentCount === 0) {
+    if (!draft || getReportTargetIdentity(draft.target.lightPointId) !== reportTargetIdentity || draft.attachmentCount === 0) {
       setSelectedFiles([]);
       setAttachmentRestoreFailed(false);
       setAttachmentsRestoredDraftId(routeDraftId);
@@ -544,141 +450,32 @@ function ReportFormPageContent() {
     else if (emailVerificationEnabled && step === 3 && !hasCurrentEmailVerification) setStep(2);
   }, [routeDraftId, verificationRestoredDraftId, emailVerificationEnabled, step, hasCurrentEmailVerification, submissionPending]);
 
-  const copySelectedCoordinates = async () => {
-    if (customLatitude == null || customLongitude == null) return;
-    const coordinates = `${customLatitude.toFixed(6)}, ${customLongitude.toFixed(6)}`;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(coordinates);
-      setCoordinateCopyStatus(t.coordinatesCopied);
-    } catch {
-      setCoordinateCopyStatus(t.coordinatesCopyFallback);
-    }
-  };
-
   useEffect(() => {
     if (!hasValidReportTarget) {
       navigate('/map', { replace: true, state: { notice: 'target-required' } });
     }
   }, [hasValidReportTarget, navigate]);
 
-  useEffect(() => {
-    setLocationLoading(selectedLightPointId != null);
-  }, [selectedLightPointId, customLatitude, customLongitude]);
-
-  useEffect(() => {
-    if (isCustomLocation) {
-      setLocationLoading(false);
-    }
-  }, [isCustomLocation]);
-
+  // The lamp's city ID is only shown so the resident can see what they are
+  // reporting; the backend resolves the lamp again from the id on submit.
   useEffect(() => {
     if (selectedLightPointId == null) {
-      setInventoryAddress(null);
-      setInventoryAddressLookupFailed(false);
-      setIsInventoryLocalityEditing(false);
-      setInventoryPointData(null);
+      setLamp(null);
+      setLampLookupFailed(false);
       return;
     }
-
     let cancelled = false;
-    const controller = new AbortController();
-
-    setLocationLoading(true);
-    setInventoryAddress(null);
-    setInventoryAddressLookupFailed(false);
-    setIsInventoryLocalityEditing(false);
-
+    setLamp(null);
+    setLampLookupFailed(false);
     getLightPoint(selectedLightPointId)
-      .then(async (point) => {
-        if (cancelled) return;
-
-        let address = point.address?.trim() ?? '';
-        let source: InventoryAddressResolution['source'] = 'inventory';
-        if (!address) {
-          const cached = inventoryAddressCache.current.get(selectedLightPointId);
-          if (cached) {
-            address = cached.address;
-            source = cached.source;
-          } else if (!inventoryAddressLookupAttempted.current.has(selectedLightPointId)) {
-            source = 'geocoder';
-            inventoryAddressLookupAttempted.current.add(selectedLightPointId);
-            try {
-              const suggestion = await suggestReportAddress({
-                targetKind: 'light-point',
-                lightPointId: selectedLightPointId,
-                language: localeRef.current,
-              }, controller.signal);
-              address = suggestion?.address ?? '';
-            } catch {
-              if (cancelled) {
-                inventoryAddressLookupAttempted.current.delete(selectedLightPointId);
-                return;
-              }
-              setInventoryAddressLookupFailed(true);
-            }
-          } else {
-            setInventoryAddressLookupFailed(true);
-          }
-        }
-        if (cancelled) return;
-
-        const locality = address
-          ? findUniqueLocalityInAddress(address, AUSEMIO_VO_LOCALITIES)
-          : undefined;
-        const resolution: InventoryAddressResolution = {
-          lightPointId: selectedLightPointId,
-          address,
-          locality: locality?.value ?? null,
-          source,
-        };
-        inventoryAddressCache.current.set(selectedLightPointId, resolution);
-        setInventoryAddress(resolution);
-        setInventoryPointData({
-          lightPointId: selectedLightPointId,
-          inventoryNumber: point.inventory_number?.trim() || null,
-        });
-        if (sourceTracker.canAutofill('locality')) {
-          if (locality || sourceTracker.sourceOf('locality') === 'auto') {
-            setValue('locality', locality?.value ?? '', { shouldValidate: true });
-            sourceTracker.markAuto('locality');
-          }
-        }
+      .then((point) => {
+        if (!cancelled) setLamp({ lightPointId: selectedLightPointId, inventoryNumber: point.inventory_number });
       })
       .catch(() => {
-        if (!cancelled && sourceTracker.sourceOf('locality') === 'auto') {
-          setValue('locality', '', { shouldValidate: true });
-          sourceTracker.markAuto('locality');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLocationLoading(false);
-        }
+        if (!cancelled) setLampLookupFailed(true);
       });
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      if (!inventoryAddressCache.current.has(selectedLightPointId)) {
-        inventoryAddressLookupAttempted.current.delete(selectedLightPointId);
-      }
-    };
-  }, [selectedLightPointId, setValue, sourceTracker]);
-
-  useEffect(() => {
-    if (selectedLightPointId == null) {
-      if (sourceTracker.sourceOf('detailDescription') === 'auto') setValue('detailDescription', '');
-      return;
-    }
-    if (inventoryPointData?.lightPointId !== selectedLightPointId) return;
-    if (inventoryPointData.inventoryNumber && sourceTracker.canAutofill('detailDescription')) {
-      setValue('detailDescription', buildInventoryDetailLine(locale, inventoryPointData.inventoryNumber));
-      sourceTracker.markAuto('detailDescription');
-    } else if (!inventoryPointData.inventoryNumber && sourceTracker.sourceOf('detailDescription') === 'auto') {
-      setValue('detailDescription', '');
-    }
-  }, [inventoryPointData, locale, selectedLightPointId, setValue, sourceTracker]);
+    return () => { cancelled = true; };
+  }, [selectedLightPointId]);
 
   const persistAttachmentSelection = (files: File[]) => {
     setSelectedFiles(files);
@@ -706,10 +503,7 @@ function ReportFormPageContent() {
           submissionPending,
           submissionPendingSince,
           submissionRetryBlocked,
-          preparedSubmission,
-          userEditedFields: (['locality', 'detailDescription'] as const).filter(
-            (field) => sourceTracker.sourceOf(field) === 'user'
-          ),
+          preparedSubmission
         });
         setDraftStorageFailed(!saved);
         attachmentCountRef.current = files.length;
@@ -756,10 +550,6 @@ function ReportFormPageContent() {
   };
 
   const goToNextStep = () => {
-    if (locationLoading) {
-      return;
-    }
-
     setSubmitError(null);
     setFileError(null);
 
@@ -905,10 +695,7 @@ function ReportFormPageContent() {
       submissionPending: pending,
       submissionPendingSince: pendingSince,
       submissionRetryBlocked: pending && submissionRetryBlocked,
-      preparedSubmission: pending ? prepared : null,
-      userEditedFields: (['locality', 'detailDescription'] as const).filter(
-        (field) => sourceTracker.sourceOf(field) === 'user'
-      ),
+      preparedSubmission: pending ? prepared : null
     });
     setDraftStorageFailed(!saved);
     if (saved) setSubmissionPendingSince(pendingSince);
@@ -968,52 +755,18 @@ function ReportFormPageContent() {
 
     localSubmissionStarted.current = true;
 
-    const locality = submittedValues.locality.trim();
-    let generatedAddress: string | null = restoredPreparedSubmission?.automaticAddress ?? null;
-    let generatedAddressProof: string | null = restoredPreparedSubmission?.automaticAddressProof ?? null;
-    let addressEnrichmentStatus: 'unavailable' | 'not-found' | undefined = restoredPreparedSubmission?.addressEnrichmentStatus;
-
-    if (!restoredPreparedSubmission && coordinateTarget && customLatitude != null && customLongitude != null) {
-      try {
-        const suggestion = await suggestReportAddress({
-          latitude: customLatitude,
-          longitude: customLongitude,
-          targetKind: coordinateTarget.kind,
-          language: locale,
-        });
-        generatedAddress = suggestion?.proof ? suggestion.address : null;
-        generatedAddressProof = suggestion?.proof ?? null;
-        if (!generatedAddress) addressEnrichmentStatus = 'not-found';
-      } catch (error) {
-        if (isRecoverableAddressEnrichmentFailure(error)) {
-          addressEnrichmentStatus = 'unavailable';
-        } else {
-          setSubmitError(isReportTargetValidationFailure(error)
-            ? t.locationValidationFailed
-            : t.locationValidationUnavailable);
-          localSubmissionStarted.current = false;
-          return;
-        }
-      }
-    }
-
     const submissionLocale = restoredPreparedSubmission?.locale ?? locale;
     const preparedValues: ReportFormValues = {
       ...submittedValues,
-      locality: restoredPreparedSubmission?.formValues.locality ?? locality,
       detailDescription: submittedValues.detailDescription?.trim() ?? '',
     };
     const formData = buildReportFormData(
       preparedValues,
       filesCheck.data,
       submissionLocale,
-      reportTarget!,
+      selectedLightPointId!,
       routeDraftId
     );
-    if (generatedAddress && generatedAddressProof && coordinateTarget) {
-      formData.set('automaticAddress', generatedAddress);
-      formData.set('automaticAddressProof', generatedAddressProof);
-    }
     if (emailVerificationEnabled && verificationIntentId && verificationToken) {
       formData.set('emailVerificationIntentId', verificationIntentId);
       formData.set('emailVerificationToken', verificationToken);
@@ -1022,11 +775,6 @@ function ReportFormPageContent() {
     const preparedForRetry: PreparedReportSubmission = {
       formValues: preparedValues,
       locale: submissionLocale,
-      ...(generatedAddress && generatedAddressProof ? {
-        automaticAddress: generatedAddress,
-        automaticAddressProof: generatedAddressProof,
-      } : {}),
-      ...(addressEnrichmentStatus ? { addressEnrichmentStatus } : {}),
     };
     if (!persistSubmissionPending(true, submittedValues, step, preparedForRetry)) {
       localSubmissionStarted.current = false;
@@ -1058,7 +806,6 @@ function ReportFormPageContent() {
           message: 'Local metadata history was updated; nothing was sent to AUSEMIO.',
           status: result.status,
           alreadyRecorded: result.duplicate === true,
-          addressEnrichmentStatus,
           attachmentCleanup,
           locale: submissionLocale,
         },
@@ -1110,9 +857,7 @@ function ReportFormPageContent() {
     return null;
   }
 
-  const localityRegistration = register('locality');
   const detailRegistration = register('detailDescription');
-  const locationBlockRegistration = register('locationBlock');
   const faultTypeRegistration = register('faultType');
   const phoneRegistration = register('phone');
   const emailRegistration = register('email');
@@ -1122,18 +867,6 @@ function ReportFormPageContent() {
       <header className={styles.pageHeader}>
         <h1 className={styles.heading}>{t.title}</h1>
         <p className={styles.stepIndicator}>{t.step(step, totalSteps)}</p>
-        {isCustomLocation && (
-          <p className={styles.contextBanner}>
-            {isDeviceLocation
-              ? t.deviceTargetBanner
-              : t.customLocationBanner}
-          </p>
-        )}
-        {reportTarget?.kind === 'manual' && (
-          <p className={styles.contextBanner}>
-            {t.manualTargetBanner}
-          </p>
-        )}
         <p className={styles.testModeHint}>{t.testModeHint}</p>
         <p className={styles.hint} role="note">{t.draftStorageNotice}</p>
         {draftStorageFailed && <p className={styles.error} role="alert">{t.draftStorageFailed}</p>}
@@ -1159,118 +892,26 @@ function ReportFormPageContent() {
 
         {step === 1 && (
           <>
-            <div className={styles.field} data-testid="locality-field">
-              {inventoryLocalityResolved ? (
-                <p className={styles.readOnlyLabel}>{t.streetLabel} *</p>
+            <div className={styles.field} data-testid="selected-lamp">
+              <p className={styles.readOnlyLabel}>{t.selectedLampLabel}</p>
+              {lamp ? (
+                <p><strong>{lamp.inventoryNumber}</strong></p>
+              ) : lampLookupFailed ? (
+                <p className={styles.hint} role="status">{t.selectedLampLookupFailed}</p>
               ) : (
-                <label htmlFor="locality">{t.streetLabel} *</label>
+                <p className={styles.hint} role="status">{t.selectedLampLoading}</p>
               )}
-              {selectedLightPointId == null && (
-                <p className={styles.hint} id="locality-hint">{t.streetCustomHint}</p>
-              )}
-              {coordinateTarget && customLatitude != null && customLongitude != null && (
-                <div className={styles.locationAssistance} data-testid="location-assistance">
-                  <div className={styles.coordinateRow}>
-                    <div className={styles.coordinateValue}>
-                      <span className={styles.coordinateLabel}>{t.addressCoordinates}</span>
-                      <span className={styles.coordinates}>
-                        {customLatitude.toFixed(6)}, {customLongitude.toFixed(6)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.coordinateCopyButton}
-                      aria-label={t.copyCoordinates}
-                      onClick={() => void copySelectedCoordinates()}
-                    >
-                      {t.copyCoordinatesShort}
-                    </button>
-                  </div>
-                  <p className={styles.hint}>{t.automaticAddressOnSubmit}</p>
-                  <p className={styles.locationQualifier}>{t.automaticAddressQualifier}</p>
-                  {coordinateCopyStatus && (
-                    <p role="status" className={styles.hint}>{coordinateCopyStatus}</p>
-                  )}
-                </div>
-              )}
-              {selectedLightPointId != null && locationLoading ? (
-                <p className={styles.hint} role="status">{t.inventoryAddressLoading}</p>
-              ) : inventoryLocalityResolved ? (
-                <div className={styles.inventoryAddress}>
-                  <p><strong>{localityValue}</strong></p>
-                  {inventoryAddress?.address && <p className={styles.hint}>{inventoryAddress.address}</p>}
-                  <p className={styles.hint} role="status">{t.inventoryAddressResolved}</p>
-                  <button
-                    type="button"
-                    className={styles.buttonSecondary}
-                    onClick={() => setIsInventoryLocalityEditing(true)}
-                  >
-                    {t.editInventoryLocality}
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {selectedLightPointId != null && (
-                    <>
-                      {inventoryAddress?.lightPointId === selectedLightPointId && inventoryAddress.address && (
-                        <p className={styles.hint}>{inventoryAddress.address}</p>
-                      )}
-                      <p className={styles.hint}>
-                        {inventoryAddressLookupFailed ? t.inventoryAddressLookupFailed : t.inventoryAddressManualHint}
-                      </p>
-                    </>
-                  )}
-                  <LocalityCombobox
-                    id="locality"
-                    value={localityValue}
-                    choices={AUSEMIO_VO_LOCALITIES}
-                    resetKey={reportTargetIdentity}
-                    placeholder={t.localityPlaceholder}
-                    noMatchesText={t.localityNoMatches}
-                    listboxLabel={t.streetLabel}
-                    selectionHint={messages.validation.localityChooseCanonical}
-                    describedBy={errors.locality ? `locality-hint locality-error` : 'locality-hint'}
-                    invalid={Boolean(errors.locality)}
-                    onEdit={() => {
-                      sourceTracker.markUser('locality');
-                      clearErrors('locality');
-                      setValue('locality', '', { shouldDirty: true, shouldValidate: false });
-                    }}
-                    onSelect={(value) => {
-                      sourceTracker.markUser('locality');
-                      clearErrors('locality');
-                      setValue('locality', value, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
-                    }}
-                  />
-                </>
-              )}
-              <input
-                type="hidden"
-                id={inventoryLocalityResolved ? 'locality' : undefined}
-                {...localityRegistration}
-                value={localityValue}
-              />
-              {errors.locality && (
-                <span className={styles.error} id="locality-error">{errors.locality.message}</span>
-              )}
+              <p className={styles.hint}>{t.selectedLampHint}</p>
             </div>
 
             <div className={styles.field}>
               <label htmlFor="detailDescription">{t.detailLabel}</label>
-              {isCustomLocation && <p className={styles.hint} id="detail-description-custom-hint">{t.detailCustomHint}</p>}
               <textarea
                 id="detailDescription"
                 rows={3}
                 aria-invalid={Boolean(errors.detailDescription)}
-                aria-describedby={[
-                  isCustomLocation ? 'detail-description-custom-hint' : '',
-                  errors.detailDescription ? 'detailDescription-error' : '',
-                ].filter(Boolean).join(' ') || undefined}
+                aria-describedby={errors.detailDescription ? 'detailDescription-error' : undefined}
                 {...detailRegistration}
-                onChange={(event) => {
-                  sourceTracker.markUser('detailDescription');
-                  void detailRegistration.onChange(event);
-                }}
               />
               {errors.detailDescription && (
                 <span className={styles.error} id="detailDescription-error">{errors.detailDescription.message}</span>
@@ -1279,35 +920,10 @@ function ReportFormPageContent() {
 
             <fieldset
               className={`${styles.fieldset} ${styles.radioFieldset}`}
-              aria-invalid={Boolean(errors.locationBlock)}
-              aria-describedby={errors.locationBlock ? 'locationBlock-error' : undefined}
-            >
-              <legend>{t.locationBlockLabel}</legend>
-              <div className={styles.radioGroup}>
-                {REPORT_LOCATION_BLOCK_CODES.map((code) => (
-                  <label className={styles.radioOption} htmlFor={`locationBlock-${code}`} key={code}>
-                    <input
-                      id={`locationBlock-${code}`}
-                      type="radio"
-                      value={code}
-                      aria-invalid={Boolean(errors.locationBlock)}
-                      {...locationBlockRegistration}
-                    />
-                    <span>{messages.locationBlocks[code]}</span>
-                  </label>
-                ))}
-              </div>
-              {errors.locationBlock && (
-                <span className={styles.error} id="locationBlock-error">{errors.locationBlock.message}</span>
-              )}
-            </fieldset>
-
-            <fieldset
-              className={`${styles.fieldset} ${styles.radioFieldset}`}
               aria-invalid={Boolean(errors.faultType)}
               aria-describedby={errors.faultType ? 'faultType-error' : undefined}
             >
-              <legend>{t.faultTypeLabel}</legend>
+              <legend>{t.faultTypeLabel} *</legend>
               <div className={styles.radioGroup}>
                 {REPORT_FAULT_TYPE_CODES.map((code) => (
                   <label className={styles.radioOption} htmlFor={`faultType-${code}`} key={code}>
@@ -1567,7 +1183,7 @@ function ReportFormPageContent() {
             <legend>{t.reviewTitle}</legend>
             <dl className={styles.reviewList}>
               <div><dt>{t.reviewEmail}</dt><dd>{submissionPending ? currentEmail : verificationEmail}</dd></div>
-              <div><dt>{t.reviewLocation}</dt><dd>{localityValue}</dd></div>
+              <div><dt>{t.reviewLocation}</dt><dd>{lamp?.inventoryNumber ?? `#${selectedLightPointId}`}</dd></div>
               <div><dt>{t.reviewPhone}</dt><dd>{phoneValue}</dd></div>
             </dl>
             <p className={styles.hint}>{t.reviewFinalHint}</p>
@@ -1603,9 +1219,8 @@ function ReportFormPageContent() {
                 type="button"
                 className={styles.button}
                 onClick={goToNextStep}
-                disabled={locationLoading}
               >
-                {locationLoading ? t.nextLoading : t.next}
+                {t.next}
               </button>
             )}
 

@@ -15,9 +15,8 @@ export function FallbackKnownPointChooser({ points, locale, messages, onSelect }
   const [query, setQuery] = useState('');
   const visible = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase(locale);
-    const matches = points.filter((point) => !normalized || [
-      point.inventory_number, point.address, String(point.id),
-    ].some((value) => value?.toLocaleLowerCase(locale).includes(normalized)));
+    const matches = points.filter((point) =>
+      !normalized || point.inventory_number.toLocaleLowerCase(locale).includes(normalized));
     return { matches: matches.slice(0, 20), total: matches.length };
   }, [locale, points, query]);
 
@@ -42,7 +41,7 @@ export function FallbackKnownPointChooser({ points, locale, messages, onSelect }
             className={styles.fallbackPointButton}
             onClick={(event) => onSelect(point, event.currentTarget)}
           >
-            {[point.inventory_number?.trim(), point.address?.trim(), `#${point.id}`].filter(Boolean).join(' · ')}
+            {point.inventory_number}
           </button>
         ))}
       </div>

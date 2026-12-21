@@ -6,17 +6,9 @@ import {
 } from '@/utils/reportNavigationTarget';
 
 describe('ephemeral report target navigation state', () => {
-  it.each<ReportTarget>([
-    { kind: 'light-point', lightPointId: 42 },
-    { kind: 'custom', latitude: 48.7, longitude: 21.25 },
-    { kind: 'device', latitude: 48.7, longitude: 21.25 },
-    { kind: 'manual' },
-  ])('round-trips the %s target without putting coordinates in a URL', (target) => {
-    const state = createReportNavigationState(target);
-
-    expect(readReportTarget(state)).toEqual(target);
-    expect(JSON.stringify(state)).not.toContain('lat=');
-    expect(JSON.stringify(state)).not.toContain('lng=');
+  it('round-trips a selected lamp', () => {
+    const target: ReportTarget = { kind: 'light-point', lightPointId: 42 };
+    expect(readReportTarget(createReportNavigationState(target))).toEqual(target);
   });
 
   it.each([
@@ -24,14 +16,23 @@ describe('ephemeral report target navigation state', () => {
     undefined,
     {},
     { reportTarget: { kind: 'light-point', lightPointId: 0 } },
-    { reportTarget: { kind: 'custom', latitude: Number.NaN, longitude: 21.25 } },
-    { reportTarget: { kind: 'device', latitude: 48.7, longitude: 181 } },
-    { reportTarget: { kind: 'unexpected', latitude: 48.7, longitude: 21.25 } },
-  ])('rejects malformed navigation state %s', (state) => {
+    { reportTarget: { kind: 'light-point', lightPointId: 1.5 } },
+    { reportTarget: { kind: 'light-point', lightPointId: '7' } },
+    { reportTarget: { kind: 'light-point', lightPointId: 2 ** 53 } },
+    { reportTarget: { kind: 'unexpected', lightPointId: 7 } },
+  ])('rejects malformed navigation state %j', (state) => {
     expect(readReportTarget(state)).toBeNull();
   });
 
-  it('does not accept legacy query parameters as target state', () => {
-    expect(readReportTarget(null)).toBeNull();
+  it.each([
+    { reportTarget: { kind: 'custom', latitude: 48.7, longitude: 21.25 } },
+    { reportTarget: { kind: 'device', latitude: 48.7, longitude: 21.25 } },
+    { reportTarget: { kind: 'manual' } },
+  ])('no longer accepts the removed arbitrary-point target %j', (state) => {
+    expect(readReportTarget(state)).toBeNull();
+  });
+
+  it('does not put anything in a URL', () => {
+    expect(JSON.stringify(createReportNavigationState({ kind: 'light-point', lightPointId: 9 }))).not.toContain('lat=');
   });
 });

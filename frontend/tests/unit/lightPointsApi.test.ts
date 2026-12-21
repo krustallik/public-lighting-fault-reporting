@@ -13,24 +13,14 @@ describe('light points API client contract', () => {
         {
           id: 42,
           inventory_number: 'LP-42',
-          external_id: null,
           latitude: '48.7164',
           longitude: '21.2611',
-          address: 'Hlavná 1',
-          district: 'Old Town',
-          lamp_type: 'LED',
-          status: 'active',
         },
         {
           id: 43,
           inventory_number: 'LP-43',
-          external_id: null,
           latitude: 'invalid',
           longitude: '21.2611',
-          address: 'Invalid row',
-          district: null,
-          lamp_type: null,
-          status: 'inactive',
         },
       ],
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
@@ -41,12 +31,22 @@ describe('light points API client contract', () => {
       inventory_number: 'LP-42',
       latitude: 48.7164,
       longitude: 21.2611,
-      address: 'Hlavná 1',
-      type: 'LED',
-      status: 'active',
     }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points');
+  });
+
+  it('ignores extra legacy columns a stale backend may still send and never exposes them', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      success: true,
+      data: [{
+        id: 5, inventory_number: '20557', latitude: '48.7', longitude: '21.25',
+        address: 'Old street', lamp_type: 'LED', status: 'inactive', external_id: 'x', district: 'd',
+      }],
+    }), { status: 200 })));
+
+    const [lamp] = await getLightPoints();
+    expect(lamp).toEqual({ id: 5, inventory_number: '20557', latitude: 48.7, longitude: 21.25 });
   });
 
   it('reports an unsuccessful HTTP status for the list endpoint', async () => {
@@ -66,19 +66,14 @@ describe('light points API client contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('requests one point with GET and maps the successful point used by report autofill', async () => {
+  it('requests one point with GET and maps the successful point for a lamp', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       success: true,
       data: {
         id: 7,
         inventory_number: 'LP-7',
-        external_id: null,
         latitude: 48.7,
         longitude: 21.25,
-        address: 'Jarná 12',
-        district: 'Košice',
-        lamp_type: 'LED',
-        status: 'maintenance',
       },
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
@@ -88,9 +83,6 @@ describe('light points API client contract', () => {
       inventory_number: 'LP-7',
       latitude: 48.7,
       longitude: 21.25,
-      address: 'Jarná 12',
-      type: 'LED',
-      status: 'maintenance',
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points/7');
@@ -105,19 +97,14 @@ describe('light points API client contract', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points/999');
   });
 
-  it('rejects an invalid point response instead of autofilling an unusable location', async () => {
+  it('rejects an invalid point response instead of using an unusable location', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       success: true,
       data: {
         id: 7,
         inventory_number: 'LP-7',
-        external_id: null,
         latitude: 95,
         longitude: 21.25,
-        address: 'Jarná 12',
-        district: 'Košice',
-        lamp_type: 'LED',
-        status: 'active',
       },
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);

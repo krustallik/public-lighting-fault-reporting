@@ -3,12 +3,6 @@
 export const AUSEMIO_SERVICE_VO = '2' as const;
 export const AUSEMIO_SERVICE_LABEL = 'VO - Verejné osvetlenie';
 
-export const AUSEMIO_LOCATION_BLOCKS = [
-  { value: 'Q10', label: 'Pred blokom' },
-  { value: 'Q11', label: 'Vedľa bloku' },
-  { value: 'Q12', label: 'Za blokom' },
-] as const;
-
 export const AUSEMIO_FAULT_TYPE_OTHER = 'Q99' as const;
 
 export const AUSEMIO_FAULT_TYPES = [
@@ -33,13 +27,16 @@ export const AUSEMIO_FAULT_TYPES = [
 ] as const;
 
 export const AUSEMIO_PUBLIC_FILE_MAX_BYTES = 30 * 1024 * 1024;
+/** The city form accepts at most five attachments; the local endpoint enforces the same cap. */
+export const AUSEMIO_PUBLIC_FILE_MAX_COUNT = 5;
+
+/** Local multipart field naming the selected lamp (not an AUSEMIO field). */
+export const LIGHT_POINT_ID_FIELD = 'lightPointId' as const;
 
 /** Local form/sink keys derived from the public client mapping; external multipart serialization is unverified. */
 export const AUSEMIO_FIELDS = {
   service: 'properties[vyber_sluzby]',
-  location: 'properties[ulica_miesto_poruchy_lokalita]',
   detailDescription: 'properties[detail_decription]',
-  locationBlock: 'properties[lokalizacia_blok]',
   faultType: 'properties[typ_poruchy]',
   otherFault: 'properties[iny_druh_poruchy]',
   phone: 'properties[tel_cislo]',

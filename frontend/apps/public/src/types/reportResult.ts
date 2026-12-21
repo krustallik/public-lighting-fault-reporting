@@ -6,7 +6,6 @@ export interface ReportResultState {
   alreadyRecorded?: boolean;
   errorCode?: string;
   message?: string;
-  addressEnrichmentStatus?: 'unavailable' | 'not-found';
   attachmentCleanup?: 'retryable' | 'manual';
   locale?: ReportFormLocale;
 }

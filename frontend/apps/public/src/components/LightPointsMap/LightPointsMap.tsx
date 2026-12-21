@@ -9,36 +9,16 @@ import { useMapEntryGeolocation } from '@/hooks/useMapEntryGeolocation';
 import { useReportFormLocale } from '@/context/ReportFormLocaleContext';
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
 import { getLightPoints } from '@/services/lightPointsApi';
-import {
-  ReportTargetValidationError,
-  validateReportTargetLocation,
-} from '@/services/reportTargetValidationApi';
 import type { LightPoint } from '@/types/lightPoint';
 import { isValidLightPointCoords } from '@/types/lightPoint';
-import { TargetConfirmationDialog } from '@/components/TargetConfirmationDialog/TargetConfirmationDialog';
-import {
-  createReportNavigationState,
-  type ReportTarget,
-} from '@/utils/reportNavigationTarget';
-import {
-  MapCustomLocationLayer,
-  type CustomMapSelection,
-} from './MapCustomLocationLayer';
-import { DeviceLocationLayer } from './DeviceLocationLayer';
+import { createReportNavigationState } from '@/utils/reportNavigationTarget';
+import { FallbackKnownPointChooser } from './FallbackKnownPointChooser';
 import { MarkerClusterLayer } from './MarkerClusterLayer';
 import styles from './LightPointsMap.module.css';
 
 const KOSICE_CENTER: [number, number] = [48.7164, 21.2611];
 const CITY_ZOOM = 12;
 const DEVICE_ZOOM = 16;
-
-interface TargetCandidate {
-  target: ReportTarget;
-  summary: string;
-  returnFocusTo: HTMLElement | null;
-}
-
-type SpatialReportTarget = Exclude<ReportTarget, { kind: 'manual' }>;
 
 class MapRenderBoundary extends Component<{
   children: ReactNode;
@@ -88,10 +68,6 @@ function MapViewportController({ onMapReady }: { onMapReady: (map: L.Map | null)
   return null;
 }
 
-function isFocusable(value: unknown): value is HTMLElement {
-  return value instanceof HTMLElement && value.isConnected;
-}
-
 export function LightPointsMap() {
   const [colorScheme, setColorScheme] = usePrefersColorScheme();
   const { locale, messages } = useReportFormLocale();
@@ -101,21 +77,12 @@ export function LightPointsMap() {
   const mapRef = useRef<L.Map | null>(null);
   const recenterAfterLocationRequest = useRef(false);
   const [mapReady, setMapReady] = useState(false);
-  const mapRegionRef = useRef<HTMLDivElement | null>(null);
-  const resumeConfirmationRef = useRef<HTMLButtonElement | null>(null);
   const [points, setPoints] = useState<LightPoint[]>([]);
   const [dataError, setDataError] = useState(false);
   const [mapRenderFailed, setMapRenderFailed] = useState(false);
   const [tileBatchComplete, setTileBatchComplete] = useState(false);
   const [hasLoadedTileInCurrentBatch, setHasLoadedTileInCurrentBatch] = useState(false);
-  const [customSelection, setCustomSelection] = useState<CustomMapSelection | null>(null);
-  const [candidate, setCandidate] = useState<TargetCandidate | null>(null);
-  const [confirmationHidden, setConfirmationHidden] = useState(false);
   const [locationStatus, setLocationStatus] = useState('');
-  const [validatingTarget, setValidatingTarget] = useState(false);
-  const [targetSelectionError, setTargetSelectionError] = useState<'outside' | 'unavailable' | null>(null);
-  const targetValidationController = useRef<AbortController | null>(null);
-  const targetValidationSequence = useRef(0);
 
   const navigationNotice =
     location.state && typeof location.state === 'object' && 'notice' in location.state
@@ -133,7 +100,7 @@ export function LightPointsMap() {
           setPoints([]);
           setDataError(true);
         }
-      })
+      });
 
     return () => {
       active = false;
@@ -176,98 +143,12 @@ export function LightPointsMap() {
     setMapReady(map !== null);
   }, []);
 
-  const openCandidate = useCallback((target: ReportTarget, summary: string, trigger?: HTMLElement | null) => {
-    if (target.kind !== 'custom') setCustomSelection(null);
-    setConfirmationHidden(false);
-    setCandidate({
-      target,
-      summary,
-      returnFocusTo: isFocusable(trigger) ? trigger : mapRegionRef.current,
+  // The only thing a resident can do on the map: pick a lamp and report it.
+  const handleSelectPoint = useCallback((point: LightPoint) => {
+    navigate('/report', {
+      state: createReportNavigationState({ kind: 'light-point', lightPointId: point.id }),
     });
-  }, []);
-
-  useEffect(() => {
-    if (confirmationHidden) resumeConfirmationRef.current?.focus();
-  }, [confirmationHidden]);
-
-  useEffect(() => () => {
-    targetValidationController.current?.abort();
-  }, []);
-
-  const validateAndOpenCandidate = useCallback(async (
-    target: SpatialReportTarget,
-    summary: string,
-    trigger?: HTMLElement | null
-  ) => {
-    targetValidationController.current?.abort();
-    const controller = new AbortController();
-    targetValidationController.current = controller;
-    const sequence = ++targetValidationSequence.current;
-    setValidatingTarget(true);
-    setTargetSelectionError(null);
-    setCandidate(null);
-    setCustomSelection(null);
-    setConfirmationHidden(false);
-
-    try {
-      await validateReportTargetLocation(target, controller.signal);
-      if (controller.signal.aborted || sequence !== targetValidationSequence.current) return;
-      if (target.kind === 'custom') {
-        setCustomSelection({ latitude: target.latitude, longitude: target.longitude });
-      }
-      openCandidate(target, summary, trigger);
-      setValidatingTarget(false);
-    } catch (error) {
-      if (controller.signal.aborted || sequence !== targetValidationSequence.current) return;
-      setValidatingTarget(false);
-      setTargetSelectionError(
-        error instanceof ReportTargetValidationError && error.code === 'outside_service_area'
-          ? 'outside'
-          : 'unavailable'
-      );
-    }
-  }, [openCandidate]);
-
-  const handleMapClick = useCallback((latitude: number, longitude: number) => {
-    void validateAndOpenCandidate(
-      { kind: 'custom', latitude, longitude },
-      messages.map.targetCustomSummary
-    );
-  }, [messages.map.targetCustomSummary, validateAndOpenCandidate]);
-
-  const handleSelectPoint = useCallback((point: LightPoint, trigger: HTMLElement | null) => {
-    void validateAndOpenCandidate(
-      { kind: 'light-point', lightPointId: point.id },
-      [point.inventory_number?.trim(), point.address?.trim(), `#${point.id}`]
-        .filter(Boolean)
-        .join(' · '),
-      trigger
-    );
-  }, [validateAndOpenCandidate]);
-
-  const handleSelectDevice = useCallback((trigger?: HTMLElement | null) => {
-    if (!geolocation.position) return;
-    void validateAndOpenCandidate(
-      {
-        kind: 'device',
-        latitude: geolocation.position.latitude,
-        longitude: geolocation.position.longitude,
-      },
-      messages.map.targetDeviceSummary,
-      trigger
-    );
-  }, [geolocation.position, messages.map.targetDeviceSummary, validateAndOpenCandidate]);
-
-  const handleConfirm = () => {
-    if (!candidate) return;
-    navigate('/report', { state: createReportNavigationState(candidate.target) });
-  };
-
-  const handleCancelCandidate = () => {
-    if (candidate?.target.kind === 'custom') setCustomSelection(null);
-    setCandidate(null);
-    setConfirmationHidden(false);
-  };
+  }, [navigate]);
 
   const tileConfig = resolveMapTileConfig(colorScheme);
   const mapTilesEnabled = tileConfig.enabled;
@@ -297,36 +178,14 @@ export function LightPointsMap() {
     setLocationStatus(messages.map.recenterStatus);
   };
 
-  const candidateSummary = candidate?.target.kind === 'custom'
-    ? messages.map.targetCustomSummary
-    : candidate?.target.kind === 'device'
-      ? messages.map.targetDeviceSummary
-      : candidate?.target.kind === 'manual'
-        ? messages.map.targetManualSummary
-        : candidate?.summary ?? '';
-
-  // A few failed raster tiles are normal on a large map. Show the manual path
+  // A few failed raster tiles are normal on a large map. Offer the lamp list
   // only when the latest completed visible tile batch rendered no tiles at all.
   const mapUnavailable = mapRenderFailed || !mapTilesEnabled || (tileBatchComplete && !hasLoadedTileInCurrentBatch);
-  const continueToManualReport = () => {
-    targetValidationController.current?.abort();
-    targetValidationSequence.current += 1;
-    navigate('/report', { state: createReportNavigationState({ kind: 'manual' }) });
-  };
-
-  const continueWithoutMap = (trigger: HTMLElement) => {
-    targetValidationController.current?.abort();
-    targetValidationSequence.current += 1;
-    setValidatingTarget(false);
-    setTargetSelectionError(null);
-    openCandidate({ kind: 'manual' }, messages.map.targetManualSummary, trigger);
-  };
 
   return (
     <main className={styles.wrapper} data-theme={colorScheme} data-tile-provider={tileConfig.provider}>
       <h1 className={styles.srOnly}>{messages.map.regionLabel}</h1>
       <div
-        ref={mapRegionRef}
         className={styles.mapRegion}
         role="region"
         aria-label={messages.map.regionLabel}
@@ -368,32 +227,14 @@ export function LightPointsMap() {
               zoomOutTitle={messages.map.zoomOut}
             />
             <MapViewportController onMapReady={setMapInstance} />
-            <DeviceLocationLayer
-              position={geolocation.position}
-              alt={messages.map.deviceMarkerAlt}
-              onSelect={handleSelectDevice}
-            />
             {points.length > 0 && (
               <MarkerClusterLayer
                 points={points}
                 locale={locale}
-                labels={{
-                  inventory: messages.form.inventoryPrefix,
-                  address: messages.map.pointAddress,
-                  addressUnavailable: messages.map.addressUnavailable,
-                  type: messages.map.pointType,
-                  status: messages.map.pointStatus,
-                  statusValues: messages.map.statusValues,
-                  choose: messages.map.choosePoint,
-                }}
+                labels={{ inventory: messages.form.inventoryPrefix, choose: messages.map.choosePoint }}
                 onSelectPoint={handleSelectPoint}
               />
             )}
-            <MapCustomLocationLayer
-              selection={customSelection}
-              markerAlt={messages.map.customMarkerAlt}
-              onMapClick={handleMapClick}
-            />
           </MapContainer>
         </MapRenderBoundary>
       </div>
@@ -432,51 +273,15 @@ export function LightPointsMap() {
         </p>
       )}
 
-      {!confirmationHidden && !mapUnavailable && (
+      {!mapUnavailable && (
         <div className={styles.bottomControls} data-testid="map-controls-bottom">
           <p className={styles.mapHint}>{messages.map.hint}</p>
-          <button
-            type="button"
-            className={styles.continueButton}
-            onClick={(event) => continueWithoutMap(event.currentTarget)}
-          >
-            {messages.map.continueWithoutMap}
-          </button>
-        </div>
-      )}
-
-      {candidate && confirmationHidden && (
-        <div className={styles.resumeControls}>
-          <p className={styles.srOnly} role="status" aria-live="polite">
-            {candidateSummary} {messages.map.selectedLocationHidden}
-          </p>
-          <button
-            ref={resumeConfirmationRef}
-            type="button"
-            className={styles.resumeButton}
-            data-testid="resume-target-confirmation"
-            onClick={() => setConfirmationHidden(false)}
-          >
-            {messages.map.resumeSelectedLocation}
-          </button>
         </div>
       )}
 
       {dataError && (
         <p className={styles.warningNotice} role="status" aria-live="polite">
           {messages.map.pointsFailure}
-        </p>
-      )}
-      {validatingTarget && (
-        <p className={styles.locationNotice} role="status" aria-live="polite">
-          {messages.map.checkingTarget}
-        </p>
-      )}
-      {targetSelectionError && (
-        <p className={styles.failureNotice} role="alert">
-          {targetSelectionError === 'outside'
-            ? messages.map.targetOutsideServiceArea
-            : messages.map.targetValidationUnavailable}
         </p>
       )}
       {locationFailed && (
@@ -491,26 +296,19 @@ export function LightPointsMap() {
         <p className={styles.failureNotice} role="status">{messages.map.targetRequiredNotice}</p>
       )}
 
-      {mapUnavailable && !candidate && (
+      {mapUnavailable && (
         <section className={styles.mapUnavailableNotice} role="alert" aria-labelledby="map-unavailable-title">
           <h2 id="map-unavailable-title">{messages.map.mapUnavailableTitle}</h2>
           <p>{messages.map.mapUnavailableDescription}</p>
-          <button type="button" className={styles.continueButton} onClick={continueToManualReport}>
-            {messages.map.openManualReport}
-          </button>
+          {points.length > 0 && (
+            <FallbackKnownPointChooser
+              points={points}
+              locale={locale}
+              messages={messages.map}
+              onSelect={(point) => handleSelectPoint(point)}
+            />
+          )}
         </section>
-      )}
-
-      {candidate && !confirmationHidden && (
-        <TargetConfirmationDialog
-          target={candidate.target}
-          summary={candidateSummary}
-          returnFocusTo={candidate.returnFocusTo}
-          messages={messages.confirmation}
-          onConfirm={handleConfirm}
-          onCancel={handleCancelCandidate}
-          onHide={() => setConfirmationHidden(true)}
-        />
       )}
     </main>
   );
