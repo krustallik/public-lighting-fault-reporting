@@ -47,7 +47,10 @@ vi.mock('react-leaflet', () => ({
   useMap: () => mocks.map,
   useMapEvents: () => mocks.map,
   Marker: () => null,
-  Circle: () => null,
+  Circle: ({ radius }: { radius: number }) => <span data-testid="device-accuracy-circle" data-radius={radius} />,
+  CircleMarker: ({ center, interactive }: { center: [number, number]; interactive?: boolean }) => (
+    <span data-testid="device-location-marker" data-center={JSON.stringify(center)} data-interactive={String(interactive)} />
+  ),
   Popup: ({ children }: PropsWithChildren) => <>{children}</>,
 }));
 
@@ -83,6 +86,15 @@ import { getReportFormMessages } from '@/i18n/reportFormMessages';
 
 const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
 let geoSuccess: PositionCallback | undefined;
+
+const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions');
+
+function setPermission(state: PermissionState) {
+  Object.defineProperty(navigator, 'permissions', {
+    configurable: true,
+    value: { query: vi.fn(() => Promise.resolve({ state })) },
+  });
+}
 
 function setGeolocation(implementation: Geolocation['getCurrentPosition'] | undefined) {
   Object.defineProperty(navigator, 'geolocation', {
@@ -150,6 +162,7 @@ beforeEach(() => {
   mocks.throwMapRender = false;
   mocks.getLightPoints.mockResolvedValue([syntheticPoint()]);
   geoSuccess = undefined;
+  setPermission('granted');
   setGeolocation((success) => {
     geoSuccess = success;
   });
@@ -165,6 +178,11 @@ afterEach(() => {
     Object.defineProperty(navigator, 'geolocation', originalGeolocation);
   } else {
     Reflect.deleteProperty(navigator, 'geolocation');
+  }
+  if (originalPermissions) {
+    Object.defineProperty(navigator, 'permissions', originalPermissions);
+  } else {
+    Reflect.deleteProperty(navigator, 'permissions');
   }
 });
 describe('map-first lamp selection', () => {
@@ -260,13 +278,17 @@ describe('map-first lamp selection', () => {
     expect(route.state.reportTarget).toEqual({ kind: 'light-point', lightPointId: 7 });
   });
 
-  it('does not use the device position as a report target and does not recenter on its own', async () => {
+  it('shows the device position as a dot and accuracy ring but never as a report target and does not recenter on its own', async () => {
     render(<MapTestRouter />);
     await waitFor(() => expect(geoSuccess).toBeDefined());
+    expect(screen.queryByTestId('device-location-marker')).toBeNull();
     await act(async () => geoSuccess?.(position()));
 
     expect(mocks.map.setView).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('device-location-marker')).toBeNull();
+    const dot = screen.getByTestId('device-location-marker');
+    expect(dot.getAttribute('data-center')).toBe('[48.7,21.25]');
+    expect(dot.getAttribute('data-interactive')).toBe('false');
+    expect(screen.getByTestId('device-accuracy-circle').getAttribute('data-radius')).toBe('15');
     expect(screen.getByTestId('map-container').getAttribute('data-center')).toBe('[48.7164,21.2611]');
     expect(screen.queryByLabelText('Report navigation')).toBeNull();
   });
@@ -298,6 +320,42 @@ describe('map-first lamp selection', () => {
 
     expect(mocks.map.setView).toHaveBeenCalledWith([48.7164, 21.2611], expect.any(Number), { animate: false });
     expect(screen.queryByLabelText('Report navigation')).toBeNull();
+  });
+
+  it('does not ask or complain on entry when location was not allowed yet, and only asks after a tap', async () => {
+    setPermission('prompt');
+    let calls = 0;
+    setGeolocation((success) => { calls += 1; geoSuccess = success; });
+    const user = userEvent.setup();
+    render(<MapTestRouter />);
+
+    const recenter = await screen.findByRole('button', { name: skMap.recenterLabel }) as HTMLButtonElement;
+    await act(async () => { await Promise.resolve(); });
+    expect(calls).toBe(0);
+    expect(recenter.disabled).toBe(false);
+    expect(recenter.title).toBe(skMap.recenterLabel);
+    expect(screen.queryByText(skMap.locationMessages.denied)).toBeNull();
+
+    await user.click(recenter);
+    await waitFor(() => expect(calls).toBe(1));
+    await act(async () => geoSuccess?.(position(48.72, 21.27)));
+    expect(mocks.map.setView).toHaveBeenCalledWith([48.72, 21.27], expect.any(Number), { animate: false });
+    expect(screen.getByTestId('device-location-marker').getAttribute('data-center')).toBe('[48.72,21.27]');
+  });
+
+  it('says that location is not allowed only after the visitor asked for it', async () => {
+    setPermission('denied');
+    setGeolocation((_success, error) => {
+      error?.({ code: 1, message: 'Synthetic denial' } as GeolocationPositionError);
+    });
+    const user = userEvent.setup();
+    render(<MapTestRouter />);
+
+    const recenter = await screen.findByRole('button', { name: skMap.recenterLabel });
+    expect(screen.queryByText(skMap.locationMessages.denied)).toBeNull();
+    await user.click(recenter);
+    expect(await screen.findByText(skMap.locationMessages.denied)).toBeTruthy();
+    expect(screen.queryByTestId('device-location-marker')).toBeNull();
   });
 
   it('retries device geolocation from the map control after an initial timeout', async () => {

@@ -8,6 +8,7 @@ export interface MapEntryPosition {
 }
 
 export type MapEntryGeolocationStatus =
+  | 'idle'
   | 'requesting'
   | 'available'
   | 'denied'
@@ -28,7 +29,7 @@ const REQUEST_OPTIONS: PositionOptions = {
 
 export function useMapEntryGeolocation(): MapEntryGeolocationState & { requestPosition: () => void } {
   const [state, setState] = useState<MapEntryGeolocationState>({
-    status: 'requesting',
+    status: 'idle',
     position: null,
   });
   const mounted = useRef(false);
@@ -83,11 +84,27 @@ export function useMapEntryGeolocation(): MapEntryGeolocationState & { requestPo
 
   useEffect(() => {
     mounted.current = true;
+    let cancelled = false;
     // Deferring one task lets React StrictMode clean up its development probe before
     // the one-shot browser request is issued.
-    const timer = window.setTimeout(requestPosition, 0);
+    const timer = window.setTimeout(() => {
+      if (!navigator.geolocation?.getCurrentPosition) {
+        if (mounted.current) setState({ status: 'unsupported', position: null });
+        return;
+      }
+      // Ask on entry only when the visitor has already allowed location. A request made
+      // without a tap is auto-denied by browsers that use quiet permission prompts, which
+      // used to show a false "location not allowed" notice on every reload. Otherwise the
+      // location button asks, because a tap lets the browser show its prompt.
+      const permissions = navigator.permissions;
+      if (!permissions?.query) return;
+      permissions.query({ name: 'geolocation' }).then((result) => {
+        if (!cancelled && result.state === 'granted') requestPosition();
+      }, () => undefined);
+    }, 0);
 
     return () => {
+      cancelled = true;
       mounted.current = false;
       requestSequence.current += 1;
       window.clearTimeout(timer);

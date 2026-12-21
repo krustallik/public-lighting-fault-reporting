@@ -1,5 +1,5 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import type L from 'leaflet';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { resolveMapTileConfig, canRecenterMapToDeviceLocation } from '@/config/mapTiles';
@@ -68,6 +68,34 @@ function MapViewportController({ onMapReady }: { onMapReady: (map: L.Map | null)
   return null;
 }
 
+/** Shows where the device is. It is only a position hint: it is never a report target. */
+function DeviceLocationMarker({ latitude, longitude, accuracy }: {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+}) {
+  const center: [number, number] = [latitude, longitude];
+  return (
+    <>
+      {accuracy !== null && accuracy >= 15 && accuracy <= 2000 && (
+        <Circle
+          center={center}
+          radius={accuracy}
+          interactive={false}
+          pathOptions={{ color: '#1a73e8', weight: 1, opacity: 0.4, fillColor: '#1a73e8', fillOpacity: 0.1 }}
+        />
+      )}
+      <CircleMarker
+        center={center}
+        radius={8}
+        interactive={false}
+        className="device-location-marker"
+        pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }}
+      />
+    </>
+  );
+}
+
 export function LightPointsMap() {
   const [colorScheme, setColorScheme] = usePrefersColorScheme();
   const { locale, messages } = useReportFormLocale();
@@ -108,7 +136,9 @@ export function LightPointsMap() {
   }, []);
 
   useEffect(() => {
-    if (geolocation.status === 'requesting') {
+    if (geolocation.status === 'idle') {
+      setLocationStatus('');
+    } else if (geolocation.status === 'requesting') {
       setLocationStatus(messages.map.locationMessages.requesting);
     } else if (geolocation.status === 'denied' || geolocation.status === 'timeout' || geolocation.status === 'unsupported') {
       setLocationStatus(messages.map.locationMessages[geolocation.status]);
@@ -157,7 +187,8 @@ export function LightPointsMap() {
     geolocation.status === 'timeout' ||
     geolocation.status === 'unsupported' ||
     geolocation.status === 'unavailable';
-  const locationRetryable = geolocation.status === 'denied' ||
+  const locationRetryable = geolocation.status === 'idle' ||
+    geolocation.status === 'denied' ||
     geolocation.status === 'timeout' ||
     geolocation.status === 'unavailable';
   const handleRecenter = () => {
@@ -227,6 +258,13 @@ export function LightPointsMap() {
               zoomOutTitle={messages.map.zoomOut}
             />
             <MapViewportController onMapReady={setMapInstance} />
+            {geolocation.position && (
+              <DeviceLocationMarker
+                latitude={geolocation.position.latitude}
+                longitude={geolocation.position.longitude}
+                accuracy={geolocation.position.accuracy}
+              />
+            )}
             {points.length > 0 && (
               <MarkerClusterLayer
                 points={points}
@@ -255,7 +293,7 @@ export function LightPointsMap() {
           type="button"
           aria-label={messages.map.recenterLabel}
           aria-describedby={!recenterAllowed ? 'map-recenter-disabled-hint' : undefined}
-          title={!recenterAllowed ? messages.map.recenterBlocked : !geolocation.position && locationRetryable ? messages.map.recenterRetryLabel : messages.map.recenterLabel}
+          title={!recenterAllowed ? messages.map.recenterBlocked : !geolocation.position && locationFailed ? messages.map.recenterRetryLabel : messages.map.recenterLabel}
           onClick={handleRecenter}
           disabled={!recenterAllowed || (!geolocation.position && !locationRetryable)}
         >

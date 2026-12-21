@@ -19,6 +19,19 @@ function setGeolocation(value: Geolocation | undefined) {
   });
 }
 
+const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions');
+
+function setPermission(state: PermissionState | 'missing' | 'rejects') {
+  Object.defineProperty(navigator, 'permissions', {
+    configurable: true,
+    value: state === 'missing' ? undefined : {
+      query: vi.fn(() => (state === 'rejects'
+        ? Promise.reject(new Error('Synthetic permissions failure'))
+        : Promise.resolve({ state }))),
+    },
+  });
+}
+
 function Harness({ onState }: { onState: (state: MapEntryGeolocationState & { requestPosition: () => void }) => void }) {
   const state = useMapEntryGeolocation();
   useEffect(() => onState(state), [onState, state]);
@@ -42,7 +55,10 @@ function position(latitude = 48.7, longitude = 21.25): GeolocationPosition {
   };
 }
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  setPermission('granted');
+});
 
 afterEach(() => {
   cleanup();
@@ -52,9 +68,50 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(navigator, 'geolocation');
   }
+  if (originalPermissions) {
+    Object.defineProperty(navigator, 'permissions', originalPermissions);
+  } else {
+    Reflect.deleteProperty(navigator, 'permissions');
+  }
 });
 
 describe('useMapEntryGeolocation', () => {
+  it.each(['prompt', 'denied', 'missing', 'rejects'] as const)(
+    'does not ask on entry when location is not already allowed (%s) and asks when the visitor taps',
+    async (permission) => {
+      setPermission(permission);
+      let success: SuccessCallback | undefined;
+      let ask: (() => void) | undefined;
+      const getCurrentPosition = vi.fn((onSuccess: SuccessCallback) => { success = onSuccess; });
+      setGeolocation({ getCurrentPosition } as unknown as Geolocation);
+      render(<Harness onState={(state) => { ask = state.requestPosition; }} />);
+
+      await act(async () => { vi.runOnlyPendingTimers(); });
+      expect(screen.getByLabelText('Geolocation status').textContent).toBe('idle');
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+
+      await act(async () => { ask?.(); });
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      await act(async () => success?.(position()));
+      expect(screen.getByLabelText('Geolocation status').textContent).toBe('available');
+    }
+  );
+
+  it('does not ask for the position when the permission answer arrives after unmounting', async () => {
+    let answer: ((value: { state: PermissionState }) => void) | undefined;
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: { query: vi.fn(() => new Promise((resolve) => { answer = resolve; })) },
+    });
+    const getCurrentPosition = vi.fn();
+    setGeolocation({ getCurrentPosition } as unknown as Geolocation);
+    const view = render(<Harness onState={vi.fn()} />);
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    view.unmount();
+    await act(async () => { answer?.({ state: 'granted' }); });
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
   it('requests one high-accuracy fresh position on map entry, including under StrictMode', async () => {
     let success: SuccessCallback | undefined;
     const getCurrentPosition = vi.fn((onSuccess: SuccessCallback) => {

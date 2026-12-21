@@ -208,15 +208,17 @@ test('device location can be retried after browser permission changes from denie
 
   const recenter = page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' });
   await expect(recenter).toBeEnabled();
-  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toBeVisible();
+  // Nothing is requested on entry, so a blocked permission is not reported until the visitor taps.
+  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toHaveCount(0);
   await recenter.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toBeVisible();
 
   await page.context().grantPermissions(['geolocation'], { origin });
   await page.context().setGeolocation({ latitude: 48.6972647672, longitude: 21.2644255873, accuracy: 25 });
   await recenter.click();
   await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toHaveCount(0);
-  // The device position is only used to move the viewport: no marker, no target, no dialog.
-  await expect(page.locator('.device-location-marker')).toHaveCount(0);
+  // The device position moves the viewport and is drawn as a dot, but it is never a target or a dialog.
+  await expect(page.locator('.device-location-marker')).toHaveCount(1);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/map$/);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
