@@ -50,7 +50,6 @@ describe('production runtime configuration boundary', () => {
     ['implicit local sink setting', { LOCAL_TEST_SUBMIT_ENABLED: undefined }],
     ['implicit report submission mode', { REPORT_SUBMISSION_MODE: undefined }],
     ['invalid report submission mode', { REPORT_SUBMISSION_MODE: 'ausemio' }],
-    ['local persistence without OTP', { REPORT_SUBMISSION_MODE: 'local-persistence' }],
     ['AUSEMIO credential', { AUSEMIO_API_KEY: 'synthetic-forbidden' }],
     ['bootstrap credential in HTTP runtime', { BOOTSTRAP_DB_PASSWORD: 'synthetic-forbidden' }],
     ['migration credential in HTTP runtime', { MIGRATION_DB_USER: 'lighting_migrator' }],
@@ -81,6 +80,54 @@ describe('production runtime configuration boundary', () => {
     expect(config.reportSubmissionMode).toBe('local-persistence');
     expect(config.emailVerification.enabled).toBe(true);
     expect(config.emailVerification.resendApiKey).toBe('re_test_provider_key');
+  });
+
+  it('allows local persistence without email verification: the OTP switch is a runtime setting now', () => {
+    const config = createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'local-persistence' }));
+    expect(config.reportSubmissionMode).toBe('local-persistence');
+    expect(config.emailVerification.enabled).toBe(false);
+  });
+
+  it('exposes a configured Resend key even while the initial flag is off, so an admin can switch it on', () => {
+    const config = createRuntimeConfig({
+      NODE_ENV: 'test',
+      RESEND_API_KEY: 'synthetic-resend-key',
+      RESEND_FROM_EMAIL: 'lighting@example.test',
+    });
+    expect(config.emailVerification).toEqual({
+      enabled: false, resendApiKey: 'synthetic-resend-key', resendFromEmail: 'lighting@example.test',
+    });
+  });
+
+  describe('AUSEMIO submission modes', () => {
+    it('defaults the submit URL to the real public form endpoint and never to live', () => {
+      const config = createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-dry-run' }));
+      expect(config.reportSubmissionMode).toBe('ausemio-dry-run');
+      expect(config.ausemioSubmit).toEqual({ url: 'https://kosice.ausem.io/public_issues', liveConfirm: '' });
+      expect(createRuntimeConfig({ NODE_ENV: 'test' }).reportSubmissionMode).toBe('disabled');
+    });
+
+    it('rejects live mode unless AUSEMIO_LIVE_CONFIRM is exactly SEND_REAL_REPORTS, in production and elsewhere', () => {
+      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live' }))).toThrow(/AUSEMIO_LIVE_CONFIRM/);
+      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'true' })))
+        .toThrow(/AUSEMIO_LIVE_CONFIRM/);
+      expect(() => createRuntimeConfig({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: 'ausemio-live' })).toThrow(/AUSEMIO_LIVE_CONFIRM/);
+
+      const live = createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS',
+      }));
+      expect(live.reportSubmissionMode).toBe('ausemio-live');
+      expect(live.ausemioSubmit.liveConfirm).toBe('SEND_REAL_REPORTS');
+    });
+
+    it('only accepts an https submit URL, and a stray confirmation does not turn another mode live', () => {
+      expect(() => createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'ausemio-dry-run', AUSEMIO_SUBMIT_URL: 'http://kosice.ausem.io/public_issues',
+      }))).toThrow(/AUSEMIO_SUBMIT_URL/);
+      expect(createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'disabled', AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS',
+      })).reportSubmissionMode).toBe('disabled');
+    });
   });
 
   it('allows development configuration without applying production-only gates', () => {

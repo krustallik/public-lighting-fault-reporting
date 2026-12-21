@@ -28,8 +28,15 @@ export interface RuntimeConfig {
     resendApiKey: string;
     resendFromEmail: string;
   };
-  reportSubmissionMode: 'disabled' | 'local-persistence';
+  reportSubmissionMode: ReportSubmissionMode;
+  /** Target of the guarded AUSEMIO submitter. `liveConfirm` is only ever non-empty when explicitly set. */
+  ausemioSubmit: { url: string; liveConfirm: string };
 }
+
+export type ReportSubmissionMode = 'disabled' | 'local-persistence' | 'ausemio-dry-run' | 'ausemio-live';
+const REPORT_SUBMISSION_MODES: readonly ReportSubmissionMode[] = ['disabled', 'local-persistence', 'ausemio-dry-run', 'ausemio-live'];
+export const DEFAULT_AUSEMIO_SUBMIT_URL = 'https://kosice.ausem.io/public_issues';
+const AUSEMIO_LIVE_CONFIRMATION = 'SEND_REAL_REPORTS';
 
 function integer(env: Record<string, string | undefined>, name: string, fallback: number): number {
   const raw = env[name];
@@ -137,14 +144,8 @@ function assertProductionEnvironment(
   if (env.LOCAL_TEST_SUBMIT_ENABLED !== 'false') {
     throw new Error('LOCAL_TEST_SUBMIT_ENABLED must remain false in production.');
   }
-  if (env.REPORT_SUBMISSION_MODE !== 'disabled' && env.REPORT_SUBMISSION_MODE !== 'local-persistence') {
-    throw new Error('REPORT_SUBMISSION_MODE must be explicitly disabled or local-persistence.');
-  }
-  if (env.REPORT_SUBMISSION_MODE === 'local-persistence' && !values.emailVerificationEnabled) {
-    throw new Error('Email verification must be enabled for local-persistence submissions.');
-  }
-  if (env.GEOAPIFY_BASE_URL !== 'https://api-eu.geoapify.com') {
-    throw new Error('GEOAPIFY_BASE_URL must be explicitly set to the approved EU origin.');
+  if (!REPORT_SUBMISSION_MODES.includes(env.REPORT_SUBMISSION_MODE as ReportSubmissionMode)) {
+    throw new Error(`REPORT_SUBMISSION_MODE must be explicitly one of: ${REPORT_SUBMISSION_MODES.join(', ')}.`);
   }
   if (env.AUSEMIO_API_KEY?.trim()) {
     throw new Error('AUSEMIO_API_KEY must be absent while AUSEMIO is on hold.');
@@ -212,8 +213,17 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
     });
   }
 
-  const addressProvider = createAddressProviderConfig(normalizedEnv, { production });
-  const addressIpLimiter = createAddressIpLimiterConfig(env, { production });
+  const reportSubmissionMode: ReportSubmissionMode =
+    REPORT_SUBMISSION_MODES.find((mode) => mode === env.REPORT_SUBMISSION_MODE) ?? 'disabled';
+  const submitUrl = env.AUSEMIO_SUBMIT_URL?.trim() || DEFAULT_AUSEMIO_SUBMIT_URL;
+  if (!/^https:\/\/[^\s/]+(\/\S*)?$/.test(submitUrl)) {
+    throw new Error('AUSEMIO_SUBMIT_URL must be an https URL.');
+  }
+  const liveConfirm = env.AUSEMIO_LIVE_CONFIRM ?? '';
+  if (reportSubmissionMode === 'ausemio-live' && liveConfirm !== AUSEMIO_LIVE_CONFIRMATION) {
+    throw new Error(`REPORT_SUBMISSION_MODE=ausemio-live requires AUSEMIO_LIVE_CONFIRM=${AUSEMIO_LIVE_CONFIRMATION}.`);
+  }
+
   const config: RuntimeConfig = {
     port: integer(env, 'PORT', 5000),
     nodeEnv,
@@ -241,9 +251,8 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       resendApiKey,
       resendFromEmail,
     },
-    reportSubmissionMode: env.REPORT_SUBMISSION_MODE === 'local-persistence'
-      ? 'local-persistence'
-      : 'disabled',
+    reportSubmissionMode,
+    ausemioSubmit: { url: submitUrl, liveConfirm: reportSubmissionMode === 'ausemio-live' ? liveConfirm : '' },
   };
   return config;
 }

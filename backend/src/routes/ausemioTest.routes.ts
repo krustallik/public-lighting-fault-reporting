@@ -1,10 +1,12 @@
+import { buildVoMultipart } from '../integrations/ausemio/buildVoMultipart.js';
+import type { AusemioSubmitter } from '../integrations/ausemio/ausemioSubmitter.js';
 import { Router, type Express, type Request, type Response } from 'express';
 import multer from 'multer';
 import { AUSEMIO_FIELDS } from '../config/ausemioMapping.js';
 import {
+  LIGHT_POINT_ID_FIELD,
   mapLocalVoFieldsToDraft,
   type VoAttachmentMetadata,
-  LIGHT_POINT_ID_FIELD,
 } from '../integrations/ausemio/voSubmissionBoundary.js';
 import type { EmailVerificationService } from '../services/emailVerification.service.js';
 import {
@@ -47,7 +49,8 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
   private readonly requests = new WeakMap<Request, RequestUploadState>();
   activeRequests = 0;
 
-  constructor(private readonly limits: LocalTestUploadLimits) {}
+  /** `retainBytes` keeps each file in memory (already bounded by the limits) so a submitter can forward it. */
+  constructor(private readonly limits: LocalTestUploadLimits, private readonly retainBytes = false) {}
 
   private requestState(request: Request): RequestUploadState {
     let state = this.requests.get(request);
@@ -68,10 +71,10 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
     const state = this.requestState(request);
     let fileBytes = 0;
     let settled = false;
+    const retained: Buffer[] = [];
 
     const fail = (error: Error) => {
       if (settled) return;
-    const retained: Buffer[] = [];
       settled = true;
       file.stream.resume();
       callback(error);
@@ -81,6 +84,7 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
       if (settled) return;
       fileBytes += chunk.length;
       state.totalBytes += chunk.length;
+      if (this.retainBytes) retained.push(chunk);
       if (
         fileBytes > this.limits.maxFileBytes ||
         state.totalBytes > this.limits.maxTotalUploadBytes
@@ -93,7 +97,7 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
     file.stream.once('end', () => {
       if (settled) return;
       settled = true;
-      callback(null, { size: fileBytes });
+      callback(null, this.retainBytes ? { size: fileBytes, buffer: Buffer.concat(retained) } : { size: fileBytes });
     });
   }
 
@@ -228,20 +232,25 @@ export function isLocalTestSubmitEnabled(env: Record<string, string | undefined>
 }
 
 export function isProductionLocalPersistenceEnabled(env: Record<string, string | undefined>): boolean {
-  return env.NODE_ENV === 'production' && env.REPORT_SUBMISSION_MODE === 'local-persistence';
+  return env.NODE_ENV === 'production'
+    && ['local-persistence', 'ausemio-dry-run', 'ausemio-live'].includes(env.REPORT_SUBMISSION_MODE ?? '');
 }
 
 export function mountLocalTestSubmitRoutes(
   app: Express,
   env: Record<string, string | undefined> = process.env,
   emailVerification?: Pick<EmailVerificationService, 'consumeSubmissionVerification'>,
-  faultHistory?: FaultHistoryStore
+  faultHistory?: FaultHistoryStore,
+  /** Read per request so the admin switch applies without a restart. Defaults to "on when a service exists". */
+  isEmailVerificationEnabled: () => Promise<boolean> = async () => emailVerification !== undefined,
+  /** Present only in the `ausemio-*` modes: forwards each newly recorded report to AUSEMIO (or to a dry-run log). */
+  submitter?: AusemioSubmitter
 ): LocalTestUploadStorage | undefined {
   const productionLocalPersistence = isProductionLocalPersistenceEnabled(env);
   if (!isLocalTestSubmitEnabled(env) && !productionLocalPersistence) return undefined;
 
   const limits = resolveUploadLimits(env);
-  const storage = new MetadataOnlyUploadStorage(limits);
+  const storage = new MetadataOnlyUploadStorage(limits, submitter !== undefined);
   const upload = multer({
     storage,
     limits: {
@@ -288,6 +297,9 @@ export function mountLocalTestSubmitRoutes(
 
       void (async () => {
       try {
+        // An intent that was started while verification was on may still arrive after it is switched off:
+        // the verification fields are always accepted and simply ignored when the switch is off.
+        const verificationRequired = emailVerification !== undefined && await isEmailVerificationEnabled();
         const { fields, error } = validateFields(
           (request.body ?? Object.create(null)) as FlatFields,
           emailVerification !== undefined
@@ -297,9 +309,6 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
-        // An intent that was started while verification was on may still arrive after it is switched off:
-        // the verification fields are always accepted and simply ignored when the switch is off.
-        const verificationRequired = emailVerification !== undefined && await isEmailVerificationEnabled();
         const uploadedFiles = (request.files as Express.Multer.File[] | undefined) ?? [];
         const attachmentMetadata: VoAttachmentMetadata[] = uploadedFiles.map((file) => ({
           originalName: file.originalname,
@@ -345,6 +354,31 @@ export function mountLocalTestSubmitRoutes(
         }
 
         const filesReceived = mapping.draft.attachments.length;
+
+        // Only a freshly recorded attempt is forwarded: a retry of the same attempt must not create a second issue.
+        const lamp = historyResult.operatorPayload?.lamp;
+        if (submitter && lamp && historyResult.duplicate !== true) {
+          const outcome = await submitter.submit(buildVoMultipart({
+            draft: {
+              faultType: mapping.draft.faultType,
+              otherFaultText: mapping.draft.otherFaultText,
+              detailDescription: mapping.draft.detailDescription,
+              telephone: mapping.draft.telephone,
+              email: mapping.draft.email,
+              locale: mapping.draft.locale,
+            },
+            lamp,
+            files: uploadedFiles.map((file) => ({
+              name: file.originalname,
+              type: file.mimetype || 'application/octet-stream',
+              data: new File([new Uint8Array(file.buffer ?? Buffer.alloc(0))], file.originalname, { type: file.mimetype || 'application/octet-stream' }),
+            })),
+          }));
+          if (!outcome.ok) {
+            sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'The report could not be forwarded to the city system.');
+            return;
+          }
+        }
 
         response.status(200).json({
           success: true,

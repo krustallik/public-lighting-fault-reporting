@@ -10,9 +10,11 @@ import {
   mountLocalTestSubmitRoutes,
   type LocalTestUploadStorage,
 } from '../../src/routes/ausemioTest.routes.js';
+import type { AusemioSubmitter } from '../../src/integrations/ausemio/ausemioSubmitter.js';
 import type { EmailVerificationService } from '../../src/services/emailVerification.service.js';
 import { buildOperatorAdditionalInfo, type FaultHistoryStore, type FaultHistorySubmissionInput } from '../../src/services/faultReportHistory.service.js';
 import type { PoolClient } from 'pg';
+import { ReportTargetError } from '../../src/domain/reportTarget.js';
 
 vi.mock('../../src/db/pool.js', () => ({
   pool: { query: vi.fn() },
@@ -20,11 +22,10 @@ vi.mock('../../src/db/pool.js', () => ({
 
 const BASE_FIELDS = {
   'properties[vyber_sluzby]': '2',
-  'properties[ulica_miesto_poruchy_lokalita]': 'Spam',
   'properties[tel_cislo]': 'synthetic-phone-001',
   email: 'resident@example.test',
   locale: 'sk',
-  reportTarget: JSON.stringify({ kind: 'manual' }),
+  lightPointId: '77',
   submissionAttemptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
 };
 
@@ -55,10 +56,12 @@ async function startServer(
     LOCAL_TEST_SUBMIT_ENABLED: 'true',
   },
   emailVerification?: Pick<EmailVerificationService, 'consumeSubmissionVerification'>,
-  faultHistory: FaultHistoryStore = fakeFaultHistory
+  faultHistory: FaultHistoryStore = fakeFaultHistory,
+  isEmailVerificationEnabled?: () => Promise<boolean>,
+  submitter?: AusemioSubmitter
 ): Promise<void> {
   const app = express();
-  storage = mountLocalTestSubmitRoutes(app, env, emailVerification, faultHistory);
+  storage = mountLocalTestSubmitRoutes(app, env, emailVerification, faultHistory, isEmailVerificationEnabled, submitter);
   server = createServer(app);
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -224,6 +227,119 @@ describe('local test endpoint gate', () => {
   });
 });
 
+describe('email-verification switch is read per submission', () => {
+  const intent = { emailVerificationIntentId: 'b38c64e2-ec03-4d60-8046-7a64673bc4d1', emailVerificationToken: 'synthetic-capability-token' };
+
+  it('follows the live flag without a restart and never consumes an intent while it is off', async () => {
+    await stopServer();
+    let enabled = true;
+    const consumeSubmissionVerification = vi.fn(async () => true);
+    await startServer(undefined, { consumeSubmissionVerification }, fakeFaultHistory, async () => enabled);
+
+    // On: a submission without a verified intent is rejected.
+    const rejected = await postForm(createForm());
+    expect(rejected.status).toBe(403);
+    expect(((await rejected.json()) as LocalTestEchoBody).error?.code).toBe('EMAIL_VERIFICATION_REQUIRED');
+    // On: a valid intent is consumed.
+    expect((await postForm(createForm(intent))).status).toBe(200);
+    expect(consumeSubmissionVerification).toHaveBeenCalledTimes(1);
+
+    // Off: the same intent-less payload now succeeds, and a stale intent from before the flip is ignored, not a crash.
+    enabled = false;
+    expect((await postForm(createForm())).status).toBe(200);
+    const stale = await postForm(createForm(intent));
+    expect(stale.status).toBe(200);
+    expect(consumeSubmissionVerification).toHaveBeenCalledTimes(1);
+
+    // Back on: enforced again immediately.
+    enabled = true;
+    expect((await postForm(createForm())).status).toBe(403);
+  });
+
+  it('fails the submission cleanly when the flag cannot be read', async () => {
+    await stopServer();
+    await startServer(undefined, { consumeSubmissionVerification: vi.fn(async () => true) }, fakeFaultHistory, async () => {
+      throw new Error('settings unavailable');
+    });
+    const response = await postForm(createForm());
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(storage?.activeRequests).toBe(0);
+  });
+});
+
+describe('guarded AUSEMIO submitter wiring', () => {
+  const productionEnv = { NODE_ENV: 'production', LOCAL_TEST_SUBMIT_ENABLED: 'false', REPORT_SUBMISSION_MODE: 'ausemio-dry-run' };
+  const lamp = { lightPointId: 77, inventoryNumber: 'SOL 001, Aténska', latitude: 48.743176, longitude: 21.26789 };
+  const historyWithLamp = (duplicate = false): FaultHistoryStore => ({
+    async recordSubmission() {
+      return {
+        authorized: true, duplicate, automaticNotes: [],
+        operatorPayload: { serviceCode: 2, lamp, additionalInfo: 'unused' },
+      };
+    },
+    async listHistory() { return { items: [], total: 0 }; },
+  });
+
+  it('is mounted in production for the AUSEMIO modes and hands the built multipart to the submitter', async () => {
+    await stopServer();
+    const submit = vi.fn(async () => ({ ok: true, status: null, dryRun: true }));
+    await startServer(productionEnv, undefined, historyWithLamp(), async () => false, { submit });
+
+    const response = await postHostedForm(createForm(
+      { 'properties[detail_decription]': 'Resident words', 'properties[typ_poruchy]': 'Q' },
+      [{ name: 'a.jpg', bytes: 5 }]
+    ));
+    expect(response.status).toBe(200);
+    expect(submit).toHaveBeenCalledTimes(1);
+    const parts = submit.mock.calls[0][0] as Array<[string, string | Blob]>;
+    expect(parts.map(([key]) => key)).toEqual([
+      'properties[vyber_sluzby]', 'properties[detail_decription]', 'properties[typ_poruchy]',
+      'properties[tel_cislo]', 'files[]', 'email', 'locale',
+    ]);
+    const description = parts.find(([key]) => key === 'properties[detail_decription]')?.[1];
+    expect(description).toBe('Resident words\n\n— Automaticky doplnené aplikáciou —\nID stožiara: SOL 001, Aténska\nSúradnice: 48.743176, 21.267890');
+    const file = parts.find(([key]) => key === 'files[]')?.[1] as Blob;
+    expect(file.size).toBe(5);
+    // The live send must keep the resident's file name and type, or AUSEMIO receives an anonymous blob.
+    expect(file).toBeInstanceOf(File);
+    expect((file as File).name).toBe('a.jpg');
+    expect(file.type).toBe('application/octet-stream');
+    // Not one of ours may leak: the lamp row id and the attempt id never go to AUSEMIO.
+    expect(JSON.stringify(parts.map(([key]) => key))).not.toMatch(/lightPointId|submissionAttemptId/);
+  });
+
+  it('does not resend a duplicate attempt, and does not expose an upstream failure detail', async () => {
+    await stopServer();
+    const submit = vi.fn(async () => ({ ok: true, status: null, dryRun: true }));
+    await startServer(productionEnv, undefined, historyWithLamp(true), async () => false, { submit });
+    expect((await postHostedForm(createForm())).status).toBe(200);
+    expect(submit).not.toHaveBeenCalled();
+
+    await stopServer();
+    const failing = vi.fn(async () => ({ ok: false, status: 503, dryRun: false }));
+    await startServer(productionEnv, undefined, historyWithLamp(), async () => false, { submit: failing });
+    const failed = await postHostedForm(createForm());
+    expect(failed.status).toBe(502);
+    expect(JSON.stringify(await failed.json())).not.toContain('503');
+  });
+
+  it('keeps file bytes out of memory when no submitter is configured', async () => {
+    await stopServer();
+    await startServer(undefined, undefined, fakeFaultHistory);
+    const response = await postForm(createForm({}, [{ name: 'a.jpg', bytes: 9 }]));
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as LocalTestEchoBody).filesReceived).toBe(1);
+  });
+
+  it('recognises the AUSEMIO modes as production submission modes only in production', () => {
+    for (const mode of ['local-persistence', 'ausemio-dry-run', 'ausemio-live']) {
+      expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'production', REPORT_SUBMISSION_MODE: mode })).toBe(true);
+      expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: mode })).toBe(false);
+    }
+    expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'production', REPORT_SUBMISSION_MODE: 'disabled' })).toBe(false);
+  });
+});
+
 describe('local test multipart echo', () => {
   it('returns a transient metadata-only echo, no-store, and makes no DB or outbound HTTP calls', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
@@ -262,8 +378,7 @@ describe('local test multipart echo', () => {
           automaticNotes: [note],
           operatorPayload: {
             serviceCode: 2,
-            locality: 'Spam',
-            reportTarget: { kind: 'light-point', lightPointId: 77, latitude: 48.7, longitude: 21.25 },
+            lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.7, longitude: 21.25 },
             additionalInfo: buildOperatorAdditionalInfo(input.detailDescription, [note]),
           },
         };
@@ -275,7 +390,7 @@ describe('local test multipart echo', () => {
 
     const response = await postForm(createForm({
       'properties[detail_decription]': 'Private citizen description',
-      reportTarget: JSON.stringify({ kind: 'light-point', lightPointId: 77 }),
+      lightPointId: '77',
     }));
     const body = await response.text();
 
@@ -294,7 +409,7 @@ describe('local test multipart echo', () => {
     expect(storage?.activeRequests).toBe(0);
   });
 
-  it('rejects CSS keys/codes and unknown localities', async () => {
+  it('rejects CSS keys/codes', async () => {
     const cssKeyResponse = await postForm(
       createForm({ 'properties[typ_poruchy_css]': 'Q10' })
     );
@@ -305,11 +420,6 @@ describe('local test multipart echo', () => {
     expect(cssCodeResponse.status).toBe(400);
     expect(await errorCode(cssCodeResponse)).toBe('LOCAL_TEST_INVALID_PAYLOAD');
 
-    const localityResponse = await postForm(
-      createForm({ 'properties[ulica_miesto_poruchy_lokalita]': 'not a catalog locality' })
-    );
-    expect(localityResponse.status).toBe(400);
-    expect(await errorCode(localityResponse)).toBe('LOCAL_TEST_INVALID_PAYLOAD');
     expect(storage?.activeRequests).toBe(0);
   });
 
@@ -329,7 +439,6 @@ describe('local test multipart echo', () => {
   it.each([
     ['unsupported locale', { locale: 'fr' }],
     ['malformed email', { email: 'resident-at-example.test' }],
-    ['unknown block code', { 'properties[lokalizacia_blok]': 'Q8' }],
     ['unknown fault code', { 'properties[typ_poruchy]': 'Q5' }],
     ['Q99 detail with a different fault code', {
       'properties[typ_poruchy]': 'Q',
@@ -386,7 +495,40 @@ describe('local test multipart echo', () => {
     expect(storage?.activeRequests).toBe(0);
   });
 
-  it('passes the separately signed address metadata to history without folding it into user description', async () => {
+  it.each([
+    ['locality', { 'properties[ulica_miesto_poruchy_lokalita]': 'Spam' }],
+    ['location block', { 'properties[lokalizacia_blok]': 'Q10' }],
+    ['manual report target', { reportTarget: JSON.stringify({ kind: 'manual' }) }],
+    ['custom map point', { reportTarget: JSON.stringify({ kind: 'custom', latitude: 48.7, longitude: 21.2 }) }],
+    ['automatic address', { automaticAddress: 'Synthetic street, Košice' }],
+    ['automatic address proof', { automaticAddressProof: `v1.${'A'.repeat(43)}` }],
+  ])('rejects the removed %s field as an invalid payload', async (_case, fields) => {
+    const response = await postForm(createForm(fields));
+    expect(response.status).toBe(400);
+    expect(await errorCode(response)).toBe('LOCAL_TEST_INVALID_PAYLOAD');
+    expect(storage?.activeRequests).toBe(0);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['zero', '0'],
+    ['negative', '-4'],
+    ['fractional', '7.5'],
+    ['not a number', 'abc'],
+    ['exponent form', '1e3'],
+    ['padded with spaces', ' 77 '],
+    ['beyond the safe integer range', '9007199254740993'],
+  ])('rejects a %s lightPointId', async (_case, value) => {
+    const form = createForm();
+    form.delete('lightPointId');
+    if (value !== undefined) form.append('lightPointId', value);
+    const response = await postForm(form);
+    expect(response.status).toBe(400);
+    expect(await errorCode(response)).toBe('LOCAL_TEST_INVALID_PAYLOAD');
+  });
+
+  it('accepts a report that carries no locality and no block, and passes only the lamp id to history', async () => {
     let received: FaultHistorySubmissionInput | undefined;
     const history: FaultHistoryStore = {
       async recordSubmission(input) {
@@ -398,19 +540,50 @@ describe('local test multipart echo', () => {
     await stopServer();
     await startServer(undefined, undefined, history);
     const response = await postForm(createForm({
-      reportTarget: JSON.stringify({ kind: 'custom', latitude: 48.7, longitude: 21.2 }),
       'properties[detail_decription]': 'Original synthetic report text.',
-      automaticAddress: 'Synthetic street, Košice',
-      automaticAddressProof: `v1.${'A'.repeat(43)}`,
+      'properties[typ_poruchy]': 'Q1',
     }));
 
     expect(response.status).toBe(200);
-    expect(received).toMatchObject({
+    expect(received).toEqual({
+      submissionAttemptId: BASE_FIELDS.submissionAttemptId,
+      lightPointId: 77,
       detailDescription: 'Original synthetic report text.',
-      automaticAddress: 'Synthetic street, Košice',
-      automaticAddressProof: `v1.${'A'.repeat(43)}`,
-      reportTarget: { kind: 'custom', latitude: 48.7, longitude: 21.2 },
+      faultTypeCode: 'Q1',
     });
+  });
+
+  it('answers 404 with the invalid-location code when the lamp no longer exists, and records nothing', async () => {
+    const recordSubmission = vi.fn(async () => {
+      throw new ReportTargetError(404, 'light_point_not_found');
+    });
+    const history: FaultHistoryStore = {
+      recordSubmission,
+      async listHistory() { return { items: [], total: 0 }; },
+    };
+    await stopServer();
+    await startServer(undefined, undefined, history);
+
+    const response = await postForm(createForm({ lightPointId: '999999' }));
+    const raw = await response.text();
+
+    expect(response.status).toBe(404);
+    expect(JSON.parse(raw).error.code).toBe('LOCAL_TEST_INVALID_REPORT_LOCATION');
+    expect(raw).not.toContain('light_point_not_found');
+    expect(recordSubmission).toHaveBeenCalledOnce();
+    expect(storage?.activeRequests).toBe(0);
+  });
+
+  it('answers 422 for a lamp outside the service area', async () => {
+    const history: FaultHistoryStore = {
+      async recordSubmission() { throw new ReportTargetError(422, 'outside_service_area'); },
+      async listHistory() { return { items: [], total: 0 }; },
+    };
+    await stopServer();
+    await startServer(undefined, undefined, history);
+    const response = await postForm(createForm());
+    expect(response.status).toBe(422);
+    expect(await errorCode(response)).toBe('LOCAL_TEST_INVALID_REPORT_LOCATION');
   });
 
   it('enforces the local field ceiling by UTF-8 byte length', async () => {
@@ -564,7 +737,7 @@ describe('local upload resource caps and cleanup', () => {
   it('uses bounded local-only defaults', () => {
     expect(DEFAULT_LOCAL_TEST_UPLOAD_LIMITS).toEqual({
       maxFileBytes: 10485760,
-      maxFiles: 3,
+      maxFiles: 5,
       maxTotalUploadBytes: 20971520,
     });
   });
@@ -597,12 +770,14 @@ describe('local upload resource caps and cleanup', () => {
     expect(storage?.activeRequests).toBe(0);
   });
 
-  it('rejects four files above the local file-count cap', async () => {
-    const files = Array.from({ length: 4 }, (_, index) => ({
+  it('accepts five files and rejects six above the local file-count cap', async () => {
+    const makeFiles = (count: number) => Array.from({ length: count }, (_, index) => ({
       name: `file-${index}.bin`,
       bytes: 1,
     }));
-    const over = await postForm(createForm({}, files));
+    const five = await postForm(createForm({}, makeFiles(5)));
+    expect(five.status).toBe(200);
+    const over = await postForm(createForm({}, makeFiles(6)));
     expect(over.status).toBe(413);
     expect(await errorCode(over)).toBe('LOCAL_TEST_RESOURCE_LIMIT');
     expect(storage?.activeRequests).toBe(0);

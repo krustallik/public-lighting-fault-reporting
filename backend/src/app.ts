@@ -7,9 +7,10 @@ import healthRoutes from './routes/health.routes.js';
 import lightPointsRoutes from './routes/lightPoints.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import {
-  reportAddressSuggestionService,
-  type ReportAddressSuggestionService,
-} from './services/reportAddressSuggestion.service.js';
+  createAusemioSubmitter,
+  createPostgresIntegrationLogSink,
+  type AusemioSubmitter,
+} from './integrations/ausemio/ausemioSubmitter.js';
 import { mountLocalTestSubmitRoutes } from './routes/ausemioTest.routes.js';
 import { createProxyTrustPredicate, parseTrustedProxyCidrs } from './security/clientAddress.js';
 import { kosiceServiceAreaClassifier } from './domain/serviceArea.js';
@@ -35,6 +36,10 @@ export interface AppOptions {
   emailVerificationStore?: EmailVerificationStore;
   /** Test seam for local metadata-only report history. */
   faultHistoryStore?: FaultHistoryStore;
+  /** Test seam for the DB-backed runtime settings (the email-verification switch). */
+  appSettings?: AppSettingsService;
+  /** Test seam. Production builds it from REPORT_SUBMISSION_MODE (`ausemio-dry-run` / `ausemio-live`). */
+  ausemioSubmitter?: AusemioSubmitter;
 }
 
 /** Build the active API surface without starting database or background services. */
@@ -91,7 +96,18 @@ export function createApp(
     createEmailVerificationRouter(isEmailVerificationEnabled, emailVerificationService)
   );
   app.use('/api/light-points', publicHost, lightPointsRoutes);
-  mountLocalTestSubmitRoutes(app, env, emailVerificationService, faultHistoryStore);
+  const mode = runtimeConfig.reportSubmissionMode;
+  const ausemioSubmitter = options.ausemioSubmitter ?? (mode === 'ausemio-dry-run' || mode === 'ausemio-live'
+    ? createAusemioSubmitter(mode, runtimeConfig.ausemioSubmit, fetch, createPostgresIntegrationLogSink(pool))
+    : undefined);
+  mountLocalTestSubmitRoutes(app, env, emailVerificationService, faultHistoryStore, isEmailVerificationEnabled, ausemioSubmitter);
+  app.use(
+    '/api/admin/settings',
+    adminHost,
+    createAdminCsrfGuard(runtimeConfig),
+    requireAdmin,
+    createAdminSettingsRouter(appSettings, emailVerificationAvailable)
+  );
   app.use('/api/admin', adminHost, createAdminCsrfGuard(runtimeConfig), adminRoutes);
 
   app.use(notFoundHandler);
