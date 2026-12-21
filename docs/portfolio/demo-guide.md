@@ -1,6 +1,6 @@
 # Local portfolio demo
 
-This optional recipe runs the existing development app in an isolated Compose project and creates only synthetic inventory/admin rows. It does not enable AUSEMIO, Resend, Geoapify, CARTO, or report submission. The only external browser traffic is ordinary GET requests for OpenStreetMap tiles when the public map is viewed.
+This optional recipe runs the existing development app in an isolated Compose project and creates only synthetic lamp (`DEMO-001`…, ID + coordinates) and admin rows. It does not enable AUSEMIO, Resend, CARTO, or report submission (the demo env keeps `REPORT_SUBMISSION_MODE` off the `ausemio-*` modes and never sets `AUSEMIO_LIVE_CONFIRM`). The only external browser traffic is ordinary GET requests for OpenStreetMap tiles when the public map is viewed.
 
 ## Prerequisites
 
