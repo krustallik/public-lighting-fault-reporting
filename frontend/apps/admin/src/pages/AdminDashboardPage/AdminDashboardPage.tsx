@@ -9,6 +9,7 @@ import type { AdminDashboardOverview, FaultReportHistoryRow } from '@admin/types
 import styles from '@admin/styles/adminShared.module.css';
 import pageStyles from './AdminDashboardPage.module.css';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
+import { faultTypeLabel } from '@admin/utils/faultTypeLabels';
 
 function reportLocation(row: FaultReportHistoryRow): string {
   if (row.light_point_id !== null) return `Evidovaný bod #${row.light_point_id}`;
@@ -68,16 +69,7 @@ export function AdminDashboardPage() {
           </div>
 
           <div className={pageStyles.tools}>
-            <section className={`${styles.card} ${pageStyles.dataCard}`} aria-labelledby="data-heading">
-              <div className={pageStyles.dataHeader}>
-                <div>
-                  <h2 id="data-heading">Údaje svetelných bodov</h2>
-                  <p className={styles.muted}>Stiahnite celý zoznam svetelných bodov alebo nahrajte nový súbor.</p>
-                </div>
-                <ExportMenu />
-              </div>
-              <AdminImportPanel />
-            </section>
+            <AdminImportPanel actions={<ExportMenu />} />
             <EmailVerificationCard />
           </div>
 
@@ -102,7 +94,7 @@ export function AdminDashboardPage() {
                     <tr key={row.id}>
                       <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
                       <td data-label="Miesto">{reportLocation(row)}</td>
-                      <td data-label="Typ">{row.fault_type_code ?? '—'}</td>
+                      <td data-label="Typ">{faultTypeLabel(row.fault_type_code)}</td>
                       <td data-label="Poznámky pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
                     </tr>
                   ))}</tbody>

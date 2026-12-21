@@ -36,28 +36,20 @@ export function EmailVerificationCard() {
   };
 
   return (
-    <section className={styles.card} aria-labelledby="email-verification-heading">
-      <h2 id="email-verification-heading">Overenie e-mailu</h2>
+    <section className={styles.card}>
       {verification && (
-        <>
-          <label className={styles.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={verification.enabled}
-              disabled={saving || (!verification.enabled && !verification.resendConfigured)}
-              onChange={(event) => void toggle(event.target.checked)}
-            />
-            <span>Overovať e-mail jednorazovým kódom pred odoslaním hlásenia</span>
-          </label>
-          <p className={styles.muted} role="status">
-            Overenie e-mailu je {verification.enabled ? 'zapnuté' : 'vypnuté'}. Zmena sa prejaví do 30 sekúnd bez reštartu.
-          </p>
-          {!verification.resendConfigured && (
-            <p className={styles.muted}>
-              Zapnutie nie je možné, kým server nemá nastavený <code>RESEND_API_KEY</code>.
-            </p>
-          )}
-        </>
+        <label
+          className={styles.checkboxRow}
+          title={verification.resendConfigured ? undefined : 'Vyžaduje nastavený RESEND_API_KEY na serveri'}
+        >
+          <input
+            type="checkbox"
+            checked={verification.enabled}
+            disabled={saving || (!verification.enabled && !verification.resendConfigured)}
+            onChange={(event) => void toggle(event.target.checked)}
+          />
+          <span>Overovať e-mail jednorazovým kódom pred odoslaním hlásenia</span>
+        </label>
       )}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {!verification && !loadFailed && <p>Načítavam…</p>}

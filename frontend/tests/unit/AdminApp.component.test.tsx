@@ -368,8 +368,7 @@ describe('separated admin application', () => {
     const user = userEvent.setup();
     renderAdmin('/panel-svietidla/street-lights');
     await screen.findByText('P5-SYNTHETIC-31');
-    expect(screen.getAllByRole('combobox')).toHaveLength(2);
-    expect(screen.getByRole('combobox', { name: 'Obdobie hlásení' })).toBeTruthy();
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
     await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'inventory_number', sortOrder: 'asc', page: 1 })));
   });

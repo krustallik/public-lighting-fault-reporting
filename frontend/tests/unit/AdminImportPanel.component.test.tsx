@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
@@ -150,9 +150,71 @@ describe('AdminImportPanel', () => {
     expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('asks for a file before previewing and mentions the GISPLAN export format', () => {
+  it('explains the required fields briefly and shows the chosen file in the drop area', async () => {
+    const user = userEvent.setup();
     renderImport();
-    expect(screen.getByText(/cislo___04/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
+    expect(screen.getByText(/inventárne číslo a dve súradnice/)).toBeTruthy();
+    expect(screen.queryByText(/cislo___04/)).toBeNull();
+    expect(screen.getByText('Vyberte alebo pretiahnite súbor')).toBeTruthy();
+
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'.repeat(2048)], 'points.csv', { type: 'text/csv' }));
+    expect(screen.getByText('points.csv')).toBeTruthy();
+    expect(screen.getByText('2.0 kB')).toBeTruthy();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'.repeat(5)], 'tiny.csv', { type: 'text/csv' }));
+    expect(screen.getByText('5 B')).toBeTruthy();
+    await user.upload(screen.getByLabelText('Súbor'), new File([new Uint8Array(1_572_864)], 'big.csv', { type: 'text/csv' }));
+    expect(screen.getByText('1.5 MB')).toBeTruthy();
+  });
+
+  it('shows a short CSV, JSON or GeoJSON example on demand and hides it again', async () => {
+    const user = userEvent.setup();
+    const { container } = renderImport();
+    expect(container.querySelector('pre')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'CSV' }));
+    expect(container.querySelector('pre')?.textContent).toContain('inventory_number,latitude,longitude');
+    expect(screen.getByRole('button', { name: 'CSV' }).getAttribute('aria-pressed')).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: 'JSON' }));
+    expect(container.querySelector('pre')?.textContent).toContain('"inventory_number": "20557"');
+    expect(screen.getByRole('button', { name: 'CSV' }).getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(screen.getByRole('button', { name: 'GeoJSON' }));
+    expect(container.querySelector('pre')?.textContent).toContain('FeatureCollection');
+    expect(container.querySelector('pre')?.textContent).toContain('"coordinates"');
+
+    await user.click(screen.getByRole('button', { name: 'GeoJSON' }));
+    expect(container.querySelector('pre')).toBeNull();
+  });
+
+  it('accepts a file dropped on the drop area and ignores a drop while busy', async () => {
+    renderImport();
+    const area = screen.getByText('Vyberte alebo pretiahnite súbor').closest('label') as HTMLElement;
+    const dropped = new File(['inventory_number,latitude,longitude'], 'dropped.csv', { type: 'text/csv' });
+
+    fireEvent.dragOver(area);
+    expect(area.className).toContain('dropzoneActive');
+    fireEvent.dragLeave(area);
+    expect(area.className).not.toContain('dropzoneActive');
+    fireEvent.drop(area, { dataTransfer: { files: [dropped] } });
+    expect(await screen.findByText('dropped.csv')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Náhľad importu' }).hasAttribute('disabled')).toBe(false);
+
+    let release: (value: typeof preview) => void = () => undefined;
+    api.importPreview.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+    await screen.findByRole('button', { name: 'Spracovávam…' });
+    fireEvent.dragOver(area);
+    expect(area.className).not.toContain('dropzoneActive');
+    fireEvent.drop(area, { dataTransfer: { files: [new File(['x'], 'late.csv')] } });
+    expect(screen.queryByText('late.csv')).toBeNull();
+    release(preview);
+    await screen.findByText('Náhľad: points.csv');
+  });
+
+  it('renders the extra controls next to the heading', () => {
+    render(<MemoryRouter><AdminImportPanel actions={<button type="button">Export</button>} /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
   });
 });

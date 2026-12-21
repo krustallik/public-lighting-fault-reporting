@@ -5,6 +5,8 @@ import type { FaultReportHistoryRow } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
 import { AdminPagination } from '@admin/components/AdminPagination/AdminPagination';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
+import { faultTypeLabel } from '@admin/utils/faultTypeLabels';
+import { ReportsByLampPanel } from '@admin/components/ReportsByLampPanel/ReportsByLampPanel';
 import { normalizePageParam, readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
@@ -51,6 +53,8 @@ export function AdminFaultReportsPage() {
       <p className={styles.muted}>
         História obsahuje prevádzkové údaje a automatické poznámky pre operátora. Kontaktné údaje a pôvodný opis sa neukladajú.
       </p>
+      <ReportsByLampPanel />
+      <h2 className={styles.sectionTitle}>Všetky hlásenia</h2>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {busy && <p role="status">Načítavam hlásenia…</p>}
       {!busy && !error && items.length === 0 && <p>Nie sú evidované žiadne hlásenia.</p>}
@@ -62,7 +66,7 @@ export function AdminFaultReportsPage() {
               <tr key={row.id}>
                 <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
                 <td data-label="Miesto">{targetLabel(row)}</td>
-                <td data-label="Typ">{row.fault_type_code ?? '—'}</td>
+                <td data-label="Typ">{faultTypeLabel(row.fault_type_code)}</td>
                 <td data-label="Poznámka pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
               </tr>
             ))}</tbody>

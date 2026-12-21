@@ -29,14 +29,16 @@ describe('EmailVerificationCard', () => {
     await user.click(toggle);
     await waitFor(() => expect(setEmailVerificationSetting).toHaveBeenCalledWith(true));
     await waitFor(() => expect((screen.getByRole('checkbox', { name: label }) as HTMLInputElement).checked).toBe(true));
-    expect(screen.getByRole('status').textContent).toContain('zapnuté');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText(/Zmena sa prejaví/)).toBeNull();
   });
 
   it('cannot be switched on without a Resend key, but a running switch can always be switched off', async () => {
     getEmailVerificationSetting.mockResolvedValue({ enabled: false, resendConfigured: false });
     const { unmount } = render(<EmailVerificationCard />);
     expect(((await screen.findByRole('checkbox', { name: label })) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText(/RESEND_API_KEY/)).toBeTruthy();
+    expect(screen.queryByText(/RESEND_API_KEY/)).toBeNull();
+    expect(screen.getByTitle(/RESEND_API_KEY/)).toBeTruthy();
     unmount();
 
     getEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: false });

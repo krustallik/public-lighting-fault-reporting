@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SortableColumnHeader } from '@admin/components/SortableColumnHeader/SortableColumnHeader';
 import { adminPath } from '@admin/config/adminRoutes';
@@ -12,7 +12,48 @@ import { readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
 
-export function AdminImportPanel() {
+type ExampleKey = 'csv' | 'json' | 'geojson';
+
+const EXAMPLES: ReadonlyArray<{ key: ExampleKey; label: string; text: string }> = [
+  {
+    key: 'csv',
+    label: 'CSV',
+    text: 'inventory_number,latitude,longitude\n20557,48.74318,21.26789\n20558,48.74326,21.26834',
+  },
+  {
+    key: 'json',
+    label: 'JSON',
+    text: JSON.stringify([
+      { inventory_number: '20557', latitude: 48.74318, longitude: 21.26789 },
+      { inventory_number: '20558', latitude: 48.74326, longitude: 21.26834 },
+    ], null, 2),
+  },
+  {
+    key: 'geojson',
+    label: 'GeoJSON',
+    text: JSON.stringify({
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { inventory_number: '20557' },
+        geometry: { type: 'Point', coordinates: [21.26789, 48.74318] },
+      }],
+    }, null, 2),
+  },
+];
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+interface AdminImportPanelProps {
+  /** Extra controls shown on the right of the panel heading (for example the export menu). */
+  actions?: ReactNode;
+}
+
+export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
   const [params, setParams] = useSearchParams();
   const page = readPageParam(params);
   const sortBy = params.get('sortBy') ?? 'rowIndex';
@@ -20,6 +61,8 @@ export function AdminImportPanel() {
   const previewId = params.get('preview');
   const batchId = Number(params.get('batch')) || null;
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [example, setExample] = useState<ExampleKey | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [allowUpdate, setAllowUpdate] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -58,6 +101,15 @@ export function AdminImportPanel() {
     void poll();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [batchId]);
+
+  const chooseFile = (chosen: File | null) => {
+    setFile(chosen);
+    setPreview(null);
+    setSuccess(null);
+    setError(null);
+    loadedPreviewKey.current = '';
+    updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null }, true);
+  };
 
   const handleSort = (column: string, order: 'asc' | 'desc') => {
     updateAdminQuery(setParams, { sortBy: column, sortOrder: order, page: null });
@@ -147,42 +199,71 @@ export function AdminImportPanel() {
   };
 
   return (
-    <section className={styles.importPanel} aria-labelledby="import-heading">
-      <div>
-        <h2 id="import-heading">Import svetelných bodov</h2>
-        <p className={styles.muted}>
-          Podporované sú súbory CSV, JSON a GeoJSON. Svetelný bod tvorí číslo stožiara a súradnice
-          (stĺpce <code>inventory_number</code>, <code>latitude</code>, <code>longitude</code>). Rozpozná sa aj export
-          z GISPLAN (stĺpce <code>cislo___04</code>, <code>LAT</code>, <code>LON</code>, bodkočiarka a desatinná čiarka).
-          Ostatné stĺpce sa ignorujú.
-        </p>
-        <div className={styles.field}>
-          <label htmlFor="file">Súbor</label>
-          <input
-            id="file"
-            type="file"
-            disabled={loading}
-            accept=".csv,.json,.geojson,application/json,text/csv"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setPreview(null);
-              setSuccess(null);
-              loadedPreviewKey.current = '';
-              updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null }, true);
-            }}
-          />
+    <section className={`${styles.card} ${styles.importPanel}`} aria-labelledby="import-heading">
+      <div className={styles.importHeader}>
+        <div>
+          <h2 id="import-heading">Import svetelných bodov</h2>
+          <p className={styles.muted}>
+            Nahrajte súbor CSV, JSON alebo GeoJSON. Potrebné je inventárne číslo a dve súradnice (šírka a dĺžka).
+          </p>
         </div>
+        {actions}
+      </div>
 
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.button}
-            disabled={!file || loading}
-            onClick={() => void handlePreview()}
-          >
-            {loading ? 'Spracovávam…' : 'Náhľad importu'}
-          </button>
+      <div className={styles.dropRow}>
+        <input
+          id="file"
+          className={styles.fileInput}
+          type="file"
+          aria-label="Súbor"
+          disabled={loading}
+          accept=".csv,.json,.geojson,application/json,text/csv"
+          onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
+        />
+        <label
+          htmlFor="file"
+          className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ''}`}
+          onDragOver={(e) => { e.preventDefault(); if (!loading) setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (!loading) chooseFile(e.dataTransfer.files?.[0] ?? null);
+          }}
+        >
+          <strong>{file ? file.name : 'Vyberte alebo pretiahnite súbor'}</strong>
+          <span>{file ? formatFileSize(file.size) : 'CSV, JSON alebo GeoJSON'}</span>
+        </label>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={!file || loading}
+          onClick={() => void handlePreview()}
+        >
+          {loading ? 'Spracovávam…' : 'Náhľad importu'}
+        </button>
+      </div>
+
+      <div className={styles.exampleBlock}>
+        <div className={styles.exampleButtons} role="group" aria-label="Príklady formátov">
+          <span className={styles.muted}>Príklad formátu:</span>
+          {EXAMPLES.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={styles.chip}
+              aria-pressed={example === item.key}
+              onClick={() => setExample(example === item.key ? null : item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
+        {example && (
+          <pre className={styles.exampleCode}>
+            {EXAMPLES.find((item) => item.key === example)?.text}
+          </pre>
+        )}
       </div>
 
       {error && <p className={styles.error}>{error}</p>}

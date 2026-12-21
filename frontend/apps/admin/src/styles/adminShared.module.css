@@ -348,11 +348,39 @@
 .checkboxRow { display: flex; align-items: start; gap: var(--space-sm); }
 .checkboxRow input { margin-top: 0.3rem; }
 
-.importPanel { display: flex; flex-direction: column; gap: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--color-border); }
+.importPanel { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
 .importPanel h2, .importPanel h3 { margin: 0 0 var(--space-xs); }
 .importPanel p { margin: 0 0 var(--space-sm); }
+.importHeader { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-md); }
+.importHeader > div:first-child { flex: 1 1 18rem; min-width: 0; }
+.importHeader p { margin: 0; }
+.dropRow { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-sm); }
+.fileInput { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.dropzone {
+  flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.15rem;
+  padding: var(--space-md); text-align: center; cursor: pointer; color: var(--color-text);
+  background: var(--color-bg); border: 2px dashed var(--color-border); border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.dropzone span { color: var(--color-muted); font-size: 0.85rem; }
+.dropzone:hover, .dropzoneActive { border-color: var(--color-primary); background: var(--color-hover-bg); }
+.fileInput:focus-visible + .dropzone { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.fileInput:disabled + .dropzone { cursor: not-allowed; opacity: 0.6; }
+.dropRow > .button { flex: 0 0 auto; align-self: center; }
+.exampleBlock { display: flex; flex-direction: column; gap: var(--space-sm); }
+.exampleButtons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.chip {
+  padding: 0.25rem 0.75rem; font: inherit; font-size: 0.85rem; cursor: pointer; color: var(--color-primary);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px;
+}
+.chip:hover { background: var(--color-hover-bg); }
+.chip[aria-pressed='true'] { color: var(--color-primary-contrast); background: var(--color-primary); border-color: var(--color-primary); }
+.chip:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.exampleCode {
+  margin: 0; padding: var(--space-sm) var(--space-md); overflow-x: auto; font-size: 0.85rem; line-height: 1.5;
+  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius);
+}
 .importResult { padding: var(--space-md); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); min-width: 0; }
-.importPanel .field input[type='file'] { max-width: 100%; }
 
 /* Tablets: tighter cells so the lamp table fits without sideways scrolling. */
 @media (max-width: 64rem) {
@@ -401,3 +429,5 @@
   .pagination { justify-content: center; }
   .pagination > span { flex-basis: 100%; text-align: center; }
 }
+
+.sectionTitle { margin: var(--space-lg) 0 var(--space-md); font-size: 1.25rem; }

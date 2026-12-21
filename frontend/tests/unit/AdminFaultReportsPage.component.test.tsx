@@ -6,8 +6,10 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
 import { AdminFaultReportsPage } from '@admin/pages/AdminFaultReportsPage/AdminFaultReportsPage';
 
-const { getFaultReportHistory } = vi.hoisted(() => ({ getFaultReportHistory: vi.fn() }));
-vi.mock('@admin/services/adminApi', () => ({ adminApi: { getFaultReportHistory } }));
+const { getFaultReportHistory, listStreetLights } = vi.hoisted(() => ({
+  getFaultReportHistory: vi.fn(), listStreetLights: vi.fn(),
+}));
+vi.mock('@admin/services/adminApi', () => ({ adminApi: { getFaultReportHistory, listStreetLights } }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -29,7 +31,48 @@ function renderReports(path = '/panel-svietidla/reports') {
 }
 
 describe('AdminFaultReportsPage', () => {
-  beforeEach(() => getFaultReportHistory.mockResolvedValue({ items: [], total: 0 }));
+  beforeEach(() => {
+    getFaultReportHistory.mockResolvedValue({ items: [], total: 0 });
+    listStreetLights.mockResolvedValue({ items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } });
+  });
+
+  it('shows readable fault-type names instead of the AUSEMIO codes', async () => {
+    getFaultReportHistory.mockResolvedValueOnce({
+      total: 2,
+      items: [
+        report({ id: 'q1', fault_type_code: 'Q1' }),
+        report({ id: 'q10', fault_type_code: 'Q10' }),
+      ],
+    });
+    renderReports();
+    expect(await screen.findByText('Svietidlo sa rozsvieti a po určitom čase zhasne')).toBeTruthy();
+    expect(screen.getByText('Krivý alebo nahnutý stožiar / výložník / svietidlo')).toBeTruthy();
+    expect(screen.queryByText('Q1')).toBeNull();
+    expect(screen.queryByText('Q10')).toBeNull();
+  });
+
+  it('lists the lamps with the most reports for the chosen period above the history', async () => {
+    listStreetLights.mockResolvedValueOnce({
+      items: [
+        { id: 7, inventory_number: '20557', latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 3, last_report: '2026-10-30T16:04:00.000Z' },
+        { id: 8, inventory_number: '20558', latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 0, last_report: null },
+      ],
+      pagination: { page: 1, limit: 10, total: 2, totalPages: 1 },
+    });
+    const user = userEvent.setup();
+    renderReports();
+    expect(await screen.findByRole('heading', { name: 'Svetelné body s hláseniami' })).toBeTruthy();
+    expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'report_count', sortOrder: 'desc', period: '30d', limit: 10 }));
+    const lampRow = (await screen.findByText('20557')).closest('tr')!;
+    expect(lampRow.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('3');
+    expect(screen.queryByText('20558')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Otvoriť' }).getAttribute('href')).toContain('/street-lights/7');
+
+    listStreetLights.mockResolvedValue({ items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie' }), '7d');
+    await waitFor(() => expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '7d' })));
+    expect(await screen.findByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeTruthy();
+  });
 
   it('formats lamp, legacy coordinate and legacy manual locations and operator notes', async () => {
     getFaultReportHistory.mockResolvedValueOnce({

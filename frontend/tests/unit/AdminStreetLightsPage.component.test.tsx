@@ -45,15 +45,16 @@ describe('AdminStreetLightsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Svetelné body (2)' })).toBeTruthy();
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent?.replace(/[▲▼↑↓↕]/g, '').trim());
-    expect(headers).toEqual(['ID', 'Číslo stožiara', 'Šírka', 'Dĺžka', 'Hlásenia', 'Posledné hlásenie', 'Akcie']);
+    expect(headers).toEqual(['ID', 'Číslo stožiara', 'Šírka', 'Dĺžka', 'Akcie']);
     const firstRow = screen.getByText('LP-11').closest('tr');
     expect(firstRow?.textContent).toContain('48.72');
     expect(firstRow?.textContent).toContain('21.25');
     expect(firstRow?.querySelector('a[href$="/11"]')?.textContent).toBe('Detail');
     expect(firstRow?.querySelector('a[href$="/11/edit"]')?.textContent).toBe('Upraviť');
     expect(screen.getByText('SOL 001, Aténska')).toBeTruthy();
-    // Only the report period and the (phone-only) sort selector remain; no status, type or district filters.
-    expect(screen.getAllByRole('combobox')).toHaveLength(2);
+    // Only the (phone-only) sort selector remains; no period, status, type or district filters.
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(screen.queryByRole('combobox', { name: 'Obdobie hlásení' })).toBeNull();
     expect(api.listStreetLights).toHaveBeenCalledWith(expect.not.objectContaining({ status: expect.anything() }));
   });
 
@@ -108,37 +109,13 @@ describe('AdminStreetLightsPage', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('inventory unavailable');
   });
 
-  it('shows the report count and last report of each lamp for the chosen period', async () => {
-    api.listStreetLights.mockResolvedValue(page([
-      row({ report_count: 3, last_report: '2026-10-30T16:04:00.000Z' }),
-      row({ id: 12, inventory_number: 'LP-12', report_count: 0, last_report: null }),
-    ], 2));
-    const user = userEvent.setup();
-    renderInventory();
-    const first = (await screen.findByText('LP-11')).closest('tr')!;
-    expect(first.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('3');
-    expect(first.querySelector('td[data-label="Posledné hlásenie"]')?.textContent).toContain('2026');
-    const second = screen.getByText('LP-12').closest('tr')!;
-    expect(second.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('0');
-    expect(second.querySelector('td[data-label="Posledné hlásenie"]')?.textContent).toBe('—');
-    expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '30d' }));
-
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie hlásení' }), '7d');
-    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '7d', page: 1 })));
-    expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('?period=7d');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie hlásení' }), '30d');
-    await waitFor(() => expect(screen.getByLabelText('Aktuálna URL').textContent).toBe(''));
-    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Hlásenia, vzostupne' }));
-    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'report_count', sortOrder: 'asc' })));
-  });
-
-  it('ignores an unknown period in the URL and offers the phone sort selector', async () => {
-    const user = userEvent.setup();
-    renderInventory('/panel-svietidla/svietidla?period=1y');
+  it('leaves report counts to the reports page and does not send a report period', async () => {
+    api.listStreetLights.mockResolvedValue(page([row({ report_count: 3, last_report: '2026-10-30T16:04:00.000Z' })]));
+    renderInventory('/panel-svietidla/svietidla?period=7d');
     await screen.findByText('LP-11');
-    expect(api.listStreetLights).toHaveBeenCalledWith(expect.objectContaining({ period: '30d' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Zoradiť' }), 'report_count:desc');
-    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'report_count', sortOrder: 'desc' })));
+    expect(screen.queryByRole('columnheader', { name: /Hlásenia|Posledné/ })).toBeNull();
+    expect(screen.queryByText('3')).toBeNull();
+    for (const [args] of api.listStreetLights.mock.calls) expect(args).not.toHaveProperty('period');
   });
 
   it('keeps the table and pagination mounted while the next page loads', async () => {
