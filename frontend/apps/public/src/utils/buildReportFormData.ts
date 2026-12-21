@@ -2,34 +2,37 @@ import {
   AUSEMIO_FAULT_TYPE_OTHER,
   AUSEMIO_FIELDS,
   AUSEMIO_SERVICE_VO,
+  LIGHT_POINT_ID_FIELD,
 } from '@/config/ausemioForm';
 import type { ReportFormLocale } from '@/i18n/reportFormLocale';
 import type { ReportFormValues } from '@/schemas/reportSchema';
 import { formatInternationalPhone } from '@/utils/slovakPhone';
-import type { ReportTarget } from '@/utils/reportNavigationTarget';
 
-/** Builds the local service-2 VO multipart payload with no invented optional values. */
+/**
+ * Builds the multipart body for the local report endpoint. The only location
+ * the resident gives is the selected lamp id; the backend adds the lamp's
+ * inventory number and coordinates to the description itself.
+ */
 export function buildReportFormData(
   values: ReportFormValues,
   files: File[],
   locale: ReportFormLocale,
-  reportTarget: ReportTarget,
+  lightPointId: number,
   submissionAttemptId: string
 ): FormData {
+  if (!Number.isSafeInteger(lightPointId) || lightPointId <= 0) {
+    throw new Error('A report needs a selected lamp.');
+  }
+
   const formData = new FormData();
-  const locality = values.locality.trim();
   const detailDescription = values.detailDescription?.trim() ?? '';
-  const locationBlock = values.locationBlock?.trim() ?? '';
   const faultType = values.faultType?.trim() ?? '';
   const otherFaultText = values.otherFaultText?.trim() ?? '';
 
   formData.append(AUSEMIO_FIELDS.service, AUSEMIO_SERVICE_VO);
-  formData.append(AUSEMIO_FIELDS.location, locality);
+  formData.append(LIGHT_POINT_ID_FIELD, String(lightPointId));
   if (detailDescription) {
     formData.append(AUSEMIO_FIELDS.detailDescription, detailDescription);
-  }
-  if (locationBlock) {
-    formData.append(AUSEMIO_FIELDS.locationBlock, locationBlock);
   }
   if (faultType) {
     formData.append(AUSEMIO_FIELDS.faultType, faultType);
@@ -45,7 +48,6 @@ export function buildReportFormData(
 
   formData.append(AUSEMIO_FIELDS.email, values.email.trim());
   formData.append(AUSEMIO_FIELDS.locale, locale);
-  formData.append('reportTarget', JSON.stringify(reportTarget));
   formData.append('submissionAttemptId', submissionAttemptId);
   return formData;
 }

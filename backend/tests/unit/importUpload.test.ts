@@ -56,7 +56,7 @@ describe('bounded admin import upload contract', () => {
     await startUploadServer();
     const response = await fetch(`${baseUrl}/import`, { method: 'POST', body: fileForm(16 * 1024 * 1024 + 1) });
     expect(response.status).toBe(413);
-    expect(await response.json()).toEqual({ success: false, message: 'Uploaded file exceeds the 16 MiB limit' });
+    expect(await response.json()).toEqual({ success: false, message: 'Súbor presahuje limit 16 MiB' });
     expect(errorLog).not.toHaveBeenCalled();
   });
 
@@ -66,7 +66,7 @@ describe('bounded admin import upload contract', () => {
       method: 'POST', body: fileForm(1, { name: 'unexpected', value: 'synthetic' }),
     });
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ success: false, message: 'Invalid import upload' });
+    expect(await response.json()).toEqual({ success: false, message: 'Súbor sa nepodarilo nahrať' });
   });
 
   it('rejects a second file under the one-file contract', async () => {
@@ -75,6 +75,6 @@ describe('bounded admin import upload contract', () => {
     form.append('file', new Blob([new Uint8Array(1)]), 'second.csv');
     const response = await fetch(`${baseUrl}/import`, { method: 'POST', body: form });
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ success: false, message: 'Invalid import upload' });
+    expect(await response.json()).toEqual({ success: false, message: 'Súbor sa nepodarilo nahrať' });
   });
 });

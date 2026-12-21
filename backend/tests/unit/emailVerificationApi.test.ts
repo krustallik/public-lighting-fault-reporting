@@ -3,7 +3,6 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { AUSEMIO_VO_LOCALITIES } from '../../src/config/data/ausemioVoLocalities.generated.js';
 import { createEmailVerificationRouter } from '../../src/routes/emailVerification.routes.js';
 import type { EmailVerificationService } from '../../src/services/emailVerification.service.js';
 import { EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS, digestMatches } from '../../src/services/emailVerificationCrypto.js';
@@ -18,6 +17,7 @@ import type {
 } from '../../src/services/emailVerificationStore.js';
 import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
 import type { PoolClient } from 'pg';
+import type { AppSettingsService } from '../../src/services/appSettings.service.js';
 
 const testKey = Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 37 + 19) % 255) + 1)).toString('base64url');
 const env: Record<string, string> = {
@@ -158,6 +158,15 @@ class FakeEmailProvider implements EmailVerificationProvider {
   }
 }
 
+/** In-memory stand-in for the DB-backed switch, so these tests need no database. */
+function memorySettings(enabled: boolean): AppSettingsService {
+  let current = enabled;
+  return {
+    getEmailVerificationEnabled: async () => current,
+    setEmailVerificationEnabled: async (next) => { current = next; },
+  };
+}
+
 const fakeFaultHistory: FaultHistoryStore = {
   async recordSubmission(_input, authorize) {
     if (authorize && !await authorize({ query: async () => ({ rows: [], rowCount: 1 }) } as unknown as PoolClient)) {
@@ -172,14 +181,17 @@ let server: Server | undefined;
 let baseUrl: string;
 let store: MemoryEmailVerificationStore;
 let provider: FakeEmailProvider;
+let settings: AppSettingsService;
 
 async function startServer(): Promise<void> {
   store = new MemoryEmailVerificationStore();
   provider = new FakeEmailProvider();
+  settings = memorySettings(true);
   server = createServer(createApp(env, {
     emailVerificationStore: store,
     emailVerificationProvider: provider,
     faultHistoryStore: fakeFaultHistory,
+    appSettings: settings,
   }));
   await new Promise<void>((resolve, reject) => {
     server?.once('error', reject);
@@ -216,11 +228,10 @@ async function verify(intentId: string, email: string, code: string): Promise<Re
 function submission(email: string, intentId?: string, verificationToken?: string): FormData {
   const form = new FormData();
   form.append('properties[vyber_sluzby]', '2');
-  form.append('properties[ulica_miesto_poruchy_lokalita]', AUSEMIO_VO_LOCALITIES[0].value);
+  form.append('lightPointId', '77');
   form.append('properties[tel_cislo]', '+421901234567');
   form.append('email', email);
   form.append('locale', 'en');
-  form.append('reportTarget', JSON.stringify({ kind: 'manual' }));
   form.append('submissionAttemptId', '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf');
   if (intentId) form.append('emailVerificationIntentId', intentId);
   if (verificationToken) form.append('emailVerificationToken', verificationToken);
@@ -255,7 +266,7 @@ describe('email verification API and local submission boundary', () => {
       }
       next();
     });
-    app.use('/api/reports', createEmailVerificationRouter(true, service));
+    app.use('/api/reports', createEmailVerificationRouter(async () => true, service));
 
     const server = createServer(app);
     await new Promise<void>((resolve, reject) => {
@@ -286,7 +297,7 @@ describe('email verification API and local submission boundary', () => {
   });
 
   it('constructs configured default adapters while a status check never sends an email', async () => {
-    const defaultAdaptersServer = createServer(createApp(env));
+    const defaultAdaptersServer = createServer(createApp(env, { appSettings: memorySettings(true) }));
     await new Promise<void>((resolve, reject) => {
       defaultAdaptersServer.once('error', reject);
       defaultAdaptersServer.listen(0, '127.0.0.1', resolve);
@@ -302,7 +313,7 @@ describe('email verification API and local submission boundary', () => {
   });
 
   it('keeps the flag disabled without credentials and does not instantiate or call Resend', async () => {
-    const disabled = createServer(createApp({ NODE_ENV: 'test' }));
+    const disabled = createServer(createApp({ NODE_ENV: 'test' }, { appSettings: memorySettings(false) }));
     await new Promise<void>((resolve, reject) => {
       disabled.once('error', reject);
       disabled.listen(0, '127.0.0.1', resolve);
@@ -405,5 +416,26 @@ describe('email verification API and local submission boundary', () => {
       submit('race@example.test', requested.intentId, verified.verificationToken),
     ]);
     expect(submissions.map((response) => response.status).sort()).toEqual([200, 403]);
+  });
+
+  it('applies the admin switch immediately: off accepts a submission without an intent, on enforces it again', async () => {
+    const email = 'switch@example.test';
+    expect((await submit(email)).status).toBe(403);
+
+    await settings.setEmailVerificationEnabled(false, { resendConfigured: true });
+    expect((await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json()))).toEqual({ enabled: false });
+    expect((await submit(email)).status).toBe(200);
+
+    // An intent verified while the switch was on, submitted after it was turned off, must not crash the submit.
+    await settings.setEmailVerificationEnabled(true, { resendConfigured: true });
+    const requested = await requestCode(email);
+    const verified = await verify(requested.intentId, email, requested.code);
+    const { verificationToken } = await verified.json() as { verificationToken: string };
+    await settings.setEmailVerificationEnabled(false, { resendConfigured: true });
+    expect((await submit(email, requested.intentId, verificationToken)).status).toBe(200);
+
+    await settings.setEmailVerificationEnabled(true, { resendConfigured: true });
+    expect((await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json()))).toEqual({ enabled: true });
+    expect((await submit(email)).status).toBe(403);
   });
 });

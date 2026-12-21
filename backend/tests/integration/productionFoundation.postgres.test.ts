@@ -592,7 +592,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
 
   it('runs canonical migrations and proves the three roles have distinct, restricted PostgreSQL identities', async () => {
     const ledger = await pools!.runtime.query('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
-    expect(ledger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+    expect(ledger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
 
     const roleIdentities = await Promise.all([
       pools!.migration.query<{ current_user: string }>('SELECT current_user'),
@@ -916,15 +916,12 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
         inventory_number: inventoryNumber,
         latitude: 48.7164,
         longitude: 21.2611,
-        address: 'Synthetic runtime address',
-        district: 'Synthetic district',
-        lamp_type: 'Synthetic lamp',
       }, firstAdminId!, 'synthetic.runtime');
       expect((await inventory.getLightPointById(point.id))?.inventory_number).toBe(inventoryNumber);
       expect((await inventory.getLightPointsInViewport([21.2, 48.6, 21.4, 48.8]))
         .some((row) => row.id === point.id)).toBe(true);
-      const updated = await inventory.updateLightPoint(point.id, { status: 'maintenance' }, firstAdminId!, 'synthetic.runtime');
-      expect(updated.status).toBe('maintenance');
+      const updated = await inventory.updateLightPoint(point.id, { latitude: 48.7165 }, firstAdminId!, 'synthetic.runtime');
+      expect(Number(updated.latitude)).toBe(48.7165);
       expect((await adminInventory.listStreetLights({ search: inventoryNumber })).items[0]?.id).toBe(point.id);
 
       await activity.logAdminActivity(firstAdminId!, 'production_foundation_runtime_probe', 'light_point', point.id, {
@@ -972,12 +969,11 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       await exports.streamStreetLightsExport('json', { search: inventoryNumber },
         response as unknown as Parameters<typeof exports.streamStreetLightsExport>[2]);
       const exportBody = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
-        items: Array<{ inventory_number: string; status: string }>;
+        items: Array<{ inventory_number: string }>;
       };
       expect(response.statusCode).toBe(200);
       expect(responseHeaders.get('Content-Type')).toMatch('application/json');
       expect(exportBody.items.map((row) => row.inventory_number)).toEqual([inventoryNumber, importNumber]);
-      expect(exportBody.items.find((row) => row.inventory_number === inventoryNumber)?.status).toBe('maintenance');
 
       const verificationCrypto = new EmailVerificationCrypto('synthetic-production-foundation-email-verification-key');
       const verificationEmail = 'runtime-email-verification@example.test';
@@ -1060,7 +1056,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
     await expect(pools!.backup.query(
       "INSERT INTO public.admins (username, password_hash) VALUES ('forbidden.backup', 'synthetic')"
     )).rejects.toMatchObject({ code: '42501' });
-    await expect(pools!.backup.query("UPDATE public.light_points SET status = 'maintenance' WHERE false"))
+    await expect(pools!.backup.query("UPDATE public.light_points SET inventory_number = inventory_number WHERE false"))
       .rejects.toMatchObject({ code: '42501' });
     await expect(pools!.backup.query('DELETE FROM public.light_points WHERE false'))
       .rejects.toMatchObject({ code: '42501' });
@@ -1307,7 +1303,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
   it('denies retention mutation outside the exact approved allowlist', async () => {
     const forbidden = [
       'DELETE FROM public.light_points WHERE false',
-      "UPDATE public.light_points SET status = 'maintenance' WHERE false",
+      "UPDATE public.light_points SET inventory_number = inventory_number WHERE false",
       'TRUNCATE public.light_points',
       'DELETE FROM public.admins WHERE false',
       "UPDATE public.admins SET username = username WHERE false",
@@ -1401,8 +1397,8 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       const older = new Date(cutoff.getTime() - 1);
       const marker = `CG_RETENTION_${randomUUID().replaceAll('-', '')}`;
       await pools!.admin.query(
-        `INSERT INTO public.light_points (inventory_number, geom, address)
-         VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326), 'synthetic retention protection')`, [marker],
+        `INSERT INTO public.light_points (inventory_number, geom)
+         VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326))`, [marker],
       );
       const logAtCutoff = await pools!.admin.query<{ id: number }>(
         `INSERT INTO admin_activity_logs (admin_id, action, created_at) VALUES ($1, 'cg.cutoff', $2) RETURNING id`,
@@ -1891,12 +1887,12 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       const adminId = firstAdminId ?? Number((await pools!.admin.query<{ id: number }>('SELECT id FROM admins ORDER BY id LIMIT 1')).rows[0]?.id);
       if (!Number.isInteger(adminId)) throw new Error('synthetic_recovery_admin_fixture_missing');
       await pools!.admin.query(
-        `INSERT INTO public.light_points (inventory_number, geom, address)
-         VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326), $2)`, [marker, largeAddress],
+        `INSERT INTO public.light_points (inventory_number, geom)
+         VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326))`, [marker],
       );
       const adminHistory = await pools!.admin.query<{ id: number }>(
         `INSERT INTO public.admin_activity_logs (admin_id, action, entity_type, entity_id, details)
-         VALUES ($1, 'synthetic.recovery.drill', 'test', 1, '{"synthetic":true}'::jsonb) RETURNING id`, [adminId],
+         VALUES ($1, 'synthetic.recovery.drill', 'test', 1, jsonb_build_object('synthetic', true, 'payload', $2::text)) RETURNING id`, [adminId, largeAddress],
       );
       const pendingBatch = await pools!.admin.query<{ id: number }>(
         `INSERT INTO public.import_batches (filename, status, total_rows, created_at, queued_at)
@@ -2112,13 +2108,18 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
               appBuildSha: config.appBuildSha,
               validateAdditionalData: async (runtime: Pick<pg.Pool, 'query' | 'end'>, _manifest: BackupManifestV1, signal: AbortSignal) => {
                 if (signal.aborted) throw new Error('restore_validation_aborted');
-                const restoredMarker = await runtime.query<{ inventory_number: string; address_digest: string }>(
-                  'SELECT inventory_number, md5(address) AS address_digest FROM public.light_points WHERE inventory_number = $1', [marker],
+                const restoredMarker = await runtime.query<{ inventory_number: string }>(
+                  'SELECT inventory_number FROM public.light_points WHERE inventory_number = $1', [marker],
                 );
-                if (restoredMarker.rows.length !== 1 || restoredMarker.rows[0]?.address_digest !== largeAddressDigest) {
+                if (restoredMarker.rows.length !== 1) {
                   throw new Error('synthetic_large_stream_payload_not_restored');
                 }
-                const restoredAdminHistory = await runtime.query('SELECT action FROM public.admin_activity_logs WHERE id = $1', [adminHistory.rows[0]!.id]);
+                const restoredAdminHistory = await runtime.query<{ action: string; payload_digest: string | null }>(
+                  "SELECT action, md5(details->>'payload') AS payload_digest FROM public.admin_activity_logs WHERE id = $1", [adminHistory.rows[0]!.id],
+                );
+                if (restoredAdminHistory.rows[0]?.payload_digest !== largeAddressDigest) {
+                  throw new Error('synthetic_large_stream_payload_not_restored');
+                }
                 const restoredBatch = await runtime.query<{ status: string; completed_at: Date | null }>(
                   'SELECT status, completed_at FROM public.import_batches WHERE id = $1', [pendingBatch.rows[0]!.id],
                 );
@@ -2741,8 +2742,8 @@ setInterval(() => {}, 1000);
       const marker = `PHASE_B_BASE_${randomUUID().replaceAll('-', '')}`;
       const lateMarker = `PHASE_B_LATE_${randomUUID().replaceAll('-', '')}`;
       await pools!.admin.query(
-        `INSERT INTO public.light_points (inventory_number, geom, address)
-         VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326), 'synthetic pre-snapshot row')`, [marker],
+        `INSERT INTO public.light_points (inventory_number, geom)
+         VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326))`, [marker],
       );
       const snapshotReady = deferred<{ backendPid: number; snapshotId: string }>();
       const releaseSnapshot = deferred();
@@ -2752,8 +2753,8 @@ setInterval(() => {}, 1000);
       });
       const snapshot = await snapshotReady.promise;
       await pools!.admin.query(
-        `INSERT INTO public.light_points (inventory_number, geom, address)
-         VALUES ($1, ST_SetSRID(ST_MakePoint(21.26, 48.73), 4326), 'synthetic post-snapshot row')`, [lateMarker],
+        `INSERT INTO public.light_points (inventory_number, geom)
+         VALUES ($1, ST_SetSRID(ST_MakePoint(21.26, 48.73), 4326))`, [lateMarker],
       );
       releaseSnapshot.resolve();
       const result = await runPromise;

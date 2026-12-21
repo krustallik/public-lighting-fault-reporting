@@ -6,25 +6,22 @@ import type {
   LightPointRow,
   UpdateLightPointInput,
 } from '../types/lightPoint.js';
-import { config } from '../config/index.js';
 import { AppError } from '../utils/AppError.js';
-import { reverseGeocode } from './geocoding.service.js';
 
 const LIGHT_POINT_COLUMNS = `
-  id, inventory_number, external_id,
-  ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
-  address, district, lamp_type, status
+  id, inventory_number,
+  ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude
 `;
 
 function normalizeIdentity(value: unknown): string {
-  if (typeof value !== 'string') throw new AppError(400, 'Inventory number is required');
+  if (typeof value !== 'string') throw new AppError(400, 'Číslo stožiara je povinné');
   const identity = canonicalizeInventoryNumber(value);
-  if (!identity) throw new AppError(400, 'Inventory number is required');
+  if (!identity) throw new AppError(400, 'Číslo stožiara je povinné');
   return identity;
 }
 
 function safeChangedFields(before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
-  const allowed = ['inventory_number', 'external_id', 'longitude', 'latitude', 'address', 'district', 'lamp_type', 'status'];
+  const allowed = ['inventory_number', 'longitude', 'latitude'];
   const result: Record<string, unknown> = {};
   for (const field of allowed) {
     const same = (field === 'latitude' || field === 'longitude')
@@ -50,100 +47,6 @@ async function insertAudit(
      VALUES ($1, $2, $3, $4, $5, $6)`,
     [actorAdminId, actorUsernameSnapshot, entityId, inventoryNumber, action, JSON.stringify(changedFields)]
   );
-}
-
-/** Assign address from coordinates only when explicitly enabled/configured. */
-export async function ensureLightPointAddress(
-  id: number,
-  force = false,
-  manual = false
-): Promise<string | null> {
-  if (!config.geocoding.autoGeocode && !force && !manual) {
-    const current = await getLightPointById(id);
-    return current?.address ?? null;
-  }
-  const { rows } = await pool.query<{
-    id: number;
-    latitude: string;
-    longitude: string;
-    address: string | null;
-    address_geocoded_at: Date | null;
-  }>(
-    `SELECT id, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
-            address, address_geocoded_at
-       FROM light_points WHERE id = $1`,
-    [id]
-  );
-  const row = rows[0];
-  if (!row) throw new AppError(404, 'Light point not found');
-  if (!force && row.address_geocoded_at) return row.address;
-
-  // Network I/O stays outside the transaction; the coordinate snapshot is checked again under lock.
-  const { address } = await reverseGeocode(Number(row.latitude), Number(row.longitude));
-  return withTransaction(async (client) => {
-    const { rows: currentRows } = await client.query<{
-      id: number;
-      inventory_number: string;
-      latitude: string;
-      longitude: string;
-      address: string | null;
-      address_geocoded_at: Date | null;
-    }>(
-      `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
-              address, address_geocoded_at
-         FROM light_points WHERE id = $1 FOR UPDATE`,
-      [id]
-    );
-    const current = currentRows[0];
-    if (!current) throw new AppError(404, 'Light point not found');
-    if (
-      Number(current.latitude) !== Number(row.latitude)
-      || Number(current.longitude) !== Number(row.longitude)
-      || current.address !== row.address
-    ) {
-      return current.address;
-    }
-    if (!force && current.address_geocoded_at) return current.address;
-    if (current.address === address) return current.address;
-
-    await client.query(
-      `UPDATE light_points SET address = $1, address_geocoded_at = NOW(), updated_at = NOW() WHERE id = $2`,
-      [address, id]
-    );
-    await insertAudit(
-      client,
-      null,
-      manual ? 'system:maintenance-geocoding' : 'system:automatic-geocoding',
-      id,
-      current.inventory_number,
-      'update',
-      { address: { before: current.address, after: address } }
-    );
-    return address;
-  });
-}
-
-async function applyOptionalAutomaticAddressEnrichment(point: LightPointRow): Promise<LightPointRow> {
-  try {
-    return { ...point, address: await ensureLightPointAddress(point.id) };
-  } catch {
-    // The inventory mutation already committed; optional enrichment must not misreport it as failed.
-    console.warn('Automatic inventory address enrichment failed');
-    return point;
-  }
-}
-
-export async function geocodePendingLightPoints(manual = false): Promise<number> {
-  if (!config.geocoding.autoGeocode && !manual) return 0;
-  const { rows } = await pool.query<{ id: number }>(
-    `SELECT id FROM light_points WHERE address_geocoded_at IS NULL ORDER BY id`
-  );
-  let updated = 0;
-  for (const row of rows) {
-    try { await ensureLightPointAddress(row.id, false, manual); updated += 1; console.log('Inventory geocode completed'); }
-    catch { console.warn('Inventory geocode failed'); }
-  }
-  return updated;
 }
 
 export async function getAllLightPoints(): Promise<LightPointRow[]> {
@@ -187,15 +90,12 @@ export async function createLightPoint(
   importBatchId: number | null = null
 ): Promise<LightPointRow> {
   const inventoryNumber = normalizeIdentity(input.inventory_number);
-  const status = input.status ?? 'active';
   const point = await withTransaction(async (client) => {
     const { rows } = await client.query<{ id: number }>(
-      `INSERT INTO light_points
-         (inventory_number, external_id, geom, address, district, lamp_type, status)
-       VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326), $5, $6, $7, $8)
+      `INSERT INTO light_points (inventory_number, geom)
+       VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326))
        RETURNING id`,
-      [inventoryNumber, input.external_id ?? null, input.longitude, input.latitude,
-        input.address ?? null, input.district ?? null, input.lamp_type ?? null, status]
+      [inventoryNumber, input.longitude, input.latitude]
     );
     const id = rows[0].id;
     await client.query(
@@ -204,10 +104,7 @@ export async function createLightPoint(
        VALUES ($1, $2, $3, $4, 'create', $5, $6)`,
       [actorAdminId, actorUsernameSnapshot, id, inventoryNumber, importBatchId, JSON.stringify({
         inventory_number: { before: null, after: inventoryNumber },
-        external_id: { before: null, after: input.external_id ?? null },
         longitude: { before: null, after: input.longitude }, latitude: { before: null, after: input.latitude },
-        address: { before: null, after: input.address ?? null }, district: { before: null, after: input.district ?? null },
-        lamp_type: { before: null, after: input.lamp_type ?? null }, status: { before: null, after: status },
       })]
     );
     const { rows: result } = await client.query<LightPointRow>(
@@ -216,8 +113,7 @@ export async function createLightPoint(
     return result[0];
   });
   if (!point) throw new AppError(500, 'Failed to load created light point');
-  // Legacy geocoding is opt-in; the import worker writes rows through its own transaction path.
-  return applyOptionalAutomaticAddressEnrichment(point);
+  return point;
 }
 
 export async function updateLightPoint(
@@ -228,35 +124,26 @@ export async function updateLightPoint(
   importBatchId: number | null = null
 ): Promise<LightPointRow> {
   const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Invalid light point id');
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Neplatné ID svetelného bodu');
   const point = await withTransaction(async (client) => {
     const { rows: found } = await client.query<LightPointRow>(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]
     );
     const existing = found[0];
-    if (!existing) throw new AppError(404, 'Light point not found');
+    if (!existing) throw new AppError(404, 'Svetelný bod sa nenašiel');
     const next: LightPointRow = {
       ...existing,
       inventory_number: input.inventory_number === undefined ? existing.inventory_number : normalizeIdentity(input.inventory_number),
-      external_id: input.external_id === undefined ? existing.external_id : input.external_id,
       latitude: String(input.latitude ?? Number(existing.latitude)),
       longitude: String(input.longitude ?? Number(existing.longitude)),
-      address: input.address === undefined ? existing.address : input.address,
-      district: input.district === undefined ? existing.district : input.district,
-      lamp_type: input.lamp_type === undefined ? existing.lamp_type : input.lamp_type,
-      status: input.status ?? existing.status,
     };
     const changedFields = safeChangedFields(existing as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>);
     if (Object.keys(changedFields).length === 0) return existing;
-    const coordsChanged = Number(existing.latitude) !== Number(next.latitude) || Number(existing.longitude) !== Number(next.longitude);
     await client.query(
-      `UPDATE light_points SET inventory_number = $2, external_id = $3,
-         geom = ST_SetSRID(ST_MakePoint($4, $5), 4326), address = $6,
-         address_geocoded_at = CASE WHEN $7 THEN NULL ELSE address_geocoded_at END,
-         district = $8, lamp_type = $9, status = $10, updated_at = NOW()
+      `UPDATE light_points SET inventory_number = $2,
+         geom = ST_SetSRID(ST_MakePoint($3, $4), 4326), updated_at = NOW()
        WHERE id = $1`,
-      [numericId, next.inventory_number, next.external_id, Number(next.longitude), Number(next.latitude),
-        next.address, coordsChanged, next.district, next.lamp_type, next.status]
+      [numericId, next.inventory_number, Number(next.longitude), Number(next.latitude)]
     );
     await client.query(
       `INSERT INTO inventory_audit_events
@@ -270,7 +157,7 @@ export async function updateLightPoint(
     return rows[0];
   });
   if (!point) throw new AppError(500, 'Failed to load updated light point');
-  return applyOptionalAutomaticAddressEnrichment(point);
+  return point;
 }
 
 export async function deleteLightPoint(
@@ -279,18 +166,17 @@ export async function deleteLightPoint(
   actorUsernameSnapshot: string | null = null
 ): Promise<{ id: number; deleted: true }> {
   const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Invalid light point id');
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Neplatné ID svetelného bodu');
   return withTransaction(async (client) => {
-    const { rows } = await client.query<{ id: number; inventory_number: string; external_id: string | null; geom: string; address: string | null }>(
-      `SELECT id, inventory_number, external_id, ST_AsText(geom) AS geom, address
+    const { rows } = await client.query<{ id: number; inventory_number: string; geom: string }>(
+      `SELECT id, inventory_number, ST_AsText(geom) AS geom
          FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]
     );
     const existing = rows[0];
-    if (!existing) throw new AppError(404, 'Street light not found');
+    if (!existing) throw new AppError(404, 'Svetelný bod sa nenašiel');
     await insertAudit(client, actorAdminId, actorUsernameSnapshot, numericId, existing.inventory_number, 'delete', {
       inventory_number: { before: existing.inventory_number, after: null },
-      external_id: { before: existing.external_id, after: null },
-      geom: { before: existing.geom, after: null }, address: { before: existing.address, after: null },
+      geom: { before: existing.geom, after: null },
     });
     await client.query('DELETE FROM light_points WHERE id = $1', [numericId]);
     return { id: numericId, deleted: true as const };

@@ -6,12 +6,17 @@ import { afterEach } from 'vitest';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 
-const { getDashboardOverview } = vi.hoisted(() => ({ getDashboardOverview: vi.fn() }));
-vi.mock('@admin/services/adminApi', () => ({ adminApi: { getDashboardOverview } }));
+const { getDashboardOverview, getEmailVerificationSetting } = vi.hoisted(() => ({
+  getDashboardOverview: vi.fn(), getEmailVerificationSetting: vi.fn(),
+}));
+vi.mock('@admin/services/adminApi', () => ({ adminApi: { getDashboardOverview, getEmailVerificationSetting } }));
 
 afterEach(cleanup);
 
-beforeEach(() => getDashboardOverview.mockResolvedValue({ inventoryTotal: 255, reports24h: 2, reports7d: 6, reports30d: 12, recent: [] }));
+beforeEach(() => {
+  getDashboardOverview.mockResolvedValue({ inventoryTotal: 255, reports24h: 2, reports7d: 6, reports30d: 12, recent: [] });
+  getEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: true });
+});
 
 describe('AdminDashboardPage', () => {
   it('presents actual dashboard metrics and supported destinations', async () => {
@@ -19,24 +24,28 @@ describe('AdminDashboardPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Svetelné body' }).getAttribute('href')).toBe('/panel-svietidla/street-lights');
-    expect(screen.getByRole('link', { name: 'Import údajov' }).getAttribute('href')).toBe('/panel-svietidla/import');
+    expect(screen.queryByRole('link', { name: 'Import údajov' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Štatistiky hlásení' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Hlásenia porúch' }).getAttribute('href')).toBe('/panel-svietidla/reports');
     await waitFor(() => expect(screen.getByText('255')).toBeTruthy());
     expect(screen.getByText('Zatiaľ bez hlásení')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Export/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
+    expect(await screen.findByRole('checkbox', { name: /Overovať e-mail/ })).toBeTruthy();
   });
 
   it('renders inventory, custom-coordinate and manual locations without exposing public details', async () => {
     const row = (overrides: Partial<FaultReportHistoryRow>): FaultReportHistoryRow => ({
       id: crypto.randomUUID(), submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
-      locality: 'Jarná', location_block_code: null, fault_type_code: 'Q1', target_kind: 'manual',
+      fault_type_code: 'Q1',
       light_point_id: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
     });
     getDashboardOverview.mockResolvedValueOnce({
       inventoryTotal: 3, reports24h: 1, reports7d: 2, reports30d: 3,
       recent: [
-        row({ id: 'history-light', target_kind: 'light-point', light_point_id: 269 }),
-        row({ id: 'history-coordinates', target_kind: 'custom', latitude: 48.123456, longitude: 21.987654, fault_type_code: null }),
-        row({ id: 'history-manual', target_kind: 'manual', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
+        row({ id: 'history-light', light_point_id: 269 }),
+        row({ id: 'history-coordinates', latitude: 48.123456, longitude: 21.987654, fault_type_code: null }),
+        row({ id: 'history-manual', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
       ],
     });
 
@@ -48,6 +57,8 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText('Predchádzajúce hlásenie: 1.')).toBeTruthy();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByText(/email|phone|опис/i)).toBeNull();
+    // Reports carry no locality any more, so the table has no locality column.
+    expect(screen.queryByRole('columnheader', { name: 'Lokalita' })).toBeNull();
   });
 
   it.each([

@@ -60,14 +60,10 @@ try {
     ['portfolio-demo', passwordHash, 'Portfolio Demo Admin']
   );
   const inserted = await client.query(
-    `INSERT INTO light_points (inventory_number, geom, address, district, lamp_type, status)
+    `INSERT INTO light_points (inventory_number, geom)
      SELECT 'DEMO-' || lpad(n::text, 3, '0'),
             ST_SetSRID(ST_MakePoint(21.247 + ((n - 1) % 8) * 0.0035,
-                                    48.708 + floor((n - 1) / 8) * 0.0030), 4326),
-            'Demo Street ' || n,
-            'Demo district',
-            CASE WHEN n % 3 = 0 THEN 'LED' ELSE 'Sodium' END,
-            CASE WHEN n % 11 = 0 THEN 'maintenance' ELSE 'active' END
+                                    48.708 + floor((n - 1) / 8) * 0.0030), 4326)
        FROM generate_series(1, 48) AS n`
   );
 

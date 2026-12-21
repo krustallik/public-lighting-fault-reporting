@@ -1,5 +1,5 @@
 import { pool } from '../db/pool.js';
-import type { LightPointRow, LightPointStatus } from '../types/lightPoint.js';
+import type { LightPointRow } from '../types/lightPoint.js';
 import {
   createLightPoint,
   deleteLightPoint,
@@ -9,29 +9,29 @@ import {
 import { AppError } from '../utils/AppError.js';
 import { buildStreetLightFilters } from './adminStreetLightsFilters.js';
 
+export type ReportCountPeriod = 'all' | '24h' | '7d' | '30d' | '90d';
+
 export interface ListStreetLightsQuery {
   page?: number;
   limit?: number;
   search?: string;
-  status?: LightPointStatus;
-  district?: string;
-  districtMissing?: boolean;
-  lampType?: string;
-  lampTypeMissing?: boolean;
-  sortBy?: 'id' | 'inventory_number' | 'external_id' | 'address' | 'district' | 'lamp_type' | 'status' | 'created_at' | 'updated_at';
+  sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at' | 'report_count' | 'last_report';
   sortOrder?: 'asc' | 'desc';
+  /** Time window for the per-lamp report counts; "all" (default) counts every stored report. */
+  period?: ReportCountPeriod;
 }
 
 const SORT_COLUMNS: Record<string, string> = {
   id: 'id',
   inventory_number: 'inventory_number COLLATE "C"',
-  external_id: 'external_id',
-  address: 'address',
-  district: `NULLIF(BTRIM(district), '') COLLATE "C"`,
-  lamp_type: `NULLIF(BTRIM(lamp_type), '') COLLATE "C"`,
-  status: 'status',
   created_at: 'created_at',
   updated_at: 'updated_at',
+  report_count: 'report_count',
+  last_report: 'last_report',
+};
+
+const PERIOD_SECONDS: Record<Exclude<ReportCountPeriod, 'all'>, number> = {
+  '24h': 86_400, '7d': 604_800, '30d': 2_592_000, '90d': 7_776_000,
 };
 
 export async function listStreetLights(query: ListStreetLightsQuery) {
@@ -40,21 +40,37 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
   const offset = (page - 1) * limit;
   const sortBy = SORT_COLUMNS[query.sortBy ?? 'id'] ?? 'id';
   const sortOrder = query.sortOrder === 'desc' ? 'DESC' : 'ASC';
+  const period = query.period ?? 'all';
+  if (period !== 'all' && !Object.hasOwn(PERIOD_SECONDS, period)) throw new AppError(400, 'Neplatné obdobie');
 
   const { where, params } = buildStreetLightFilters(query);
+  const countParams = [...params];
+  const periodFilter = period === 'all'
+    ? ''
+    : ` AND submitted_at >= NOW() - ($${params.push(PERIOD_SECONDS[period])}::integer * INTERVAL '1 second')`;
   const pageParamIndex = params.length + 1;
 
   const countResult = await pool.query<{ count: string }>(
     `SELECT COUNT(*)::text AS count FROM light_points ${where}`,
-    params
+    countParams
   );
   const total = Number(countResult.rows[0]?.count ?? 0);
 
   const listParams = [...params, limit, offset];
-  const { rows } = await pool.query<LightPointRow & { created_at: Date; updated_at: Date }>(
-    `SELECT id, inventory_number, external_id, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude, address, district, lamp_type, status,
-            created_at, updated_at
+  const { rows } = await pool.query<LightPointRow & {
+    created_at: Date; updated_at: Date; report_count: number; last_report: Date | null;
+  }>(
+    `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
+            created_at, updated_at,
+            COALESCE(reports.report_count, 0)::integer AS report_count,
+            reports.last_report AS last_report
      FROM light_points
+     LEFT JOIN (
+       SELECT light_point_id, COUNT(*)::integer AS report_count, MAX(submitted_at) AS last_report
+         FROM fault_report_history
+        WHERE target_kind = 'light-point'${periodFilter}
+        GROUP BY light_point_id
+     ) reports ON reports.light_point_id = light_points.id
      ${where}
      ORDER BY ${sortBy} ${sortOrder} NULLS LAST, id ASC
      LIMIT $${pageParamIndex} OFFSET $${pageParamIndex + 1}`,
@@ -72,78 +88,20 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
   };
 }
 
-export interface StreetLightFilterOptions {
-  lampTypes: string[];
-  hasMissingLampType: boolean;
-  districts: string[];
-  hasMissingDistrict: boolean;
-  hasMoreLampTypes: boolean;
-  hasMoreDistricts: boolean;
-  statuses: Array<{ value: LightPointStatus; label: string }>;
-}
-
-export async function getStreetLightFilterOptions(): Promise<StreetLightFilterOptions> {
-  const { rows } = await pool.query<{
-    lamp_types: string[] | null;
-    districts: string[] | null;
-    has_missing_district: boolean;
-    has_missing_lamp_type: boolean;
-    lamp_type_count: string;
-    district_count: string;
-    statuses: LightPointStatus[] | null;
-  }>(
-    `SELECT
-       COALESCE((SELECT array_agg(options.value ORDER BY options.value COLLATE "C") FROM (
-         SELECT distinct_options.value FROM (
-           SELECT DISTINCT BTRIM(lamp_type) AS value FROM light_points
-            WHERE lamp_type IS NOT NULL AND BTRIM(lamp_type) <> '' AND LENGTH(BTRIM(lamp_type)) <= 120
-         ) distinct_options
-         ORDER BY distinct_options.value COLLATE "C" LIMIT 101
-       ) options), ARRAY[]::text[]) AS lamp_types,
-       COALESCE((SELECT array_agg(options.value ORDER BY options.value COLLATE "C") FROM (
-         SELECT distinct_options.value FROM (
-           SELECT DISTINCT BTRIM(district) AS value FROM light_points
-            WHERE district IS NOT NULL AND BTRIM(district) <> '' AND LENGTH(BTRIM(district)) <= 120
-         ) distinct_options
-         ORDER BY distinct_options.value COLLATE "C" LIMIT 101
-       ) options), ARRAY[]::text[]) AS districts,
-       EXISTS (SELECT 1 FROM light_points WHERE district IS NULL OR BTRIM(district) = '') AS has_missing_district,
-       EXISTS (SELECT 1 FROM light_points WHERE lamp_type IS NULL OR BTRIM(lamp_type) = '') AS has_missing_lamp_type,
-       (SELECT COUNT(DISTINCT BTRIM(lamp_type)) FROM light_points
-         WHERE lamp_type IS NOT NULL AND BTRIM(lamp_type) <> '')::text AS lamp_type_count,
-       (SELECT COUNT(DISTINCT BTRIM(district)) FROM light_points
-         WHERE district IS NOT NULL AND BTRIM(district) <> '')::text AS district_count,
-       COALESCE((SELECT array_agg(DISTINCT status ORDER BY status) FROM light_points
-         WHERE status = ANY(ARRAY['active', 'inactive', 'maintenance']::varchar[])), ARRAY[]::varchar[]) AS statuses`
-  );
-  const row = rows[0];
-  const lampTypes = row?.lamp_types ?? [];
-  const districts = row?.districts ?? [];
-  return {
-    lampTypes: lampTypes.slice(0, 100),
-    hasMissingLampType: row?.has_missing_lamp_type ?? false,
-    districts: districts.slice(0, 100),
-    hasMissingDistrict: row?.has_missing_district ?? false,
-    hasMoreLampTypes: Number(row?.lamp_type_count ?? 0) > 100,
-    hasMoreDistricts: Number(row?.district_count ?? 0) > 100,
-    statuses: (row?.statuses ?? []).map((value) => ({ value, label: ({ active: 'Aktívny', inactive: 'Neaktívny', maintenance: 'Údržba' } as const)[value] })),
-  };
-}
-
 export async function getStreetLightDetail(id: string | number) {
   const numericId = Number(id);
   if (!Number.isSafeInteger(numericId) || numericId <= 0) {
-    throw new AppError(400, 'Invalid street light id');
+    throw new AppError(400, 'Neplatné ID svetelného bodu');
   }
   const { rows } = await pool.query<LightPointRow & { created_at: Date; updated_at: Date }>(
-    `SELECT id, inventory_number, external_id, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude, address, district, lamp_type, status,
+    `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
             created_at, updated_at
      FROM light_points WHERE id = $1`,
     [numericId]
   );
   const row = rows[0];
   if (!row) {
-    throw new AppError(404, 'Street light not found');
+    throw new AppError(404, 'Svetelný bod sa nenašiel');
   }
   return row;
 }

@@ -5,15 +5,16 @@ import type { FaultReportHistoryRow } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
 import { AdminPagination } from '@admin/components/AdminPagination/AdminPagination';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
+import { faultTypeLabel } from '@admin/utils/faultTypeLabels';
+import { ReportsByLampPanel } from '@admin/components/ReportsByLampPanel/ReportsByLampPanel';
 import { normalizePageParam, readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
 
 function targetLabel(row: FaultReportHistoryRow): string {
-  if (row.target_kind === 'light-point') return `Svietidlo #${row.light_point_id}`;
-  if (row.target_kind === 'manual') return 'Manuálna lokalita';
-  if (row.latitude === null || row.longitude === null) return row.target_kind;
-  return `${row.target_kind === 'device' ? 'GPS' : 'Vlastný bod'} · ${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}`;
+  if (row.light_point_id !== null) return `Svietidlo #${row.light_point_id}`;
+  if (row.latitude !== null && row.longitude !== null) return `${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}`;
+  return 'Miesto zadané ručne';
 }
 
 export function AdminFaultReportsPage() {
@@ -52,21 +53,21 @@ export function AdminFaultReportsPage() {
       <p className={styles.muted}>
         História obsahuje prevádzkové údaje a automatické poznámky pre operátora. Kontaktné údaje a pôvodný opis sa neukladajú.
       </p>
+      <ReportsByLampPanel />
+      <h2 className={styles.sectionTitle}>Všetky hlásenia</h2>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {busy && <p role="status">Načítavam hlásenia…</p>}
       {!busy && !error && items.length === 0 && <p>Nie sú evidované žiadne hlásenia.</p>}
       {!busy && !error && items.length > 0 && (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead><tr><th>Čas (Europe/Bratislava)</th><th>Lokalita</th><th>Miesto</th><th>Blok</th><th>Typ</th><th>Poznámka pre operátora</th></tr></thead>
+          <table className={`${styles.table} ${styles.stackTable}`}>
+            <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámka pre operátora</th></tr></thead>
             <tbody>{items.map((row) => (
               <tr key={row.id}>
-                <td>{formatOperatorDateTime(row.submitted_at)}</td>
-                <td>{row.locality}</td>
-                <td>{targetLabel(row)}</td>
-                <td>{row.location_block_code ?? '—'}</td>
-                <td>{row.fault_type_code ?? '—'}</td>
-                <td>{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
+                <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
+                <td data-label="Miesto">{targetLabel(row)}</td>
+                <td data-label="Typ">{faultTypeLabel(row.fault_type_code)}</td>
+                <td data-label="Poznámka pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
               </tr>
             ))}</tbody>
           </table>

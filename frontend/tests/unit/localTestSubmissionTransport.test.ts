@@ -18,6 +18,28 @@ describe('local-test endpoint origin guard', () => {
     expect(fetcher.mock.calls[0][0]).toBe(expectedUrl);
   });
 
+  it('resolves the relative /api of the Docker dev stack against its loopback page origin', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response('{}'));
+    await postLocalTestSubmission(new FormData(), '/api', {
+      mode: 'development', productionBuild: false, pageOrigin: 'http://localhost:18097',
+    }, fetcher);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toBe('http://localhost:18097/api/dev/ausemio-test-submit');
+  });
+
+  it.each([
+    ['a relative API on a non-loopback page origin', '/api', 'https://example.com'],
+    ['a relative API without any page origin', '/api', undefined],
+    ['a protocol-relative API host', '//example.com/api', 'http://localhost:18097'],
+  ])('refuses %s in development', async (_case, apiBase, pageOrigin) => {
+    const fetcher = vi.fn();
+    await expect(postLocalTestSubmission(new FormData(), apiBase, {
+      mode: 'development', productionBuild: false, pageOrigin,
+    }, fetcher)).rejects.toMatchObject({ code: 'LOCAL_TEST_TRANSPORT_CONFIG' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('allows a production-built static local-UAT app only on its same-origin loopback API', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('{}'));
     await postLocalTestSubmission(new FormData(), '/api', {

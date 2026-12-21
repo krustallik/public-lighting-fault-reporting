@@ -19,10 +19,6 @@ foreach ($url in @(
   'http://127.0.0.1:5001/'
 )) {
   if ($url.EndsWith(':5001/')) {
-    if ($reportedMode -eq 'LIVE_PROVIDER_UAT') {
-      Write-Output 'DISABLED http://127.0.0.1:5001/ (live mode has no fake inbox)'
-      continue
-    }
     if ($reportedMode -ne 'local-uat') {
       Write-Output 'NOT CHECKED http://127.0.0.1:5001/ (backend mode is unknown)'
       continue

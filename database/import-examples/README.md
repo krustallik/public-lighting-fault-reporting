@@ -8,11 +8,13 @@ Podporované formáty: **CSV**, **JSON**, **GeoJSON**.
 
 | Pole | Alternatívne názvy v importe |
 |------|------------------------------|
-| Inventárne číslo | `inventoryNumber`, `inventory_number`, `external_id` |
+| Inventárne číslo | `inventoryNumber`, `inventory_number` |
 | Zemepisná šírka | `latitude`, `lat` |
 | Zemepisná dĺžka | `longitude`, `lng`, `lon` |
 
-Voliteľné: `address`, `district`, `lampType` / `lamp_type`, `status` (`active`, `inactive`, `maintenance`).
+Svetelný bod má iba ID a súradnice. Ďalšie stĺpce v súbore (napr. `address`, `district`, `lampType`, `status`) sa **ignorujú**, nie sú chybou. Export vracia presne `inventory_number,latitude,longitude`.
+
+Zdrojový súbor mesta (GISPLAN, `;` ako oddeľovač, desatinná čiarka) sa nahráva príkazom `npm run import:gisplan -- <súbor.csv>` (bez `--apply` ide len o kontrolný beh).
 
 ## Súbory (po 3 záznamy)
 

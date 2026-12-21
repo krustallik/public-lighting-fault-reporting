@@ -37,42 +37,36 @@ describe('admin API client', () => {
   it('serializes inventory filters and CRUD payloads using the server field names', async () => {
     fetchMock.mockImplementation(async () => response({ success: true, data: { items: [] } }));
 
-    await adminApi.listStreetLights({ page: 2, limit: 30, search: 'park & ride', status: 'active', district: 'Košice II', sortBy: 'address', sortOrder: 'asc' });
+    await adminApi.listStreetLights({ page: 2, limit: 30, search: 'SOL 001, Aténska', sortBy: 'inventory_number', sortOrder: 'asc' });
     await adminApi.getStreetLight(18);
-    await adminApi.createStreetLight({ inventoryNumber: 'INV-18', latitude: 48.7, longitude: 21.2, status: 'active' });
-    await adminApi.updateStreetLight(18, { inventoryNumber: 'INV-18A', address: null, status: 'maintenance' });
+    await adminApi.createStreetLight({ inventoryNumber: 'INV-18', latitude: 48.7, longitude: 21.2 });
+    await adminApi.updateStreetLight(18, { inventoryNumber: 'INV-18A' });
     await adminApi.deleteStreetLight(18);
 
     const listUrl = new URL(fetchMock.mock.calls[0][0] as string);
     expect(listUrl.pathname).toBe('/api/admin/street-lights');
-    expect(Object.fromEntries(listUrl.searchParams)).toEqual({ page: '2', limit: '30', search: 'park & ride', status: 'active', district: 'Košice II', sortBy: 'address', sortOrder: 'asc' });
+    expect(Object.fromEntries(listUrl.searchParams)).toEqual({ page: '2', limit: '30', search: 'SOL 001, Aténska', sortBy: 'inventory_number', sortOrder: 'asc' });
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/street-lights\/18$/);
+    // Only the three lamp fields are ever sent; the removed columns never reach the wire.
     expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({
-      inventory_number: 'INV-18', external_id: null, latitude: 48.7, longitude: 21.2,
-      address: undefined, district: undefined, lamp_type: undefined, status: 'active',
+      inventory_number: 'INV-18', latitude: 48.7, longitude: 21.2,
     });
-    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({
-      inventory_number: 'INV-18A', external_id: undefined, latitude: undefined, longitude: undefined,
-      address: null, district: undefined, lamp_type: undefined, status: 'maintenance',
-    });
+    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({ inventory_number: 'INV-18A' });
     expect(fetchMock.mock.calls[4][1]?.method).toBe('DELETE');
   });
 
-  it('sends bounded inventory filters and report analytics queries through the admin API', async () => {
+  it('sends the inventory search, sort and report-period queries through the admin API', async () => {
     fetchMock.mockImplementation(async () => response({ success: true, data: { items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } } }));
     const controller = new AbortController();
-    await adminApi.listStreetLights({ districtMissing: true, lampType: 'LED', signal: controller.signal });
-    await adminApi.getStreetLightFilterOptions();
+    await adminApi.listStreetLights({ search: 'LP', signal: controller.signal });
     await adminApi.getInventoryAuditLogs();
-    await adminApi.getReportAnalyticsSummary('30d');
-    await adminApi.listReportAnalytics({ period: '30d', page: 2, limit: 10, search: 'Košice', status: 'active', order: 'asc' });
+    await adminApi.listStreetLights({ period: '7d', sortBy: 'report_count', sortOrder: 'desc' });
 
-    expect(new URL(fetchMock.mock.calls[0][0] as string).search).toBe('?districtMissing=true&lampType=LED');
+    expect(new URL(fetchMock.mock.calls[0][0] as string).search).toBe('?search=LP');
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
-    expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/street-lights\/filter-options$/);
-    expect(fetchMock.mock.calls[2][0]).toMatch(/\/admin\/logs\/inventory$/);
-    expect(fetchMock.mock.calls[3][0]).toContain('/admin/reports/analytics/summary?period=30d');
-    expect(fetchMock.mock.calls[4][0]).toContain('period=30d&page=2&limit=10&search=Ko%C5%A1ice&status=active&sortOrder=asc');
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/logs\/inventory$/);
+    expect(new URL(fetchMock.mock.calls[2][0] as string).search).toBe('?sortBy=report_count&sortOrder=desc&period=7d');
+    expect(fetchMock.mock.calls[2][0]).not.toContain('status=');
   });
 
   it('keeps multipart boundaries browser-managed and encodes import preview identifiers', async () => {
@@ -116,8 +110,7 @@ describe('admin API client', () => {
       static revokeObjectURL = revokeObjectUrl;
     });
 
-    await adminApi.exportStreetLights('csv', { search: 'main street', status: 'inactive', district: 'Košice IV' });
-    await adminApi.getIntegrationSettings();
+    await adminApi.exportStreetLights('csv', { search: 'main street' });
     await adminApi.getActivityLogs();
     await adminApi.getImportBatches({ limit: 7, offset: 14 });
     await adminApi.getIntegrationLogs();
@@ -127,12 +120,12 @@ describe('admin API client', () => {
     expect(anchor.download).toBe('street-lights-2026-10-18.csv');
     expect(click).toHaveBeenCalledOnce();
     expect(createElement).toHaveBeenCalledWith('a');
-    expect(fetchMock.mock.calls[0][0]).toContain('/api/admin/street-lights/export?format=csv&search=main+street&status=inactive&district=Ko%C5%A1ice+IV');
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/admin/street-lights/export?format=csv&search=main+street');
     expect(fetchMock.mock.calls[0][1]).toEqual({ credentials: 'include' });
     expect(fetchMock.mock.calls.slice(1).map(([url]) => new URL(url as string).pathname)).toEqual([
-      '/api/admin/integration/settings', '/api/admin/logs/activity', '/api/admin/logs/imports', '/api/admin/logs/integration',
+      '/api/admin/logs/activity', '/api/admin/logs/imports', '/api/admin/logs/integration',
     ]);
-    expect(fetchMock.mock.calls[3][0]).toContain('?limit=7&offset=14');
+    expect(fetchMock.mock.calls[2][0]).toContain('?limit=7&offset=14');
     expect(createObjectUrl).toHaveBeenCalledOnce();
     expect(createObjectUrl.mock.calls[0][0]).toMatchObject({ type: 'text/csv;charset=utf-8', size: 30 });
     expect(revokeObjectUrl).not.toHaveBeenCalled();
@@ -169,15 +162,25 @@ describe('admin API client', () => {
 
   it('does not refresh login responses, reports server errors, and keeps silent session probes from redirecting', async () => {
     fetchMock
-      .mockResolvedValueOnce(response({ message: 'Invalid credentials' }, 401))
+      .mockResolvedValueOnce(response({ message: 'Nesprávne používateľské meno alebo heslo' }, 401))
       .mockResolvedValueOnce(response({ message: 'refresh rejected' }, 401))
       .mockResolvedValueOnce(response({ message: 'refresh rejected' }, 401));
 
-    await expect(adminApi.login('operator', 'bad password')).rejects.toThrow('Invalid credentials');
+    await expect(adminApi.login('operator', 'bad password')).rejects.toThrow('Nesprávne používateľské meno alebo heslo');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await expect(adminApi.me()).rejects.toThrow('Relácia vypršala');
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/auth\/me$/);
     expect(fetchMock.mock.calls[2][0]).toMatch(/\/admin\/auth\/refresh$/);
+  });
+
+  it('reads and writes the email-verification switch through the admin settings endpoint', async () => {
+    fetchMock.mockImplementation(async () => response({ success: true, data: { enabled: true, resendConfigured: true } }));
+    expect(await adminApi.getEmailVerificationSetting()).toEqual({ enabled: true, resendConfigured: true });
+    await adminApi.setEmailVerificationSetting(false);
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/admin\/settings\/email-verification$/);
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/settings\/email-verification$/);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ enabled: false }) });
   });
 });

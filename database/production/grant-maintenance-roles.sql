@@ -122,7 +122,8 @@ BEGIN
     'integration_logs', 'import_batches', 'admin_activity_logs',
     'import_batch_rows', 'inventory_audit_events', 'fault_report_history',
     'report_submission_attempts',
-    'email_verification_challenges', 'email_verification_rate_limits'
+    'email_verification_challenges', 'email_verification_rate_limits',
+    'app_settings'
   ] LOOP
     IF to_regclass(format('public.%I', required_table)) IS NULL THEN
       RAISE EXCEPTION USING
@@ -208,7 +209,8 @@ GRANT SELECT ON TABLE
   public.email_verification_challenges,
   public.email_verification_rate_limits,
   public.fault_report_history,
-  public.report_submission_attempts
+  public.report_submission_attempts,
+  public.app_settings
 TO lighting_backup;
 
 GRANT SELECT ON SEQUENCE

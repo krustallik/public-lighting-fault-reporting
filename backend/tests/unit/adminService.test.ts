@@ -13,15 +13,15 @@ describe('unmounted legacy admin service adapter', () => {
   it('delegates inventory operations and documents that legacy login is only a placeholder', async () => {
     lightPointServices.getAllLightPoints.mockResolvedValue([{ id: 1 }]);
     lightPointServices.createLightPoint.mockResolvedValue({ id: 2 });
-    lightPointServices.updateLightPoint.mockResolvedValue({ id: 2, status: 'maintenance' });
+    lightPointServices.updateLightPoint.mockResolvedValue({ id: 2, latitude: '48.8' });
     lightPointServices.deleteLightPoint.mockResolvedValue({ id: 2, deleted: true });
 
     await expect(adminService.getAdminLightPoints()).resolves.toEqual([{ id: 1 }]);
     const input = { inventory_number: 'LEGACY-2' } as never;
     await adminService.createLightPoint(input, 9, 'legacy.admin');
     expect(lightPointServices.createLightPoint).toHaveBeenCalledWith(input, 9, 'legacy.admin');
-    await adminService.updateLightPoint(2, { status: 'maintenance' }, 9, 'legacy.admin');
-    expect(lightPointServices.updateLightPoint).toHaveBeenCalledWith(2, { status: 'maintenance' }, 9, 'legacy.admin');
+    await adminService.updateLightPoint(2, { latitude: 48.8 }, 9, 'legacy.admin');
+    expect(lightPointServices.updateLightPoint).toHaveBeenCalledWith(2, { latitude: 48.8 }, 9, 'legacy.admin');
     await adminService.deleteLightPoint(2, 9, 'legacy.admin');
     expect(lightPointServices.deleteLightPoint).toHaveBeenCalledWith(2, 9, 'legacy.admin');
 

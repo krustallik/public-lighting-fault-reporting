@@ -1,51 +1,43 @@
-import type { LightPointStatus } from '@shared/LightPointStatus';
-
 export interface AdminUser {
   id: number;
   username: string;
   fullName: string | null;
 }
 
+/** A lamp is its city pole ID and coordinates; nothing else is stored. */
 export interface AdminStreetLightRow {
   id: number;
   inventory_number: string;
-  external_id: string | null;
   latitude: string;
   longitude: string;
-  address: string | null;
-  district: string | null;
-  lamp_type: string | null;
-  status: LightPointStatus;
   created_at: string;
   updated_at: string;
+  /** Only present in the list response: reports for this lamp in the requested period. */
+  report_count?: number;
+  last_report?: string | null;
 }
 
 export interface AdminStreetLight {
   id: number;
   inventoryNumber: string;
-  externalId: string | null;
   latitude: number;
   longitude: number;
-  address: string | null;
-  district: string | null;
-  lampType: string | null;
-  status: LightPointStatus;
   createdAt: string;
   updatedAt: string;
+  reportCount: number;
+  lastReport: string | null;
 }
+
+export type StreetLightReportPeriod = 'all' | '24h' | '7d' | '30d' | '90d';
 
 export interface StreetLightsListParams {
   page?: number;
   limit?: number;
   search?: string;
-  status?: LightPointStatus | '';
-  district?: string;
-  districtMissing?: boolean;
-  lampType?: string;
-  lampTypeMissing?: boolean;
   signal?: AbortSignal;
-  sortBy?: 'id' | 'inventory_number' | 'external_id' | 'address' | 'district' | 'lamp_type' | 'status' | 'created_at' | 'updated_at';
+  sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at' | 'report_count' | 'last_report';
   sortOrder?: 'asc' | 'desc';
+  period?: StreetLightReportPeriod;
 }
 
 export interface PaginatedStreetLights {
@@ -58,16 +50,6 @@ export interface PaginatedStreetLights {
   };
 }
 
-export interface StreetLightFilterOptions {
-  lampTypes: string[];
-  hasMissingLampType: boolean;
-  districts: string[];
-  hasMissingDistrict: boolean;
-  hasMoreLampTypes: boolean;
-  hasMoreDistricts: boolean;
-  statuses: Array<{ value: LightPointStatus; label: string }>;
-}
-
 export interface InventoryAuditLog {
   id: number;
   admin_username: string | null;
@@ -75,33 +57,6 @@ export interface InventoryAuditLog {
   inventory_number: string;
   action: string;
   created_at: string;
-}
-
-export type ReportAnalyticsPeriod = '24h' | '7d' | '30d' | '90d';
-
-export interface ReportAnalyticsSummary {
-  period: ReportAnalyticsPeriod;
-  periodStart: string | null;
-  periodEnd: string | null;
-  totalLocalReports: number;
-  assignedToInventoryPoints: number;
-  customOrManualReports: number;
-  reportsForDeletedPoints: number;
-}
-
-export interface ReportAnalyticsRow {
-  id: number;
-  inventory_number: string;
-  address: string | null;
-  district: string | null;
-  status: LightPointStatus;
-  report_count: number;
-  last_report: string | null;
-}
-
-export interface ReportAnalyticsPage {
-  items: ReportAnalyticsRow[];
-  pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
 export interface ImportRowResult {
@@ -134,12 +89,10 @@ export interface ImportConfirmResult {
   totalRows: number;
 }
 
-export interface IntegrationSettings {
-  baseUrl: string;
-  testMode: boolean;
-  submitLocales: string[];
-  apiKeyConfigured: boolean;
-  fieldMapping: Record<string, string>;
+export interface EmailVerificationSetting {
+  enabled: boolean;
+  /** Without a Resend API key on the server the switch can only be turned off. */
+  resendConfigured: boolean;
 }
 
 export interface AdminActivityLog {
@@ -222,10 +175,7 @@ export interface FaultReportHistoryRow {
   id: string;
   submitted_at: string;
   service_code: 2;
-  locality: string;
-  location_block_code: string | null;
   fault_type_code: string | null;
-  target_kind: 'light-point' | 'custom' | 'device' | 'manual';
   light_point_id: number | null;
   latitude: number | null;
   longitude: number | null;
@@ -250,14 +200,11 @@ export function mapAdminStreetLight(row: AdminStreetLightRow): AdminStreetLight 
   return {
     id: row.id,
     inventoryNumber: row.inventory_number,
-    externalId: row.external_id,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
-    address: row.address,
-    district: row.district,
-    lampType: row.lamp_type,
-    status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    reportCount: row.report_count ?? 0,
+    lastReport: row.last_report ?? null,
   };
 }

@@ -1,17 +1,29 @@
-/** Appended server-side to every report (AUSEMIO `properties[detail_decription]`). Not shown in the UI. */
-export const INTERACTIVE_MAP_DETAIL_SUFFIX =
-  'Odoslané pomocou interaktívnej mapy verejného osvetlenia.';
+export const AUTO_BLOCK_TITLE = '— Automaticky doplnené aplikáciou —';
 
-export function appendInteractiveMapDetailSuffix(description?: string | null): string {
-  const trimmed = description?.trim() ?? '';
+export interface ReportLamp {
+  inventoryNumber: string;
+  latitude: number;
+  longitude: number;
+}
 
-  if (!trimmed) {
-    return INTERACTIVE_MAP_DETAIL_SUFFIX;
-  }
+/**
+ * Builds AUSEMIO `properties[detail_decription]`: the resident's text first, then the automatic
+ * block with the pole ID and coordinates. Any automatic block already present in the resident's
+ * text (an earlier composition, or one pasted for another lamp) is cut off, so the block we add
+ * is the only one and always describes the selected lamp.
+ */
+export function composeCityReportDescription(
+  residentText: string | null | undefined,
+  lamp: ReportLamp
+): string {
+  let text = residentText?.trim() ?? '';
+  const existingBlock = text.indexOf(AUTO_BLOCK_TITLE);
+  if (existingBlock >= 0) text = text.slice(0, existingBlock).trim();
 
-  if (trimmed.endsWith(INTERACTIVE_MAP_DETAIL_SUFFIX)) {
-    return trimmed;
-  }
-
-  return `${trimmed}\n\n${INTERACTIVE_MAP_DETAIL_SUFFIX}`;
+  const block = [
+    AUTO_BLOCK_TITLE,
+    `ID stožiara: ${lamp.inventoryNumber}`,
+    `Súradnice: ${lamp.latitude.toFixed(6)}, ${lamp.longitude.toFixed(6)}`,
+  ].join('\n');
+  return text ? `${text}\n\n${block}` : block;
 }

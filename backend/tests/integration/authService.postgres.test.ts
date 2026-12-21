@@ -42,12 +42,12 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     const recorder = responseRecorder();
 
     await expect(authService.login({ username: 'missing-coverage-admin', password: 'synthetic-auth-password' }, recorder.response))
-      .rejects.toMatchObject({ status: 401, message: 'Invalid credentials' });
+      .rejects.toMatchObject({ status: 401, message: 'Nesprávne používateľské meno alebo heslo' });
     await expect(authService.login({ username: disabled.username, password: 'synthetic-auth-password' }, recorder.response))
-      .rejects.toMatchObject({ status: 401, message: 'Invalid credentials' });
+      .rejects.toMatchObject({ status: 401, message: 'Nesprávne používateľské meno alebo heslo' });
     const active = await createAdmin();
     await expect(authService.login({ username: active.username, password: 'wrong-password' }, recorder.response))
-      .rejects.toMatchObject({ status: 401, message: 'Invalid credentials' });
+      .rejects.toMatchObject({ status: 401, message: 'Nesprávne používateľské meno alebo heslo' });
     expect(recorder.cookies.size).toBe(0);
   });
 
@@ -77,7 +77,7 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     expect(newRefresh).not.toBe(oldRefresh);
     await expect(authService.getAdminFromAccessToken(newAccess!)).resolves.toMatchObject({ id: admin.id });
     await expect(authService.refreshTokens(oldRefresh!, responseRecorder().response))
-      .rejects.toMatchObject({ status: 401, message: 'Refresh session expired or revoked' });
+      .rejects.toMatchObject({ status: 401, message: 'Relácia vypršala alebo bola zrušená' });
 
     const sessionStates = await pool.query<{ revoked_at: Date | null }>(
       'SELECT revoked_at FROM admin_refresh_sessions WHERE admin_id = $1 ORDER BY created_at', [admin.id]
@@ -105,7 +105,7 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     );
     await pool.query('UPDATE admin_refresh_sessions SET expires_at = NOW() - interval \'1 second\' WHERE id = $1', [session.rows[0].id]);
     await expect(authService.refreshTokens(refresh, responseRecorder().response))
-      .rejects.toMatchObject({ status: 401, message: 'Refresh session expired or revoked' });
+      .rejects.toMatchObject({ status: 401, message: 'Relácia vypršala alebo bola zrušená' });
 
     const logoutResponse = responseRecorder();
     await authService.logout('malformed-token', logoutResponse.response, admin.id);
@@ -127,8 +127,8 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     await pool.query('UPDATE admins SET is_active = FALSE WHERE id = $1', [admin.id]);
 
     await expect(authService.getAdminFromAccessToken(recorder.cookies.get(AUTH_COOKIE.access)!))
-      .rejects.toMatchObject({ status: 401, message: 'Admin not found' });
+      .rejects.toMatchObject({ status: 401, message: 'Administrátor sa nenašiel' });
     await expect(authService.refreshTokens(recorder.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
-      .rejects.toMatchObject({ status: 401, message: 'Admin not found' });
+      .rejects.toMatchObject({ status: 401, message: 'Administrátor sa nenašiel' });
   });
 });

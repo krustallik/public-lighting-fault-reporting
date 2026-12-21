@@ -11,14 +11,9 @@ function coordinateSchema(label: string, minimum: number, maximum: number) {
 }
 
 export const streetLightSchema = z.object({
-  inventoryNumber: z.string().min(1, 'Inventárne číslo je povinné'),
-  externalId: z.string().optional(),
+  inventoryNumber: z.string().trim().min(1, 'Inventárne číslo je povinné'),
   latitude: coordinateSchema('šírku', -90, 90),
   longitude: coordinateSchema('dĺžku', -180, 180),
-  address: z.string().optional(),
-  district: z.string().optional(),
-  lampType: z.string().optional(),
-  status: z.enum(['active', 'inactive', 'maintenance']),
 });
 
 export type StreetLightFormValues = z.infer<typeof streetLightSchema>;

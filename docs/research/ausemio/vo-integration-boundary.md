@@ -80,6 +80,16 @@ No OTP semantics or persistence were changed. Safe external retry cannot be deci
 
 Inventory-side Nominatim remains off, Geoapify report-time suggestions remain active, and coordinate/service-area validation remains unchanged. The selected-inventory Geoapify write is explicitly limited to the missing address of the chosen database point; it does not change the submitted report target or locality rules.
 
+## Guarded submitter (city app simplification)
+
+`backend/src/integrations/ausemio/ausemioSubmitter.ts` is the only code that can talk to AUSEMIO, and it is off unless `REPORT_SUBMISSION_MODE` is `ausemio-dry-run` or `ausemio-live`.
+
+- **`ausemio-dry-run`** builds the multipart (`buildVoMultipart`) and writes a masked copy to `integration_logs` (`integration_type = 'ausemio-dry-run'`): keys and non-personal values stay, phone and e-mail are masked, resident text, the other-fault text, file names and file bytes are replaced by their length/size. The pole ID and coordinates block stays readable. It never calls `fetch`.
+- **`ausemio-live`** POSTs once to `AUSEMIO_SUBMIT_URL` (default `https://kosice.ausem.io/public_issues`). The configuration refuses to load unless `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`, in every environment. A non-2xx answer is reported as `ok:false` (HTTP 502 `REPORT_FORWARDING_FAILED` to the resident) and only the status code is logged, never the upstream body.
+- No cookie / XSRF handling is assumed. Whether AUSEMIO accepts a report without locality, and whether it needs an XSRF token, is **unknown until the first supervised real send**; the logged status is how it will show.
+- Only a freshly recorded attempt is forwarded. A retry of the same `submissionAttemptId` is a recorded duplicate and is not re-sent, so a failed forward is not retried automatically (known limitation; the operator can see the failure in `integration_logs`).
+- Nothing was ever sent to the real AUSEMIO form while building this: tests use injected fakes only.
+
 ## External facts and activation prerequisites
 
 Before implementing or activating an external adapter, obtain an official safe non-production contract or owner-approved test environment that documents: absolute endpoint and authentication; field and multipart serialization for VO-only requests; email/consent handling; whether inventory IDs or coordinates are required; attachment rules; response/error semantics and stable external reference; and idempotency or deduplication behavior. Confirm the safe test environment is not production. If only a production write can establish a fact, stop without testing it.

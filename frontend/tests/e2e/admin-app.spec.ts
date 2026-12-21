@@ -36,17 +36,17 @@ test('real admin auth protects inventory and executes import history and export 
 
   await page.getByRole('link', { name: 'Svetelné body' }).click();
   await expect(page.getByText('P5-E2E-SEED-1')).toBeVisible();
-  await page.getByRole('link', { name: 'Import', exact: true }).click();
+  await page.getByRole('link', { name: 'Prehľad', exact: true }).click();
   await page.getByLabel('Súbor').setInputFiles({
     name: 'p5-synthetic.csv',
     mimeType: 'text/csv',
-    buffer: Buffer.from('inventory_number,latitude,longitude,address,district,lamp_type,status\nP5-E2E-IMPORTED-1,48.72,21.27,Synthetic Import Street,Synthetic district,LED,active\n'),
+    buffer: Buffer.from('inventory_number,latitude,longitude\nP5-E2E-IMPORTED-1,48.72,21.27\n'),
   });
   await page.getByRole('button', { name: 'Náhľad importu' }).click();
   await expect(page.getByRole('heading', { name: 'Náhľad: p5-synthetic.csv' })).toBeVisible();
   await expect(page.getByText('P5-E2E-IMPORTED-1')).toBeVisible();
   await page.getByRole('button', { name: 'Potvrdiť import' }).click();
-  await expect(page.getByText(/Dávka #\d+: completed/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Dávka #\d+: dokončená/)).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole('link', { name: 'Otvoriť históriu importov' }).click();
   await expect(page.getByRole('heading', { name: 'Prevádzkové záznamy' })).toBeVisible();
@@ -57,14 +57,15 @@ test('real admin auth protects inventory and executes import history and export 
     response.url().includes('/api/admin/street-lights/export?format=csv')
   );
   const exportDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await page.getByRole('button', { name: /^Export/ }).click();
+  await page.getByRole('menuitem', { name: 'CSV' }).click();
   expect((await exportResponse).status()).toBe(200);
   const download = await exportDownload;
   expect(download.suggestedFilename()).toMatch(/^street-lights-\d{4}-\d{2}-\d{2}\.csv$/);
   const downloadPath = await download.path();
   expect(downloadPath).not.toBeNull();
   const exportCsv = await readFile(downloadPath!, 'utf8');
-  expect(exportCsv.startsWith('id,inventory_number,external_id,longitude,latitude,address,district,lamp_type,status,created_at,updated_at\r\n')).toBe(true);
+  expect(exportCsv.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
   expect(exportCsv).toContain('P5-E2E-SEED-1');
   expect(exportCsv).toContain('P5-E2E-IMPORTED-1');
 
@@ -95,13 +96,8 @@ test('admin inventory remains responsive with a 50k server-paginated result set'
       return {
         id,
         inventory_number: `SYNTHETIC-50K-${String(id).padStart(5, '0')}`,
-        external_id: `VO-${String(id).padStart(6, '0')}`,
         latitude: '48.7164',
         longitude: '21.2611',
-        address: index % 2 ? 'Štúrova 12, Košice' : 'Hlavná 1, Košice',
-        district: index % 2 ? 'Sídlisko Ťahanovce' : 'Staré Mesto',
-        lamp_type: 'LED 24 W',
-        status: 'active',
         created_at: '2026-10-30T10:00:00.000Z',
         updated_at: '2026-10-30T10:00:00.000Z',
       };
@@ -112,14 +108,6 @@ test('admin inventory remains responsive with a 50k server-paginated result set'
     const url = new URL(route.request().url());
     if (url.pathname === '/api/admin/auth/me') {
       await route.fulfill({ json: { success: true, data: { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin' } } });
-      return;
-    }
-    if (url.pathname === '/api/admin/street-lights/filter-options') {
-      await route.fulfill({ json: { success: true, data: {
-        lampTypes: ['LED 24 W'], districts: ['Staré Mesto', 'Sídlisko Ťahanovce'],
-        hasMissingDistrict: false, hasMoreLampTypes: false, hasMoreDistricts: false,
-        statuses: [{ value: 'active', label: 'Aktívny' }, { value: 'inactive', label: 'Neaktívny' }, { value: 'maintenance', label: 'Údržba' }],
-      } } });
       return;
     }
     if (url.pathname === '/api/admin/street-lights') {

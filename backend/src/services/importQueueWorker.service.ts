@@ -35,69 +35,44 @@ WITH selected AS MATERIALIZED (
    FOR UPDATE OF b, r SKIP LOCKED
 ), existing AS MATERIALIZED (
   SELECT s.batch_id, s.row_id, s.worker_token, s.uploaded_by_admin_id, s.uploaded_by_username_snapshot,
-         s.update_existing, s.payload, p.id AS point_id, p.inventory_number, p.external_id, p.geom,
-         ST_X(p.geom)::double precision AS longitude, ST_Y(p.geom)::double precision AS latitude,
-         p.address, p.district, p.lamp_type, p.status
+         s.update_existing, s.payload, p.id AS point_id, p.inventory_number, p.geom,
+         ST_X(p.geom)::double precision AS longitude, ST_Y(p.geom)::double precision AS latitude
     FROM selected s
     JOIN light_points p ON p.inventory_number COLLATE "C" = (s.payload->>'inventory_number') COLLATE "C"
    FOR UPDATE OF p
 ), inserted AS (
-  INSERT INTO light_points (inventory_number, external_id, geom, address, district, lamp_type, status)
-  SELECT s.payload->>'inventory_number', s.payload->>'external_id',
-         ST_SetSRID(ST_MakePoint((s.payload->>'longitude')::double precision, (s.payload->>'latitude')::double precision), 4326),
-         s.payload->>'address', s.payload->>'district', s.payload->>'lamp_type', COALESCE(s.payload->>'status', 'active')
+  INSERT INTO light_points (inventory_number, geom)
+  SELECT s.payload->>'inventory_number',
+         ST_SetSRID(ST_MakePoint((s.payload->>'longitude')::double precision, (s.payload->>'latitude')::double precision), 4326)
     FROM selected s
    WHERE NOT EXISTS (SELECT 1 FROM existing e WHERE e.row_id = s.row_id)
-  RETURNING id, inventory_number, external_id, ST_X(geom)::double precision AS longitude,
-            ST_Y(geom)::double precision AS latitude, address, district, lamp_type, status
+  RETURNING id, inventory_number, ST_X(geom)::double precision AS longitude,
+            ST_Y(geom)::double precision AS latitude
 ), updated AS (
   UPDATE light_points p
-     SET inventory_number = e.payload->>'inventory_number',
-         external_id = CASE WHEN (e.payload->'present') ? 'external_id' THEN e.payload->>'external_id' ELSE p.external_id END,
-         geom = ST_SetSRID(ST_MakePoint((e.payload->>'longitude')::double precision, (e.payload->>'latitude')::double precision), 4326),
-         address = CASE WHEN (e.payload->'present') ? 'address' THEN e.payload->>'address' ELSE p.address END,
-         district = CASE WHEN (e.payload->'present') ? 'district' THEN e.payload->>'district' ELSE p.district END,
-         lamp_type = CASE WHEN (e.payload->'present') ? 'lamp_type' THEN e.payload->>'lamp_type' ELSE p.lamp_type END,
-         status = CASE WHEN (e.payload->'present') ? 'status' THEN e.payload->>'status' ELSE p.status END,
+     SET geom = ST_SetSRID(ST_MakePoint((e.payload->>'longitude')::double precision, (e.payload->>'latitude')::double precision), 4326),
          updated_at = NOW()
     FROM existing e
    WHERE p.id = e.point_id AND e.update_existing
-     AND (p.inventory_number IS DISTINCT FROM e.payload->>'inventory_number'
-       OR p.external_id IS DISTINCT FROM CASE WHEN (e.payload->'present') ? 'external_id' THEN e.payload->>'external_id' ELSE p.external_id END
-       OR ST_X(p.geom)::double precision IS DISTINCT FROM (e.payload->>'longitude')::double precision
-       OR ST_Y(p.geom)::double precision IS DISTINCT FROM (e.payload->>'latitude')::double precision
-       OR p.address IS DISTINCT FROM CASE WHEN (e.payload->'present') ? 'address' THEN e.payload->>'address' ELSE p.address END
-       OR p.district IS DISTINCT FROM CASE WHEN (e.payload->'present') ? 'district' THEN e.payload->>'district' ELSE p.district END
-       OR p.lamp_type IS DISTINCT FROM CASE WHEN (e.payload->'present') ? 'lamp_type' THEN e.payload->>'lamp_type' ELSE p.lamp_type END
-       OR p.status IS DISTINCT FROM CASE WHEN (e.payload->'present') ? 'status' THEN e.payload->>'status' ELSE p.status END)
-  RETURNING p.id, p.inventory_number, p.external_id, ST_X(p.geom)::double precision AS longitude,
-            ST_Y(p.geom)::double precision AS latitude, p.address, p.district, p.lamp_type, p.status
+     AND (ST_X(p.geom)::double precision IS DISTINCT FROM (e.payload->>'longitude')::double precision
+       OR ST_Y(p.geom)::double precision IS DISTINCT FROM (e.payload->>'latitude')::double precision)
+  RETURNING p.id, p.inventory_number, ST_X(p.geom)::double precision AS longitude,
+            ST_Y(p.geom)::double precision AS latitude
 ), audit AS (
   INSERT INTO inventory_audit_events
     (actor_admin_id, actor_username_snapshot, entity_id_snapshot, inventory_number_snapshot, action, import_batch_id, changed_fields)
   SELECT s.uploaded_by_admin_id, s.uploaded_by_username_snapshot, c.id, c.inventory_number, 'create', s.batch_id,
          jsonb_strip_nulls(jsonb_build_object(
            'inventory_number', jsonb_build_object('before', NULL::text, 'after', c.inventory_number),
-           'external_id', jsonb_build_object('before', NULL::text, 'after', c.external_id),
            'longitude', jsonb_build_object('before', NULL::double precision, 'after', c.longitude),
-           'latitude', jsonb_build_object('before', NULL::double precision, 'after', c.latitude),
-           'address', jsonb_build_object('before', NULL::text, 'after', c.address),
-           'district', jsonb_build_object('before', NULL::text, 'after', c.district),
-           'lamp_type', jsonb_build_object('before', NULL::text, 'after', c.lamp_type),
-           'status', jsonb_build_object('before', NULL::text, 'after', c.status)))
+           'latitude', jsonb_build_object('before', NULL::double precision, 'after', c.latitude)))
     FROM inserted c
     JOIN selected s ON c.inventory_number = s.payload->>'inventory_number'
   UNION ALL
   SELECT e.uploaded_by_admin_id, e.uploaded_by_username_snapshot, u.id, u.inventory_number, 'update', e.batch_id,
          jsonb_strip_nulls(jsonb_build_object(
-           'inventory_number', CASE WHEN e.inventory_number IS DISTINCT FROM u.inventory_number THEN jsonb_build_object('before', e.inventory_number, 'after', u.inventory_number) END,
-           'external_id', CASE WHEN e.external_id IS DISTINCT FROM u.external_id THEN jsonb_build_object('before', e.external_id, 'after', u.external_id) END,
            'longitude', CASE WHEN e.longitude IS DISTINCT FROM u.longitude THEN jsonb_build_object('before', e.longitude, 'after', u.longitude) END,
-           'latitude', CASE WHEN e.latitude IS DISTINCT FROM u.latitude THEN jsonb_build_object('before', e.latitude, 'after', u.latitude) END,
-           'address', CASE WHEN e.address IS DISTINCT FROM u.address THEN jsonb_build_object('before', e.address, 'after', u.address) END,
-           'district', CASE WHEN e.district IS DISTINCT FROM u.district THEN jsonb_build_object('before', e.district, 'after', u.district) END,
-           'lamp_type', CASE WHEN e.lamp_type IS DISTINCT FROM u.lamp_type THEN jsonb_build_object('before', e.lamp_type, 'after', u.lamp_type) END,
-           'status', CASE WHEN e.status IS DISTINCT FROM u.status THEN jsonb_build_object('before', e.status, 'after', u.status) END))
+           'latitude', CASE WHEN e.latitude IS DISTINCT FROM u.latitude THEN jsonb_build_object('before', e.latitude, 'after', u.latitude) END))
     FROM updated u
     JOIN existing e ON e.point_id = u.id
   RETURNING id
@@ -112,7 +87,7 @@ WITH selected AS MATERIALIZED (
          CASE WHEN e.update_existing THEN 'unchanged' ELSE 'skipped' END::text,
          e.point_id,
          CASE WHEN e.update_existing THEN NULL::varchar ELSE 'existing_update_disabled'::varchar END,
-         CASE WHEN e.update_existing THEN NULL::text ELSE 'Existing inventory number was left unchanged'::text END
+         CASE WHEN e.update_existing THEN NULL::text ELSE 'Existujúci svetelný bod ostal bez zmeny'::text END
     FROM existing e
    WHERE NOT EXISTS (SELECT 1 FROM updated u WHERE u.id = e.point_id)
 ), marked AS (

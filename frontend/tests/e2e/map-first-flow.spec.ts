@@ -2,12 +2,7 @@ import { expect, markRequestIntercepted, test } from './fixtures';
 import type { Page, TestInfo } from '@playwright/test';
 
 const API_LIGHT_POINTS = 'http://127.0.0.1:5000/api/light-points';
-const API_TARGET_VALIDATION = 'http://127.0.0.1:5000/api/reports/target-validation';
 
-function expectTargetValidationPosts(requestLedger: Parameters<typeof markRequestIntercepted>[0], count: number) {
-  expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname))
-    .toEqual(Array.from({ length: count }, () => '/api/reports/target-validation'));
-}
 async function expectReportDraftUrl(page: Page, expectedStep: 1 | 2 | 3) {
   await expect.poll(() => {
     const url = new URL(page.url());
@@ -27,19 +22,6 @@ async function returnPoints(page: Page, points: Array<Record<string, unknown>>, 
       contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({ success: true, data: points }),
-    });
-  });
-  await returnTargetValidation(page, requestLedger);
-}
-
-async function returnTargetValidation(page: Page, requestLedger: Parameters<typeof markRequestIntercepted>[0]) {
-  await page.route(API_TARGET_VALIDATION, async (route) => {
-    markRequestIntercepted(requestLedger, route.request());
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify({ success: true, data: { valid: true } }),
     });
   });
 }
@@ -94,33 +76,6 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
   expect(result!.bottomHeight).toBeLessThan(150);
 }
 
-async function assertResumeLayout(page: Page, viewportWidth: number) {
-  const result = await page.evaluate(() => {
-    const resume = document.querySelector<HTMLElement>('[data-testid="resume-target-confirmation"]');
-    const attribution = document.querySelector<HTMLElement>('.leaflet-control-attribution');
-    if (!resume || !attribution) return null;
-    const box = (element: HTMLElement) => {
-      const rect = element.getBoundingClientRect();
-      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
-    };
-    const r = box(resume);
-    const a = box(attribution);
-    return {
-      resume: r,
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: document.documentElement.clientWidth,
-      centerOffset: Math.abs((r.left + r.right) / 2 - document.documentElement.clientWidth / 2),
-      overlapsAttribution: r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top,
-    };
-  });
-
-  expect(result).not.toBeNull();
-  expect(result!.documentWidth).toBeLessThanOrEqual(result!.viewportWidth);
-  expect(result!.resume.right).toBeLessThanOrEqual(viewportWidth);
-  expect(result!.centerOffset).toBeLessThanOrEqual(1);
-  expect(result!.overlapsAttribution).toBe(false);
-}
-
 test('fullscreen map is minimal, localized, and renders accessible provider attribution', async ({ page, requestLedger }, testInfo) => {
   await returnPoints(page, [], requestLedger);
   await page.setViewportSize({ width: 1365, height: 900 });
@@ -128,11 +83,12 @@ test('fullscreen map is minimal, localized, and renders accessible provider attr
   await page.goto('/map');
 
   await expect(page.getByRole('region', { name: 'Mapa Košíc a evidovaných svetelných bodov' })).toBeVisible();
-  await expect(page.getByText('Vyberte evidovaný svetelný bod alebo kliknite na mapu a označte vlastné miesto.')).toBeVisible();
+  await expect(page.getByText('Vyberte svetelný bod na mape a nahláste jeho poruchu.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Slovenčina' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Angličtina' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Pokračovať bez výberu bodu na mape' })).toBeVisible();
+  // The only report target is a recorded lamp: no manual / custom-location path exists.
+  await expect(page.getByRole('button', { name: /Pokračovať bez výberu|Otvoriť formulár/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Evidované svetelné body|Recorded light points/ })).toHaveCount(0);
   await expect(page.locator('details')).toHaveCount(0);
   await expect(page.getByLabel('Zemepisná šírka')).toHaveCount(0);
@@ -170,43 +126,29 @@ test('mobile map controls fit at 390×844 and 320×700 in both themes without co
   await attachVisual(page, testInfo, 'map-mobile-320-dark');
   await page.getByRole('button', { name: 'Angličtina' }).click();
   await expect(page.getByRole('region', { name: 'Map of Košice and recorded street lights' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue without selecting a point on the map' })).toBeVisible();
+  await expect(page.getByText('Select a street light on the map to report its fault.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('known light point requires confirmation, and language/theme switching preserves the report target', async ({ page, requestLedger }) => {
-  await returnPoints(page, [{
-    id: 31,
-    inventory_number: 'SYNTHETIC-LP-31',
-    external_id: null,
-    latitude: 48.7164,
-    longitude: 21.2611,
-    address: 'Synthetic Street',
-    district: 'Synthetic',
-    lamp_type: 'LED',
-    status: 'active',
-  }], requestLedger);
-  await page.route(`${API_LIGHT_POINTS}/31`, async (route) => {
+const LAMP_42 = { id: 42, inventory_number: 'SYNTHETIC-LP-42', latitude: 48.7164, longitude: 21.2611 };
+
+async function returnLamp(page: Page, point: { id: number; inventory_number: string; latitude: number; longitude: number },
+  requestLedger: Parameters<typeof markRequestIntercepted>[0]) {
+  await page.route(`${API_LIGHT_POINTS}/${point.id}`, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify({ success: true, data: {
-        id: 31,
-        inventory_number: 'SYNTHETIC-LP-31',
-        external_id: null,
-        latitude: 48.7164,
-        longitude: 21.2611,
-        address: 'Synthetic Street',
-        district: 'Synthetic',
-        lamp_type: 'LED',
-        status: 'active',
-      } }),
+      body: JSON.stringify({ success: true, data: point }),
     });
   });
-  await returnTargetValidation(page, requestLedger);
+}
+
+test('clicking a lamp goes straight to the form, and language/theme switching keeps the chosen lamp', async ({ page, requestLedger }) => {
+  await returnPoints(page, [{ ...LAMP_42, id: 31, inventory_number: 'SYNTHETIC-LP-31' }], requestLedger);
+  await returnLamp(page, { ...LAMP_42, id: 31, inventory_number: 'SYNTHETIC-LP-31' }, requestLedger);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/map');
   await page.getByRole('button', { name: 'Angličtina' }).click();
@@ -216,123 +158,22 @@ test('known light point requires confirmation, and language/theme switching pres
   await expect(page.locator('.leaflet-tile').first()).toHaveAttribute('src', /\/tiles\/dark\//);
   await expect(page.locator('.light-point-marker')).toBeVisible();
   await page.locator('.light-point-marker').click();
-  await expect(page.locator('.lightPointPopup')).toContainText('Synthetic Street');
+  // The popup carries the city's lamp ID and one action; no address, type or status.
+  await expect(page.locator('.lightPointPopup')).toContainText('SYNTHETIC-LP-31');
+  await expect(page.locator('.lightPointPopup')).not.toContainText(/address|LED|active/i);
   await page.locator('.lightPointPopupButton').click();
-  const dialog = page.getByRole('dialog', { name: 'Confirm report location' });
-  await expect(dialog).toContainText('SYNTHETIC-LP-31');
-  await page.getByRole('button', { name: 'Confirm location' }).click();
+  // No confirmation dialog: the form opens directly with the lamp preselected.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectReportDraftUrl(page, 1);
   await expect(page.getByRole('heading', { name: 'Public lighting fault report form' })).toBeVisible();
-  await expect(page.locator('#detailDescription')).toHaveValue('Inventory number: SYNTHETIC-LP-31');
-  expectTargetValidationPosts(requestLedger, 1);
+  await expect(page.getByTestId('selected-lamp')).toContainText('SYNTHETIC-LP-31');
+  await expect(page.locator('#detailDescription')).toHaveValue('');
+  expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
 });
 
-test('the real browser API accepts Košice coordinates and rejects a point outside the committed polygon', async ({ page, requestLedger }) => {
-  await page.goto('/map');
-
-  const results = await page.evaluate(async () => {
-    const validate = async (latitude: number, longitude: number) => {
-      const response = await fetch('http://127.0.0.1:5000/api/reports/target-validation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetKind: 'custom', latitude, longitude }),
-      });
-      return { status: response.status, body: await response.json() };
-    };
-    return {
-      inside: await validate(48.7164, 21.2611),
-      outside: await validate(48.7164, 22),
-    };
-  });
-
-  expect(results.inside).toEqual({ status: 200, body: { success: true, data: { valid: true } } });
-  expect(results.outside).toMatchObject({ status: 422, body: { success: false, code: 'outside_service_area' } });
-  expectTargetValidationPosts(requestLedger, 2);
-  expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
-});
-
-test('real browser geolocation is validated against Košice before a device target can be confirmed', async ({ page, requestLedger }) => {
-  await page.context().grantPermissions(['geolocation'], { origin: 'http://127.0.0.1:5173' });
-  await page.context().setGeolocation({ latitude: 48.6972647672, longitude: 21.2644255873, accuracy: 25 });
-  await page.goto('/map');
-
-  const deviceMarker = page.locator('.device-location-marker');
-  await expect(deviceMarker).toBeVisible();
-  await deviceMarker.click();
-  const confirmation = page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' });
-  await expect(confirmation).toBeVisible();
-  await expect(confirmation).toContainText('48.697265, 21.264426');
-  await page.getByRole('button', { name: 'Zrušiť' }).click();
-
-  await page.context().setGeolocation({ latitude: 48.7164, longitude: 22, accuracy: 25 });
-  await page.reload();
-  await expect(deviceMarker).toBeVisible();
-  await deviceMarker.click();
-  await expect(page.getByRole('alert')).toContainText('mimo územia Košíc');
-  await expect(confirmation).toHaveCount(0);
-  expectTargetValidationPosts(requestLedger, 2);
-  expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
-});
-
-test('device location can be retried after browser permission changes from denied to granted', async ({ page, requestLedger }) => {
-  const origin = 'http://127.0.0.1:5173';
-  await page.context().grantPermissions([], { origin });
-  await page.goto('/map');
-
-  const recenter = page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' });
-  await expect(recenter).toBeEnabled();
-  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toBeVisible();
-  await recenter.click();
-
-  await page.context().grantPermissions(['geolocation'], { origin });
-  await page.context().setGeolocation({ latitude: 48.6972647672, longitude: 21.2644255873, accuracy: 25 });
-  await recenter.click();
-  await expect(page.locator('.device-location-marker')).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => {
-    const map = document.querySelector('.leaflet-container')?.getBoundingClientRect();
-    const marker = document.querySelector('.device-location-marker')?.getBoundingClientRect();
-    if (!map || !marker) return Number.POSITIVE_INFINITY;
-    const mapCenterX = map.left + map.width / 2;
-    const mapCenterY = map.top + map.height / 2;
-    const markerCenterX = marker.left + marker.width / 2;
-    const markerCenterY = marker.top + marker.height / 2;
-    return Math.hypot(markerCenterX - mapCenterX, markerCenterY - mapCenterY);
-  })).toBeLessThan(5);
-  expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
-});
-
-test('known points remain selectable from map markers without a permanent point list', async ({ page, requestLedger }) => {
-  await returnPoints(page, [{
-    id: 42,
-    inventory_number: 'SYNTHETIC-LP-42',
-    external_id: null,
-    latitude: 48.7164,
-    longitude: 21.2611,
-    address: 'Synthetic Keyboard Street',
-    district: 'Synthetic',
-    lamp_type: 'LED',
-    status: 'active',
-  }], requestLedger);
-  await page.route(`${API_LIGHT_POINTS}/42`, async (route) => {
-    markRequestIntercepted(requestLedger, route.request());
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify({ success: true, data: {
-        id: 42,
-        inventory_number: 'SYNTHETIC-LP-42',
-        external_id: null,
-        latitude: 48.7164,
-        longitude: 21.2611,
-        address: 'Synthetic Keyboard Street',
-        district: 'Synthetic',
-        lamp_type: 'LED',
-        status: 'active',
-      } }),
-    });
-  });
+test('lamps remain selectable from map markers by keyboard without a permanent point list', async ({ page, requestLedger }) => {
+  await returnPoints(page, [LAMP_42], requestLedger);
+  await returnLamp(page, LAMP_42, requestLedger);
   await page.goto('/map');
   await expect(page.getByRole('button', { name: /Evidované svetelné body|Recorded light points/ })).toHaveCount(0);
   const marker = page.locator('.light-point-marker');
@@ -343,261 +184,67 @@ test('known points remain selectable from map markers without a permanent point 
   const selectPoint = page.getByRole('button', { name: 'Vybrať tento svetelný bod', exact: true });
   await expect(selectPoint).toBeVisible();
   await selectPoint.click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog')).toContainText('Synthetic Keyboard Street');
-  await expect(page.getByRole('button', { name: 'Potvrdiť miesto' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(selectPoint).toBeFocused();
-  expectTargetValidationPosts(requestLedger, 1);
-  expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
-});
-
-test('outside target has no candidate marker or confirmation, then a later valid selection recovers', async ({ page, requestLedger }) => {
-  await returnPoints(page, [], requestLedger);
-  let attempt = 0;
-  const submittedBodies: unknown[] = [];
-  await page.route(API_TARGET_VALIDATION, async (route) => {
-    markRequestIntercepted(requestLedger, route.request());
-    attempt += 1;
-    submittedBodies.push(route.request().postDataJSON());
-    await route.fulfill({
-      status: attempt === 1 ? 422 : 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: attempt === 1
-        ? JSON.stringify({ success: false, code: 'outside_service_area', message: 'Selected coordinates are outside the service area.' })
-        : JSON.stringify({ success: true, data: { valid: true } }),
-    });
-  });
-  await page.goto('/map');
-  const map = page.locator('.leaflet-container');
-  const bounds = await map.boundingBox();
-  expect(bounds).not.toBeNull();
-
-  await page.mouse.click(bounds!.x + bounds!.width * 0.5, bounds!.y + bounds!.height * 0.45);
-  await expect(page.getByRole('alert')).toContainText('Toto miesto je mimo územia Košíc. Vyberte miesto v meste.');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.custom-location-marker')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Pokračovať bez výberu bodu na mape' })).toBeVisible();
-
-  await page.mouse.click(bounds!.x + bounds!.width * 0.72, bounds!.y + bounds!.height * 0.4);
-  const dialog = page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' });
-  await expect(dialog).toBeVisible();
-  await expect(page.locator('.custom-location-marker')).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Potvrdiť miesto' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-
-  expect(submittedBodies).toHaveLength(2);
-  expect(submittedBodies).toEqual([
-    expect.objectContaining({ targetKind: 'custom' }),
-    expect.objectContaining({ targetKind: 'custom' }),
-  ]);
-  expectTargetValidationPosts(requestLedger, 2);
-  expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
-});
-
-test('custom candidate can be hidden for map inspection, resumed, and confirmed at desktop and mobile sizes', async ({ page, requestLedger }) => {
-  await returnPoints(page, [], requestLedger);
-  for (const viewport of [
-    { width: 1365, height: 900 },
-    { width: 320, height: 700 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport);
-    await page.goto('/map');
-    const map = page.locator('.leaflet-container');
-    const bounds = await map.boundingBox();
-    expect(bounds).not.toBeNull();
-    await page.mouse.click(bounds!.x + bounds!.width * 0.68, bounds!.y + bounds!.height * 0.5);
-
-    const dialog = page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' });
-    await expect(dialog).toBeVisible();
-    const dialogHeight = await dialog.evaluate((element) => element.getBoundingClientRect().height);
-    expect(dialogHeight).toBeLessThan(viewport.height * 0.5);
-    const cancel = page.getByRole('button', { name: 'Zrušiť' });
-    const hide = page.getByRole('button', { name: 'Skryť a prezrieť mapu' });
-    const confirm = page.getByRole('button', { name: 'Potvrdiť miesto' });
-    await expect(cancel).toBeVisible();
-    await expect(hide).toBeVisible();
-    await expect(confirm).toBeVisible();
-    if (viewport.width <= 576) {
-      const [dialogBounds, cancelBounds, hideBounds, confirmBounds] = await Promise.all([
-        dialog.boundingBox(),
-        cancel.boundingBox(),
-        hide.boundingBox(),
-        confirm.boundingBox(),
-      ]);
-      expect(dialogBounds).not.toBeNull();
-      expect(cancelBounds).not.toBeNull();
-      expect(hideBounds).not.toBeNull();
-      expect(confirmBounds).not.toBeNull();
-      expect(dialogBounds!.y).toBeGreaterThanOrEqual(0);
-      expect(dialogBounds!.y + dialogBounds!.height).toBeLessThanOrEqual(viewport.height);
-      expect(confirmBounds!.y + confirmBounds!.height)
-        .toBeLessThanOrEqual(dialogBounds!.y + dialogBounds!.height);
-      expect(Math.abs(cancelBounds!.y - hideBounds!.y)).toBeLessThan(2);
-      expect(confirmBounds!.y).toBeGreaterThan(hideBounds!.y);
-      expect(confirmBounds!.width).toBeGreaterThan(hideBounds!.width);
-      const dialogScroll = await dialog.evaluate((element) => ({
-        scrollHeight: element.scrollHeight,
-        clientHeight: element.clientHeight,
-      }));
-      expect(dialogScroll.scrollHeight - dialogScroll.clientHeight).toBeLessThanOrEqual(1);
-    }
-    await page.getByRole('button', { name: 'Skryť a prezrieť mapu' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('.custom-location-marker')).toBeVisible();
-    const resume = page.getByRole('button', { name: 'Pokračovať s vybraným miestom' });
-    await expect(resume).toBeVisible();
-    await assertResumeLayout(page, viewport.width);
-
-    // The map is usable while the confirmation is hidden; zooming does not replace its candidate.
-    await page.getByRole('button', { name: 'Priblížiť mapu' }).click();
-    await expect(page.locator('.custom-location-marker')).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    if (viewport.width === 320) {
-      await page.getByRole('button', { name: 'Angličtina' }).click();
-      await expect(page.getByRole('button', { name: 'Continue with selected location' })).toBeVisible();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Slovak' }).click();
-      await expect(page.getByRole('button', { name: 'Pokračovať s vybraným miestom' })).toBeVisible();
-    }
-
-    await page.getByRole('button', { name: 'Pokračovať s vybraným miestom' }).click();
-    await expect(page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' })).toContainText('48.');
-    await expect(page.getByRole('button', { name: 'Potvrdiť miesto' })).toBeFocused();
-    await page.getByRole('button', { name: 'Potvrdiť miesto' }).click();
-    await expectReportDraftUrl(page, 1);
-    await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
-  }
-});
-
-test('empty map click and device marker are separate explicit report targets', async ({ page, requestLedger }) => {
-  await returnPoints(page, [], requestLedger);
-  await page.context().grantPermissions(['geolocation'], { origin: 'http://127.0.0.1:5173' });
-  await page.context().setGeolocation({ latitude: 48.715, longitude: 21.26, accuracy: 40 });
-  await page.goto('/map');
-  await expect(page.locator('.device-location-marker')).toBeVisible();
-  await page.locator('.device-location-marker').click();
-  await expect(page.getByRole('dialog')).toContainText('až po tomto potvrdení');
-  await page.getByRole('button', { name: 'Skryť a prezrieť mapu' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.device-location-marker')).toBeVisible();
-  await page.getByRole('button', { name: 'Pokračovať s vybraným miestom' }).click();
-  await expect(page.getByRole('dialog')).toContainText('až po tomto potvrdení');
-  await page.getByRole('button', { name: 'Potvrdiť miesto' }).click();
   await expectReportDraftUrl(page, 1);
-  await expect(page.getByText('Výslovne ste vybrali polohu zariadenia ako cieľ hlásenia.')).toBeVisible();
-
-  await page.goto('/map');
-  const map = page.locator('.leaflet-container');
-  const bounds = await map.boundingBox();
-  expect(bounds).not.toBeNull();
-  await page.mouse.click(bounds!.x + bounds!.width * 0.78, bounds!.y + bounds!.height * 0.38);
-  const customDialog = page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' });
-  await expect(customDialog).toBeVisible();
-  await page.mouse.click(bounds!.x + 5, bounds!.y + 5);
-  await expect(customDialog).toHaveCount(0);
-  await expect(page.locator('.custom-location-marker')).toBeVisible();
-  await page.getByRole('button', { name: 'Pokračovať s vybraným miestom' }).click();
-  await expect(customDialog).toBeVisible();
-  await page.getByRole('button', { name: 'Zrušiť' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.custom-location-marker')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Pokračovať bez výberu bodu na mape' }).click();
-  await expect(page.getByRole('dialog')).toContainText('Lokalitu a bližší popis zadáte vo formulári.');
-  await page.getByRole('button', { name: 'Potvrdiť miesto' }).click();
-  await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
-  await expect(page.getByText('Miesto hlásenia zadáte ručne vo formulári.')).toBeVisible();
-  expectTargetValidationPosts(requestLedger, 2);
+  await expect(page.getByTestId('selected-lamp')).toContainText('SYNTHETIC-LP-42');
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('local-dev recenter moves only the viewport and preserves a hidden custom target', async ({ page, requestLedger }) => {
+test('clicking an empty map area does not create a report target', async ({ page, requestLedger }) => {
   await returnPoints(page, [], requestLedger);
-  await page.context().grantPermissions(['geolocation'], { origin: 'http://127.0.0.1:5173' });
-  await page.context().setGeolocation({ latitude: 48.7164, longitude: 21.2611, accuracy: 20 });
   await page.goto('/map');
-  await expect(page.locator('.device-location-marker')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' })).toBeEnabled();
-
-  const map = page.locator('.leaflet-container');
-  const bounds = await map.boundingBox();
+  const bounds = await page.locator('.leaflet-container').boundingBox();
   expect(bounds).not.toBeNull();
   await page.mouse.click(bounds!.x + bounds!.width * 0.78, bounds!.y + bounds!.height * 0.38);
-  const dialog = page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' });
-  await expect(dialog).toBeVisible();
-  const candidateText = await dialog.textContent();
-  await page.getByRole('button', { name: 'Skryť a prezrieť mapu' }).click();
-  await expect(page.getByRole('button', { name: 'Pokračovať s vybraným miestom' })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' }).click();
-  await expect(page.getByRole('button', { name: 'Pokračovať s vybraným miestom' })).toBeVisible();
-  await page.getByRole('button', { name: 'Pokračovať s vybraným miestom' }).click();
-  await expect(dialog).toHaveText(candidateText ?? '');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/map$/);
-  expectTargetValidationPosts(requestLedger, 1);
+  expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
+});
+
+test('device location can be retried after browser permission changes from denied to granted and only recenters', async ({ page, requestLedger }) => {
+  const origin = 'http://127.0.0.1:5173';
+  await returnPoints(page, [], requestLedger);
+  await page.context().grantPermissions([], { origin });
+  await page.goto('/map');
+
+  const recenter = page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' });
+  await expect(recenter).toBeEnabled();
+  // Nothing is requested on entry, so a blocked permission is not reported until the visitor taps.
+  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toHaveCount(0);
+  await recenter.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toBeVisible();
+
+  await page.context().grantPermissions(['geolocation'], { origin });
+  await page.context().setGeolocation({ latitude: 48.6972647672, longitude: 21.2644255873, accuracy: 25 });
+  await recenter.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toHaveCount(0);
+  // The device position moves the viewport and is drawn as a dot, but it is never a target or a dialog.
+  await expect(page.locator('.device-location-marker')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('light-point request failure is a compact warning and keeps custom/manual paths available', async ({ page, requestLedger }) => {
+test('lamp request failure is a compact warning and no manual report path is offered', async ({ page, requestLedger }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route(API_LIGHT_POINTS, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"success":false}' });
   });
-  await returnTargetValidation(page, requestLedger);
   await page.goto('/map');
-  const warning = page.getByRole('status').filter({ hasText: 'Evidované svetelné body sú momentálne nedostupné' });
-  await expect(warning).toContainText('Miesto môžete označiť priamo na mape');
+  const warning = page.getByRole('status').filter({ hasText: 'Svetelné body sa teraz nepodarilo načítať' });
+  await expect(warning).toBeVisible();
   const warningHeight = await warning.evaluate((element) => element.getBoundingClientRect().height);
   expect(warningHeight).toBeLessThan(80);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Vybrať evidovaný svetelný bod/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Otvoriť formulár|Pokračovať bez výberu/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Angličtina' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Recorded light points are temporarily unavailable' }))
-    .toContainText('You can still mark a location directly on the map');
-  await page.getByRole('button', { name: 'Slovak' }).click();
-  const mapBounds = await page.locator('.leaflet-container').boundingBox();
-  expect(mapBounds).not.toBeNull();
-  await page.mouse.click(mapBounds!.x + mapBounds!.width * 0.78, mapBounds!.y + mapBounds!.height * 0.38);
-  await expect(page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' })).toBeVisible();
-  await page.getByRole('button', { name: 'Zrušiť' }).click();
-  await page.getByRole('button', { name: 'Pokračovať bez výberu bodu na mape' }).click();
-  await page.getByRole('button', { name: 'Potvrdiť miesto' }).click();
-  await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
-  expectTargetValidationPosts(requestLedger, 1);
+  await expect(page.getByRole('status').filter({ hasText: 'The street lights could not be loaded right now' })).toBeVisible();
+  expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('geolocation denial keeps custom map selection and manual form fallback available', async ({ page, requestLedger }) => {
-  await returnPoints(page, [], requestLedger);
-  await page.context().grantPermissions([], { origin: 'http://127.0.0.1:5173' });
-  await page.goto('/map');
-
-  await expect(page.getByText('Poloha nie je povolená.', { exact: true })).toBeVisible();
-  const continueWithoutMap = page.getByRole('button', { name: 'Pokračovať bez výberu bodu na mape' });
-  await expect(continueWithoutMap).toBeVisible();
-
-  const mapBounds = await page.locator('.leaflet-container').boundingBox();
-  expect(mapBounds).not.toBeNull();
-  await page.mouse.click(mapBounds!.x + mapBounds!.width * 0.7, mapBounds!.y + mapBounds!.height * 0.4);
-  await expect(page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' })).toBeVisible();
-  await page.getByRole('button', { name: 'Zrušiť' }).click();
-  await expect(continueWithoutMap).toBeVisible();
-
-  await continueWithoutMap.click();
-  await page.getByRole('button', { name: 'Potvrdiť miesto' }).click();
-  await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
-  expectTargetValidationPosts(requestLedger, 1);
-});
-
-test('unavailable map shows a direct manual form action without an inventory-search panel', async ({ page, requestLedger }) => {
-  await returnPoints(page, [], requestLedger);
+test('unavailable map offers a lamp-number search instead of a manual form', async ({ page, requestLedger }) => {
+  await returnPoints(page, [LAMP_42, { ...LAMP_42, id: 43, inventory_number: 'SOL 001, Aténska' }], requestLedger);
+  await returnLamp(page, LAMP_42, requestLedger);
   await page.route((url) => url.hostname === 'synthetic.invalid', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.abort('failed');
@@ -605,60 +252,24 @@ test('unavailable map shows a direct manual form action without an inventory-sea
   await page.goto('/map');
 
   await expect(page.getByRole('heading', { name: 'Mapa momentálne nie je dostupná' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: /Hľadať podľa adresy alebo inventárneho čísla/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Otvoriť formulár a zadať miesto ručne' }).click();
-  await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Otvoriť formulár a zadať miesto ručne/ })).toHaveCount(0);
+  const search = page.getByRole('searchbox', { name: 'Hľadať podľa čísla svetelného bodu' });
+  await expect(search).toBeVisible();
+  await search.fill('LP-42');
+  await page.getByRole('button', { name: 'SYNTHETIC-LP-42' }).click();
+  await expectReportDraftUrl(page, 1);
+  await expect(page.getByTestId('selected-lamp')).toContainText('SYNTHETIC-LP-42');
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
 });
 
-test('touch selection on the map offers confirmation and cancel without committing a target', async ({ page, requestLedger }) => {
-  await returnPoints(page, [], requestLedger);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/map');
-  const map = page.locator('.leaflet-container');
-  const bounds = await map.boundingBox();
-  expect(bounds).not.toBeNull();
-  await page.touchscreen.tap(bounds!.x + bounds!.width * 0.8, bounds!.y + bounds!.height * 0.38);
-  await expect(page.getByRole('dialog', { name: 'Potvrďte miesto hlásenia' })).toBeVisible();
-  await page.getByRole('button', { name: 'Zrušiť' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/map$/);
-  expectTargetValidationPosts(requestLedger, 1);
-});
-
-test('known point → confirmation → bilingual form → local simulated result stays on the local sink', async ({ page, requestLedger }) => {
-  const point = {
-    id: 73,
-    inventory_number: 'SYNTHETIC-FULL-FLOW-73',
-    external_id: null,
-    latitude: 48.7164,
-    longitude: 21.2611,
-    address: 'Synthetic Full Flow Street',
-    district: 'Synthetic',
-    lamp_type: 'LED',
-    status: 'active',
-  };
-  await page.route(API_LIGHT_POINTS, async (route) => {
-    markRequestIntercepted(requestLedger, route.request());
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify({ success: true, data: [point] }),
-    });
-  });
-  await returnTargetValidation(page, requestLedger);
-  await page.route(`${API_LIGHT_POINTS}/73`, async (route) => {
-    markRequestIntercepted(requestLedger, route.request());
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify({ success: true, data: point }),
-    });
-  });
+test('lamp → bilingual form → local simulated result stays on the local sink', async ({ page, requestLedger }) => {
+  const point = { id: 73, inventory_number: 'SYNTHETIC-FULL-FLOW-73', latitude: 48.7164, longitude: 21.2611 };
+  await returnPoints(page, [point], requestLedger);
+  await returnLamp(page, point, requestLedger);
+  let localPayload = '';
   await page.route('http://127.0.0.1:5000/api/dev/ausemio-test-submit', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
+    localPayload = route.request().postData() ?? '';
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -677,16 +288,11 @@ test('known point → confirmation → bilingual form → local simulated result
   await page.getByRole('button', { name: 'Angličtina' }).click();
   await page.locator('.light-point-marker').click();
   await page.locator('.lightPointPopupButton').click();
-  await expect(page.getByRole('dialog', { name: 'Confirm report location' })).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm location' }).click();
 
   await expect(page.getByRole('heading', { name: 'Public lighting fault report form' })).toBeVisible();
   await expect(page.getByText('Form submission language: English (en)')).toBeVisible();
-  await expect(page.locator('#detailDescription')).toHaveValue('Inventory number: SYNTHETIC-FULL-FLOW-73');
-  await page.getByRole('combobox', { name: 'Street / fault location / locality *' }).fill('Jarna');
-  await page.getByRole('option', { name: 'Jarná', exact: true }).click();
-  await page.getByLabel('Additional description / landmark / pole number').fill('Synthetic full-flow details.');
-  await page.getByRole('radio', { name: 'Beside the block' }).check();
+  await expect(page.getByTestId('selected-lamp')).toContainText('SYNTHETIC-FULL-FLOW-73');
+  await page.getByLabel('Fault description (optional)').fill('Synthetic full-flow details.');
   await page.getByRole('radio', { name: 'Damaged pole' }).check();
   await page.getByLabel('Phone number *').fill('+421901234567');
   await page.getByRole('button', { name: 'Next' }).click();
@@ -699,22 +305,11 @@ test('known point → confirmation → bilingual form → local simulated result
   await page.getByRole('button', { name: 'Send to local test endpoint' }).click();
   const response = await responsePromise;
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({
-    success: true,
-    status: 'local_test_received',
-    duplicate: false,
-    filesReceived: 0,
-    receiptId: '00000000-0000-4000-8000-000000000073',
-  });
+  expect(localPayload).toContain('name="lightPointId"\r\n\r\n73\r\n');
+  expect(localPayload).toContain('name="properties[detail_decription]"\r\n\r\nSynthetic full-flow details.\r\n');
   await expect(page.getByRole('heading', { name: 'LOCAL TEST / SIMULATED' })).toBeVisible();
-  await expect(page.getByText(
-    'The local test saved only the fault time, type and location metadata; no report was sent to AUSEMIO.',
-    { exact: true }
-  )).toBeVisible();
-  await expect(page.getByText(/does not establish acceptance by an external system/)).toBeVisible();
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
-    '/api/reports/target-validation',
     '/api/dev/ausemio-test-submit',
   ]);
 });

@@ -81,12 +81,12 @@ async function findAdminById(id: number): Promise<AdminUser | null> {
 export async function login(input: LoginInput, res: Response): Promise<AdminUser> {
   const row = await findAdminByUsername(input.username);
   if (!row || !row.is_active) {
-    throw new AppError(401, 'Invalid credentials');
+    throw new AppError(401, 'Nesprávne používateľské meno alebo heslo');
   }
 
   const valid = await bcrypt.compare(input.password, row.password_hash);
   if (!valid) {
-    throw new AppError(401, 'Invalid credentials');
+    throw new AppError(401, 'Nesprávne používateľské meno alebo heslo');
   }
 
   const admin: AdminUser = {
@@ -115,11 +115,11 @@ export async function refreshTokens(
   try {
     payload = jwt.verify(refreshToken, authConfig.jwtSecret) as unknown as AdminJwtPayload;
   } catch {
-    throw new AppError(401, 'Invalid refresh token');
+    throw new AppError(401, 'Neplatný obnovovací token');
   }
 
   if (payload.type !== 'refresh' || !payload.jti) {
-    throw new AppError(401, 'Invalid refresh token');
+    throw new AppError(401, 'Neplatný obnovovací token');
   }
 
   const tokenHash = hashToken(refreshToken);
@@ -136,12 +136,12 @@ export async function refreshTokens(
 
   const session = rows[0];
   if (!session || session.revoked_at || session.expires_at < new Date()) {
-    throw new AppError(401, 'Refresh session expired or revoked');
+    throw new AppError(401, 'Relácia vypršala alebo bola zrušená');
   }
 
   const admin = await findAdminById(session.admin_id);
   if (!admin) {
-    throw new AppError(401, 'Admin not found');
+    throw new AppError(401, 'Administrátor sa nenašiel');
   }
 
   await revokeSession(payload.jti);
@@ -187,7 +187,7 @@ export async function logout(
 export function verifyAccessToken(token: string): AdminJwtPayload {
   const payload = jwt.verify(token, authConfig.jwtSecret) as unknown as AdminJwtPayload;
   if (payload.type !== 'access') {
-    throw new AppError(401, 'Invalid access token');
+    throw new AppError(401, 'Neplatný prístupový token');
   }
   return payload;
 }
@@ -196,7 +196,7 @@ export async function getAdminFromAccessToken(token: string): Promise<AdminUser>
   const payload = verifyAccessToken(token);
   const admin = await findAdminById(payload.sub);
   if (!admin) {
-    throw new AppError(401, 'Admin not found');
+    throw new AppError(401, 'Administrátor sa nenašiel');
   }
   return admin;
 }

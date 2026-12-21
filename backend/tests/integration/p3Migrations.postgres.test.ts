@@ -88,7 +88,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       await installTrigramExtension(pool);
       await runMigrations(pool);
       const firstLedger = await pool.query('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
-      expect(firstLedger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+      expect(firstLedger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
       const sourceMigration = fs.readFileSync(path.resolve(process.cwd(), 'src/db/migrations/0001_initial_schema.sql'), 'utf8');
       expect(firstLedger.rows[0].checksum).toBe(migrationChecksum(sourceMigration));
       await runMigrations(pool);
@@ -101,17 +101,30 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
         `SELECT indexname FROM pg_indexes WHERE schemaname='public'
           AND indexname IN ('light_points_geom_gist_idx', 'light_points_inventory_number_trgm_idx',
                             'light_points_external_id_trgm_idx', 'light_points_address_trgm_idx',
-                            'light_points_district_trgm_idx', 'light_points_lamp_type_trgm_idx')`
+                            'light_points_district_trgm_idx', 'light_points_lamp_type_trgm_idx',
+                            'idx_light_points_status')`
       );
-      expect(indexRows).toHaveLength(6);
+      // Migration 0008 drops the indexes that depended on the removed lamp columns.
+      expect(indexRows.map((row) => row.indexname).sort()).toEqual([
+        'light_points_geom_gist_idx', 'light_points_inventory_number_trgm_idx',
+      ]);
+      const { rows: lampColumns } = await pool.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns WHERE table_name='light_points' ORDER BY column_name`
+      );
+      expect(lampColumns.map((row) => row.column_name)).toEqual(['created_at', 'geom', 'id', 'inventory_number', 'updated_at']);
+      const { rows: localityColumn } = await pool.query<{ is_nullable: string }>(
+        `SELECT is_nullable FROM information_schema.columns
+          WHERE table_name='fault_report_history' AND column_name='locality'`
+      );
+      expect(localityColumn[0].is_nullable).toBe('YES');
 
       await pool.query(
-        `INSERT INTO light_points(inventory_number, external_id, geom, status)
-         VALUES ('Café', 'duplicate-is-allowed', ST_SetSRID(ST_MakePoint(21, 48),4326), 'active'),
-                ('00123', 'duplicate-is-allowed', ST_SetSRID(ST_MakePoint(22, 49),4326), 'active'),
-                ('123', NULL, ST_SetSRID(ST_MakePoint(23, 50),4326), 'active'),
-                ('ABC', NULL, ST_SetSRID(ST_MakePoint(24, 51),4326), 'active'),
-                ('abc', NULL, ST_SetSRID(ST_MakePoint(25, 52),4326), 'active')`
+        `INSERT INTO light_points(inventory_number, geom)
+         VALUES ('Café', ST_SetSRID(ST_MakePoint(21, 48),4326)),
+                ('00123', ST_SetSRID(ST_MakePoint(22, 49),4326)),
+                ('123', ST_SetSRID(ST_MakePoint(23, 50),4326)),
+                ('ABC', ST_SetSRID(ST_MakePoint(24, 51),4326)),
+                ('abc', ST_SetSRID(ST_MakePoint(25, 52),4326))`
       );
       await expect(pool.query(
         `INSERT INTO light_points(inventory_number, geom) VALUES (' Café ', ST_SetSRID(ST_MakePoint(21,48),4326))`
@@ -163,12 +176,12 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       await installTrigramExtension(pool);
       await runMigrations(pool);
       const afterRetry = await pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version');
-      expect(afterRetry.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+      expect(afterRetry.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
       const indexes = await pool.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM pg_indexes WHERE schemaname='public'
           AND indexname LIKE 'light_points_%_trgm_idx'`
       );
-      expect(indexes.rows[0].count).toBe('5');
+      expect(indexes.rows[0].count).toBe('1');
     } finally {
       await pool.end();
     }
@@ -181,13 +194,13 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       await pool.query("SELECT setval(pg_get_serial_sequence('light_points','id'), 42)");
       await adoptRecognizedPreP3Database(pool);
       const { rows } = await pool.query<{
-        id: number; inventory_number: string; external_id: string | null; longitude: number; latitude: number;
+        id: number; inventory_number: string; longitude: number; latitude: number;
       }>(
-        `SELECT id, inventory_number, external_id, ST_X(geom) AS longitude, ST_Y(geom) AS latitude
+        `SELECT id, inventory_number, ST_X(geom) AS longitude, ST_Y(geom) AS latitude
            FROM light_points WHERE id=42`
       );
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ id: 42, inventory_number: 'INV-42', external_id: null, longitude: 21.2611, latitude: 48.7164 });
+      expect(rows[0]).toMatchObject({ id: 42, inventory_number: 'INV-42', longitude: 21.2611, latitude: 48.7164 });
       const { rows: columns } = await pool.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns WHERE table_name='light_points'`
       );
@@ -223,7 +236,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       await legacy.pool.query('DROP FUNCTION p3_test_fail_ledger_create()');
       await adoptRecognizedPreP3Database(legacy.pool);
       const { rows: recovered } = await legacy.pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version');
-      expect(recovered.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+      expect(recovered.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
     } finally {
       await legacy.pool.query('DROP EVENT TRIGGER IF EXISTS p3_test_fail_ledger_create').catch(() => undefined);
       await legacy.pool.query('DROP FUNCTION IF EXISTS p3_test_fail_ledger_create()').catch(() => undefined);
@@ -252,7 +265,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       await legacy.pool.query('DROP FUNCTION p3_test_fail_p3_alter()');
       await runMigrations(legacy.pool);
       const { rows: recovered } = await legacy.pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version');
-      expect(recovered.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+      expect(recovered.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
     } finally {
       await legacy.pool.query('DROP EVENT TRIGGER IF EXISTS p3_test_fail_p3_alter').catch(() => undefined);
       await legacy.pool.query('DROP FUNCTION IF EXISTS p3_test_fail_p3_alter()').catch(() => undefined);
@@ -273,7 +286,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       const { rows } = await pool.query<{ version: string; name: string; checksum: string }>(
         'SELECT version, name, checksum FROM schema_migrations ORDER BY version'
       );
-      expect(rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+      expect(rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
       expect(rows.every((row) => /^[a-f0-9]{64}$/.test(row.checksum))).toBe(true);
     } finally {
       await second.end();
@@ -315,7 +328,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       await installTrigramExtension(pool);
       await Promise.all([runMigrations(pool), runMigrations(second)]);
       const before = await pool.query('SELECT version FROM schema_migrations ORDER BY version');
-      expect(before.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+      expect(before.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
       await pool.query("UPDATE schema_migrations SET checksum=repeat('0',64) WHERE version='0001'");
       await expect(runMigrations(pool)).rejects.toThrow(/checksum\/name mismatch/i);
       const after = await pool.query('SELECT version FROM schema_migrations ORDER BY version');

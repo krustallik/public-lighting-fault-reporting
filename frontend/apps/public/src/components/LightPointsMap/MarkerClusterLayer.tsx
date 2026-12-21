@@ -6,20 +6,11 @@ import type { LightPoint } from '@/types/lightPoint';
 import { createLightPointMarkerIcon } from '@/utils/lightPointMarkerIcon';
 import { buildLightPointPopupHtml } from '@/utils/lightPointPopup';
 import { getMapMarkerSizesPx } from '@/utils/mapMarkerSize';
-import type { ReportFormMessages } from '@/i18n/reportFormMessages';
 
 interface MarkerClusterLayerProps {
   points: LightPoint[];
   locale: string;
-  labels: {
-    inventory: string;
-    address: string;
-    addressUnavailable: string;
-    type: string;
-    status: string;
-    statusValues: ReportFormMessages['map']['statusValues'];
-    choose: string;
-  };
+  labels: { inventory: string; choose: string };
   onSelectPoint: (point: LightPoint, trigger: HTMLElement | null) => void;
 }
 
@@ -83,9 +74,7 @@ export function MarkerClusterLayer({ points, locale, labels, onSelectPoint }: Ma
     }> = [];
 
     for (const point of points) {
-      const address = point.address?.trim() || labels.addressUnavailable;
-      const inventoryNumber = point.inventory_number?.trim() || `#${point.id}`;
-      const markerLabel = `${labels.inventory}: ${inventoryNumber}. ${labels.address}: ${address}. ${labels.choose}`;
+      const markerLabel = `${labels.inventory}: ${point.inventory_number}. ${labels.choose}`;
       const marker = L.marker([point.latitude, point.longitude], {
         icon: pointIcon,
         title: markerLabel,
@@ -98,7 +87,7 @@ export function MarkerClusterLayer({ points, locale, labels, onSelectPoint }: Ma
         element.setAttribute('role', 'button');
         element.setAttribute('aria-label', markerLabel);
       };
-      marker.bindPopup(buildLightPointPopupHtml(point, address, labels));
+      marker.bindPopup(buildLightPointPopupHtml(point, labels));
       const handler: {
         marker: L.Marker;
         open: () => void;

@@ -4,7 +4,6 @@ import { pool } from '../../src/db/pool.js';
 import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
 import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
 import { FAULT_HISTORY_SUMMARY_SQL, PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
-import { createReportAddressProof } from '../../src/services/reportAddressProof.js';
 
 const isCiDisposable = process.env.P2C_POSTGRES_INTEGRATION === 'true' &&
   process.env.DB_HOST === '127.0.0.1' && process.env.DB_NAME === 'p3_ci_test';
@@ -19,8 +18,7 @@ const isLocalDockerTestDatabase = process.env.REPORT_HISTORY_DOCKER_TEST === 'tr
   process.env.DB_USER === 'plfr_uat';
 const enabled = isCiDisposable || isLocalUatDisposable || isLocalDockerTestDatabase;
 const suite = enabled ? describe : describe.skip;
-const addressProofSecret = 'synthetic address proof secret';
-const service = new PostgresFaultHistoryStore(pool, () => 'inside', addressProofSecret);
+const service = new PostgresFaultHistoryStore(pool, () => 'inside');
 const crypto = new EmailVerificationCrypto(Buffer.alloc(32, 19).toString('base64url'));
 const verificationStore = new PostgresEmailVerificationStore(pool);
 const pointIds: number[] = [];
@@ -47,8 +45,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
   beforeAll(async () => {
     for (let index = 0; index < 7; index += 1) {
       const result = await pool.query<{ id: number }>(
-        `INSERT INTO light_points (inventory_number, geom, address, status)
-         VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326), 'Synthetic local test', 'active')
+        `INSERT INTO light_points (inventory_number, geom)
+         VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))
          RETURNING id`,
         [`HISTORY-TEST-${process.pid}-${index}-${randomUUID()}`]
       );
@@ -77,18 +75,19 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const pointId = pointIds[0];
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, fault_type_code, target_kind, light_point_id, target_geom)
-       SELECT clock_timestamp() - (age.days * interval '1 day'), 2, 'Spam', 'Q10', 'light-point', $1, geom
+         (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
+       SELECT clock_timestamp() - (age.days * interval '1 day'), 2, 'Q10', 'light-point', $1, geom
          FROM light_points CROSS JOIN (VALUES (1), (2), (8), (12), (20)) AS age(days)
          WHERE id = $1`, [pointId]
     );
 
     const result = await recordSubmission({
-      locality: 'Spam', faultTypeCode: 'Q10', detailDescription: 'Private user description test string',
-      reportTarget: { kind: 'light-point', lightPointId: pointId, latitude: 0, longitude: 0 },
+      lightPointId: pointId, faultTypeCode: 'Q10', detailDescription: 'Private user description test string',
     });
 
     expect(result.authorized).toBe(true);
+    expect(result.operatorPayload?.lamp).toMatchObject({ lightPointId: pointId, latitude: 48.7164, longitude: 21.2611 });
+    expect(result.operatorPayload?.lamp.inventoryNumber).toMatch(/^HISTORY-TEST-/);
     expect(result.automaticNotes).toEqual([
       `Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
     ]);
@@ -121,8 +120,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const recentAndRecurringPointId = pointIds[3];
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, target_kind, light_point_id, target_geom)
-       SELECT age.submitted_at, 2, 'Spam', 'light-point', $1, geom
+         (submitted_at, service_code, target_kind, light_point_id, target_geom)
+       SELECT age.submitted_at, 2, 'light-point', $1, geom
          FROM light_points
          CROSS JOIN (VALUES
            ($2::timestamptz - interval '72 hours'),
@@ -148,8 +147,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const outsidePreviousWindowPointId = pointIds[5];
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, target_kind, light_point_id, target_geom)
-       SELECT $2::timestamptz - age.delta, 2, 'Spam', 'light-point', id, geom
+         (submitted_at, service_code, target_kind, light_point_id, target_geom)
+       SELECT $2::timestamptz - age.delta, 2, 'light-point', id, geom
          FROM light_points
          JOIN (VALUES (interval '168 hours'), (interval '168 hours' + interval '1 microsecond')) AS age(delta)
            ON id IN ($1, $3)
@@ -171,8 +170,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const pointId = pointIds[6];
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, fault_type_code, target_kind, light_point_id, target_geom)
-       SELECT clock_timestamp() - (age.days * interval '1 day'), 2, 'Spam', 'Q10', 'light-point', $1, light_points.geom
+         (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
+       SELECT clock_timestamp() - (age.days * interval '1 day'), 2, 'Q10', 'light-point', $1, light_points.geom
          FROM light_points
          CROSS JOIN generate_series(31, 1030) AS age(days)
         WHERE light_points.id = $1`,
@@ -180,8 +179,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     );
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, fault_type_code, target_kind, light_point_id, target_geom)
-       SELECT clock_timestamp() - age.delta, 2, 'Spam', 'Q10', 'light-point', $1, light_points.geom
+         (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
+       SELECT clock_timestamp() - age.delta, 2, 'Q10', 'light-point', $1, light_points.geom
          FROM light_points
          CROSS JOIN (VALUES
            (interval '1 day'), (interval '2 days'), (interval '2 days 23 hours'),
@@ -192,9 +191,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     );
 
     const result = await recordSubmission({
-      locality: 'Spam',
+      lightPointId: pointId,
       faultTypeCode: 'Q10',
-      reportTarget: { kind: 'light-point', lightPointId: pointId },
     });
     expect(result.automaticNotes).toEqual([
       `Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 3 za posledné 3 dni.`,
@@ -217,44 +215,44 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     }
   });
 
-  it('stores custom coordinates but no automatic notes or generated address for custom or manual locations', async () => {
+  it('stores the lamp snapshot with NULL locality and block and returns the canonical lamp, ignoring any client data', async () => {
     const pointId = pointIds[0];
     const seeded = await pool.query<{ geom: string }>('SELECT ST_AsText(geom) AS geom FROM light_points WHERE id = $1', [pointId]);
     expect(seeded.rows[0]?.geom).toBe('POINT(21.2611 48.7164)');
 
-    const custom = await recordSubmission({
-      locality: 'Spam', detailDescription: 'Synthetic custom report text', automaticAddress: 'Synthetic street, Košice',
-      automaticAddressProof: createReportAddressProof('Synthetic street, Košice', 'custom', 48.7164, 21.2611, addressProofSecret),
-      reportTarget: { kind: 'custom', latitude: 48.7164, longitude: 21.2611 },
-    });
-    const manual = await recordSubmission({ locality: 'Spam', reportTarget: { kind: 'manual' } });
-    expect(custom.automaticNotes).toEqual([]);
-    expect(custom.operatorPayload?.additionalInfo).toBe('Synthetic custom report text');
-    expect(manual.automaticNotes).toEqual([]);
+    const recorded = await recordSubmission({ lightPointId: pointId, detailDescription: 'Synthetic report text' });
+    expect(recorded.operatorPayload?.lamp).toMatchObject({ lightPointId: pointId, latitude: 48.7164, longitude: 21.2611 });
 
-    const rows = await pool.query<{ count: string }>(
-      `SELECT COUNT(*)::text AS count FROM fault_report_history
-        WHERE id IN ($1, $2) AND light_point_id IS NULL`, [custom.id, manual.id]
+    const stored = await pool.query<{ locality: string | null; location_block_code: string | null; target_kind: string; row: string }>(
+      `SELECT locality, location_block_code, target_kind, to_jsonb(report)::text AS row
+         FROM fault_report_history report WHERE id = $1`, [recorded.id]
     );
-    expect(rows.rows[0].count).toBe('2');
-    const storedCustom = await pool.query<{ row: string }>(
-      'SELECT to_jsonb(report)::text AS row FROM fault_report_history report WHERE id = $1', [custom.id]
-    );
-    expect(storedCustom.rows[0]?.row).toContain('"automatic_notes": []');
-    expect(storedCustom.rows[0]?.row).not.toContain('Synthetic street, Košice');
-    expect(storedCustom.rows[0]?.row).not.toContain('Synthetic custom report text');
+    expect(stored.rows[0]).toMatchObject({ locality: null, location_block_code: null, target_kind: 'light-point' });
+    expect(stored.rows[0]?.row).not.toContain('Synthetic report text');
+  });
 
-    await expect(recordSubmission({
-      locality: 'Spam', automaticAddress: 'resident@example.test',
-      automaticAddressProof: createReportAddressProof('Synthetic street, Košice', 'custom', 48.7164, 21.2611, addressProofSecret),
-      reportTarget: { kind: 'custom', latitude: 48.7164, longitude: 21.2611 },
-    })).rejects.toMatchObject({ code: 'invalid_automatic_address_proof' });
+  it('records nothing for an unknown lamp or one that was deleted meanwhile', async () => {
+    const before = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM fault_report_history');
+    await expect(recordSubmission({ lightPointId: 2147483000 }))
+      .rejects.toMatchObject({ status: 404, code: 'light_point_not_found' });
+
+    const gone = await pool.query<{ id: number }>(
+      `INSERT INTO light_points (inventory_number, geom)
+       VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326)) RETURNING id`,
+      [`HISTORY-GONE-${randomUUID()}`]
+    );
+    await pool.query('DELETE FROM light_points WHERE id = $1', [gone.rows[0].id]);
+    await expect(recordSubmission({ lightPointId: gone.rows[0].id }))
+      .rejects.toMatchObject({ status: 404, code: 'light_point_not_found' });
+
+    const after = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM fault_report_history');
+    expect(after.rows[0].count).toBe(before.rows[0].count);
   });
 
   it('keeps report metadata and coordinate snapshots when a selected inventory light is later removed', async () => {
     const pointId = pointIds[2];
     const recorded = await recordSubmission({
-      locality: 'Spam', reportTarget: { kind: 'light-point', lightPointId: pointId },
+      lightPointId: pointId,
     });
     await pool.query('DELETE FROM light_points WHERE id = $1', [pointId]);
 
@@ -269,12 +267,12 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const pointId = pointIds[1];
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, target_kind, light_point_id, target_geom)
-       SELECT clock_timestamp() - interval '1 day', 2, 'Spam', 'light-point', id, geom
+         (submitted_at, service_code, target_kind, light_point_id, target_geom)
+       SELECT clock_timestamp() - interval '1 day', 2, 'light-point', id, geom
           FROM light_points WHERE id = $1`, [pointId]
     );
     const submit = () => recordSubmission({
-      locality: 'Spam', reportTarget: { kind: 'light-point', lightPointId: pointId },
+      lightPointId: pointId,
     });
     const outcomes = await Promise.all([submit(), submit()]);
     const recentNotes = outcomes.flatMap((row) => row.automaticNotes ?? []).filter((note) => note.includes('za posledné 3 dni'));
@@ -297,9 +295,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     );
     const input = {
       submissionAttemptId: attemptId,
-      locality: 'Spam',
+      lightPointId: pointId,
       detailDescription: 'Transient retry test description',
-      reportTarget: { kind: 'light-point' as const, lightPointId: pointId },
     };
     let authorizationCalls = 0;
     const authorize = async (client: Parameters<typeof verificationStore.consumeVerification>[3]) => {
@@ -341,8 +338,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     };
     const sameInput = {
       submissionAttemptId: sameAttemptId,
-      locality: 'Spam',
-      reportTarget: { kind: 'manual' as const },
+      lightPointId: pointIds[6],
     };
     const caseVariantAttemptId = sameAttemptId.replace(/[a-f]/i, (character) => character.toUpperCase());
     expect(caseVariantAttemptId).not.toBe(sameAttemptId);
@@ -376,8 +372,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const attemptId = randomUUID();
     const recorded = await recordSubmission({
       submissionAttemptId: attemptId,
-      locality: 'Spam',
-      reportTarget: { kind: 'manual' },
+      lightPointId: pointIds[6],
     });
     await pool.query(
       `WITH expiry AS (SELECT clock_timestamp() - interval '1 second' AS at)
@@ -402,13 +397,12 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
   it('rejects non-v4 or malformed attempt identifiers before opening a transaction', async () => {
     await expect(recordSubmission({
       submissionAttemptId: 'not-an-opaque-v4-id',
-      locality: 'Spam',
-      reportTarget: { kind: 'manual' },
+      lightPointId: pointIds[6],
     })).rejects.toMatchObject({ code: 'invalid_submission_attempt_id' });
   });
 
   it('rolls back OTP capability consumption when the metadata insert fails', async () => {
-    const pointId = pointIds[2];
+    const pointId = pointIds[6];
     const intentId = crypto.createIntentId();
     const emailDigest = crypto.emailDigest('synthetic-owner@example.test');
     const token = crypto.createVerificationToken();
@@ -422,7 +416,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     await pool.query(`
       CREATE OR REPLACE FUNCTION reject_synthetic_fault_history_insert() RETURNS trigger
       LANGUAGE plpgsql AS $$ BEGIN
-        IF NEW.light_point_id = ${pointId} AND NEW.locality = 'Spam' THEN
+        IF NEW.light_point_id = ${pointId} THEN
           RAISE EXCEPTION 'synthetic rollback probe';
         END IF;
         RETURN NEW;
@@ -432,7 +426,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       FOR EACH ROW EXECUTE FUNCTION reject_synthetic_fault_history_insert()`);
     try {
       await expect(recordSubmission({
-        locality: 'Spam', reportTarget: { kind: 'light-point', lightPointId: pointId },
+        lightPointId: pointId,
       }, (client) => verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client)))
         .rejects.toThrow();
       const challenge = await pool.query<{ consumed_at: Date | null }>(

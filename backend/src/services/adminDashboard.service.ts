@@ -3,8 +3,6 @@ import { pool } from '../db/pool.js';
 export interface AdminDashboardRecentReport {
   id: string;
   submitted_at: string;
-  locality: string;
-  target_kind: 'light-point' | 'custom' | 'device' | 'manual';
   light_point_id: number | null;
   latitude: number | null;
   longitude: number | null;
@@ -30,7 +28,7 @@ export async function getAdminDashboardOverview() {
        LEFT JOIN fault_report_history history ON history.submitted_at <= bounds.now`
     ),
     pool.query<AdminDashboardRecentReport>(
-      `SELECT id::text, submitted_at, locality, target_kind, light_point_id,
+      `SELECT id::text, submitted_at, light_point_id,
               ST_Y(target_geom)::float8 AS latitude, ST_X(target_geom)::float8 AS longitude,
               fault_type_code, automatic_notes
          FROM fault_report_history

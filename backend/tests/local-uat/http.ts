@@ -1,6 +1,6 @@
 import express, { type Request } from 'express';
 import { createServer, type Server } from 'node:http';
-import { isLocalUatAddressScenario, type LocalUatAddressProvider, type LocalUatEmailProvider } from './fakes.js';
+import type { LocalUatEmailProvider } from './fakes.js';
 
 const BACKEND_PORT = 5000;
 const EMAIL_INBOX_PORT = 5001;
@@ -40,7 +40,6 @@ function noStore(response: express.Response): void {
 }
 
 export function createLocalUatTools(
-  addressProvider: LocalUatAddressProvider,
   emailProvider: LocalUatEmailProvider,
   options: { port?: number; allowedRemoteAddress?: string } = {}
 ): express.Express {
@@ -59,23 +58,8 @@ export function createLocalUatTools(
     response.json({
       mode: 'local-uat',
       email: { enabled: true, delivery: 'in-memory fake; no email sent', codeAvailable: Boolean(emailProvider.latest()) },
-      address: { provider: 'Geoapify adapter with an in-memory fake transport', scenario: addressProvider.scenario(), transportRequests: addressProvider.requestCount() },
       submission: 'local metadata history only; no AUSEMIO request',
     });
-  });
-  app.post('/api/dev/local-uat/address-scenario', (request, response) => {
-    const body: unknown = request.body;
-    const scenario = body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>).scenario
-      : undefined;
-    if (!body || typeof body !== 'object' || Array.isArray(body) ||
-      Object.keys(body).length !== 1 || !Object.hasOwn(body, 'scenario') ||
-      !isLocalUatAddressScenario(scenario)) {
-      response.status(400).json({ success: false, code: 'LOCAL_UAT_INVALID_SCENARIO' });
-      return;
-    }
-    addressProvider.setScenario(scenario);
-    response.json({ success: true, scenario: addressProvider.scenario() });
   });
   app.all('*', (_request, response) => response.status(404).json({ success: false, code: 'LOCAL_UAT_NOT_FOUND' }));
   return app;

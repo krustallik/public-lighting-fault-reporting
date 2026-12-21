@@ -10,7 +10,7 @@ export async function provisionAdmin(input: {
   const fullName = input.fullName?.trim() ?? '';
   if (!/^[A-Za-z0-9._-]{3,80}$/.test(username) || input.password.length < 12 || input.password.length > 128 ||
     (input.fullName !== undefined && (fullName.length < 1 || fullName.length > 200))) {
-    throw new AppError(400, 'Invalid administrator details');
+    throw new AppError(400, 'Neplatné údaje administrátora');
   }
   const client: PoolClient = await pool.connect();
   let transactionOpen = false;
@@ -33,7 +33,7 @@ export async function provisionAdmin(input: {
   } catch (error) {
     if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
-      throw new AppError(409, 'An administrator with this username already exists');
+      throw new AppError(409, 'Administrátor s týmto menom už existuje');
     }
     throw error;
   } finally { client.release(); }

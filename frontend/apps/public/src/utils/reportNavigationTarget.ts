@@ -1,9 +1,4 @@
-import { isValidReportCoordinates } from './reportLocationParams';
-
-export type ReportTarget =
-  | { kind: 'light-point'; lightPointId: number }
-  | { kind: 'custom' | 'device'; latitude: number; longitude: number }
-  | { kind: 'manual' };
+export type ReportTarget = { kind: 'light-point'; lightPointId: number };
 
 export interface ReportNavigationState {
   reportTarget: ReportTarget;
@@ -13,6 +8,7 @@ export function createReportNavigationState(target: ReportTarget): ReportNavigat
   return { reportTarget: target };
 }
 
+/** Reads a lamp target from router state; every other (removed) target kind is rejected. */
 export function readReportTarget(state: unknown): ReportTarget | null {
   if (!state || typeof state !== 'object' || !('reportTarget' in state)) {
     return null;
@@ -31,25 +27,6 @@ export function readReportTarget(state: unknown): ReportTarget | null {
     target.lightPointId > 0
   ) {
     return { kind: 'light-point', lightPointId: target.lightPointId };
-  }
-
-  if (
-    (target.kind === 'custom' || target.kind === 'device') &&
-    'latitude' in target &&
-    'longitude' in target &&
-    typeof target.latitude === 'number' &&
-    typeof target.longitude === 'number' &&
-    isValidReportCoordinates(target.latitude, target.longitude)
-  ) {
-    return {
-      kind: target.kind,
-      latitude: target.latitude,
-      longitude: target.longitude,
-    };
-  }
-
-  if (target.kind === 'manual') {
-    return { kind: 'manual' };
   }
 
   return null;

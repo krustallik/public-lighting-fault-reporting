@@ -1,7 +1,6 @@
 import dotenv from 'dotenv';
 import { readFileSync } from 'node:fs';
 import { loadRuntimeDotenv } from './dotenvPolicy.js';
-import { createAddressIpLimiterConfig, createAddressProviderConfig } from './addressProvider.js';
 import { parseTrustedProxyCidrs } from '../security/clientAddress.js';
 
 loadRuntimeDotenv(process.env, () => dotenv.config());
@@ -24,22 +23,20 @@ export interface RuntimeConfig {
   jwtSecret: string;
   db: { host: string; port: number; database: string; user: string; password: string };
   aussemio: { baseUrl: string; apiKey: string; testMode: boolean; locale: string };
-  geocoding: {
-    autoGeocode: boolean;
-    nominatimBaseUrl: string;
-    userAgent: string;
-    acceptLanguage: string;
-    minIntervalMs: number;
-  };
-  addressProvider: ReturnType<typeof createAddressProviderConfig>;
-  addressIpLimiter: ReturnType<typeof createAddressIpLimiterConfig>;
   emailVerification: {
     enabled: boolean;
     resendApiKey: string;
     resendFromEmail: string;
   };
-  reportSubmissionMode: 'disabled' | 'local-persistence';
+  reportSubmissionMode: ReportSubmissionMode;
+  /** Target of the guarded AUSEMIO submitter. `liveConfirm` is only ever non-empty when explicitly set. */
+  ausemioSubmit: { url: string; liveConfirm: string };
 }
+
+export type ReportSubmissionMode = 'disabled' | 'local-persistence' | 'ausemio-dry-run' | 'ausemio-live';
+const REPORT_SUBMISSION_MODES: readonly ReportSubmissionMode[] = ['disabled', 'local-persistence', 'ausemio-dry-run', 'ausemio-live'];
+export const DEFAULT_AUSEMIO_SUBMIT_URL = 'https://kosice.ausem.io/public_issues';
+const AUSEMIO_LIVE_CONFIRMATION = 'SEND_REAL_REPORTS';
 
 function integer(env: Record<string, string | undefined>, name: string, fallback: number): number {
   const raw = env[name];
@@ -108,7 +105,6 @@ function assertProductionEnvironment(
   values: {
     jwtSecret: string;
     dbPassword: string;
-    providerKey: string;
     trustProxyCidrs: string;
     emailVerificationEnabled: boolean;
   }
@@ -142,24 +138,14 @@ function assertProductionEnvironment(
   }
   assertJwtSecret(values.jwtSecret);
 
-  if (env.GEOAPIFY_ENABLED !== 'true') {
-    throw new Error('GEOAPIFY_ENABLED must be true for public report-address suggestions.');
-  }
-  if (!values.providerKey.trim()) throw new Error('GEOAPIFY_API_KEY is required in production.');
   if (env.NOMINATIM_AUTO_GEOCODE !== 'false') {
     throw new Error('NOMINATIM_AUTO_GEOCODE must remain false in production.');
   }
   if (env.LOCAL_TEST_SUBMIT_ENABLED !== 'false') {
     throw new Error('LOCAL_TEST_SUBMIT_ENABLED must remain false in production.');
   }
-  if (env.REPORT_SUBMISSION_MODE !== 'disabled' && env.REPORT_SUBMISSION_MODE !== 'local-persistence') {
-    throw new Error('REPORT_SUBMISSION_MODE must be explicitly disabled or local-persistence.');
-  }
-  if (env.REPORT_SUBMISSION_MODE === 'local-persistence' && !values.emailVerificationEnabled) {
-    throw new Error('Email verification must be enabled for local-persistence submissions.');
-  }
-  if (env.GEOAPIFY_BASE_URL !== 'https://api-eu.geoapify.com') {
-    throw new Error('GEOAPIFY_BASE_URL must be explicitly set to the approved EU origin.');
+  if (!REPORT_SUBMISSION_MODES.includes(env.REPORT_SUBMISSION_MODE as ReportSubmissionMode)) {
+    throw new Error(`REPORT_SUBMISSION_MODE must be explicitly one of: ${REPORT_SUBMISSION_MODES.join(', ')}.`);
   }
   if (env.AUSEMIO_API_KEY?.trim()) {
     throw new Error('AUSEMIO_API_KEY must be absent while AUSEMIO is on hold.');
@@ -198,13 +184,19 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
   }
   const jwtSecret = secret(env, 'JWT_SECRET') || DEFAULT_JWT_SECRET;
   const dbPassword = secret(env, 'DB_PASSWORD') || 'postgres';
-  const providerKey = secret(env, 'GEOAPIFY_API_KEY') || '';
   const emailVerificationFlag = env.EMAIL_VERIFICATION_ENABLED;
   if (emailVerificationFlag !== undefined && emailVerificationFlag !== 'true' && emailVerificationFlag !== 'false') {
     throw new Error('EMAIL_VERIFICATION_ENABLED must be exactly true or false.');
   }
   const emailVerificationEnabled = emailVerificationFlag === 'true';
-  const resendApiKey = emailVerificationEnabled ? secret(env, 'RESEND_API_KEY')?.trim() || '' : '';
+  // The flag is only the initial default (the admin switch decides at runtime), so a configured key is always
+  // exposed; an unreadable key file is fatal only when verification is switched on from the start.
+  let resendApiKey = '';
+  try {
+    resendApiKey = secret(env, 'RESEND_API_KEY')?.trim() || '';
+  } catch (error) {
+    if (emailVerificationEnabled) throw error;
+  }
   const resendFromEmail = env.RESEND_FROM_EMAIL?.trim() || '';
   if (emailVerificationEnabled) {
     assertJwtSecret(jwtSecret);
@@ -213,17 +205,25 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       throw new Error('RESEND_FROM_EMAIL must be a valid sender email when email verification is enabled.');
     }
   }
-  const normalizedEnv = { ...env, GEOAPIFY_API_KEY: providerKey };
   const trustProxyCidrs = env.TRUST_PROXY_CIDRS || '';
 
   if (production) {
     assertProductionEnvironment(env, {
-      jwtSecret, dbPassword, providerKey, trustProxyCidrs, emailVerificationEnabled,
+      jwtSecret, dbPassword, trustProxyCidrs, emailVerificationEnabled,
     });
   }
 
-  const addressProvider = createAddressProviderConfig(normalizedEnv, { production });
-  const addressIpLimiter = createAddressIpLimiterConfig(env, { production });
+  const reportSubmissionMode: ReportSubmissionMode =
+    REPORT_SUBMISSION_MODES.find((mode) => mode === env.REPORT_SUBMISSION_MODE) ?? 'disabled';
+  const submitUrl = env.AUSEMIO_SUBMIT_URL?.trim() || DEFAULT_AUSEMIO_SUBMIT_URL;
+  if (!/^https:\/\/[^\s/]+(\/\S*)?$/.test(submitUrl)) {
+    throw new Error('AUSEMIO_SUBMIT_URL must be an https URL.');
+  }
+  const liveConfirm = env.AUSEMIO_LIVE_CONFIRM ?? '';
+  if (reportSubmissionMode === 'ausemio-live' && liveConfirm !== AUSEMIO_LIVE_CONFIRMATION) {
+    throw new Error(`REPORT_SUBMISSION_MODE=ausemio-live requires AUSEMIO_LIVE_CONFIRM=${AUSEMIO_LIVE_CONFIRMATION}.`);
+  }
+
   const config: RuntimeConfig = {
     port: integer(env, 'PORT', 5000),
     nodeEnv,
@@ -246,23 +246,13 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       testMode: env.AUSEMIO_TEST_MODE !== 'false',
       locale: env.AUSEMIO_LOCALE || 'sk',
     },
-    geocoding: {
-      autoGeocode: !production && env.NOMINATIM_AUTO_GEOCODE === 'true',
-      nominatimBaseUrl: env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org',
-      userAgent: env.NOMINATIM_USER_AGENT || 'PublicLightingFaultReporting/1.0',
-      acceptLanguage: env.NOMINATIM_ACCEPT_LANGUAGE || 'sk',
-      minIntervalMs: integer(env, 'NOMINATIM_MIN_INTERVAL_MS', 1100),
-    },
-    addressProvider,
-    addressIpLimiter,
     emailVerification: {
       enabled: emailVerificationEnabled,
       resendApiKey,
       resendFromEmail,
     },
-    reportSubmissionMode: env.REPORT_SUBMISSION_MODE === 'local-persistence'
-      ? 'local-persistence'
-      : 'disabled',
+    reportSubmissionMode,
+    ausemioSubmit: { url: submitUrl, liveConfirm: reportSubmissionMode === 'ausemio-live' ? liveConfirm : '' },
   };
   return config;
 }

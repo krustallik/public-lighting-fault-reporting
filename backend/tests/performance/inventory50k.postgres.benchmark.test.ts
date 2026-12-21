@@ -10,7 +10,7 @@ import { finished } from 'node:stream/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { listStreetLights, getStreetLightFilterOptions } from '../../src/services/adminStreetLights.service.js';
+import { listStreetLights } from '../../src/services/adminStreetLights.service.js';
 import { buildStreetLightFilters } from '../../src/services/adminStreetLightsFilters.js';
 import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
 import { buildImportPreview, confirmImport, getImportBatch, parseImportSource } from '../../src/services/streetLightsImport.service.js';
@@ -31,13 +31,8 @@ let exportServer: Server | undefined;
 interface SearchCase { name: string; query: Parameters<typeof listStreetLights>[0]; }
 interface ExportRecord {
   inventory_number: string;
-  external_id: string | null;
   longitude: number;
   latitude: number;
-  address: string | null;
-  district: string | null;
-  lamp_type: string | null;
-  status: string;
 }
 
 function percentile(values: number[], fraction: number): number {
@@ -63,9 +58,7 @@ async function closeExportServer(): Promise<void> {
 
 function exportRecordChecksum(records: ExportRecord[]): string {
   const digest = createHash('sha256');
-  for (const row of records) digest.update(`${JSON.stringify([
-    row.inventory_number, row.external_id, row.longitude, row.latitude, row.address, row.district, row.lamp_type, row.status,
-  ])}\n`);
+  for (const row of records) digest.update(`${JSON.stringify([row.inventory_number, row.longitude, row.latitude])}\n`);
   return digest.digest('hex');
 }
 
@@ -79,16 +72,14 @@ async function databaseInventoryChecksum(): Promise<{ checksum: string; count: n
       ? `AND (inventory_number COLLATE "C", id) > ($${params.push(last.inventory_number)}::text COLLATE "C", $${params.push(last.id)})`
       : '';
     const { rows } = await pool.query<ExportRecord & { id: number }>(
-      `SELECT id, inventory_number, external_id, ST_X(geom)::double precision AS longitude,
-              ST_Y(geom)::double precision AS latitude, address, district, lamp_type, status
+      `SELECT id, inventory_number, ST_X(geom)::double precision AS longitude,
+              ST_Y(geom)::double precision AS latitude
          FROM light_points WHERE inventory_number LIKE $1 ${after}
         ORDER BY inventory_number COLLATE "C", id LIMIT 500`, params
     );
     if (!rows.length) break;
     for (const row of rows) {
-      digest.update(`${JSON.stringify([
-        row.inventory_number, row.external_id, row.longitude, row.latitude, row.address, row.district, row.lamp_type, row.status,
-      ])}\n`);
+      digest.update(`${JSON.stringify([row.inventory_number, row.longitude, row.latitude])}\n`);
     }
     count += rows.length;
     const lastRow = rows[rows.length - 1];
@@ -145,11 +136,7 @@ function parseExportRecords(format: InventoryImportFormat, content: string): Exp
     return parseImportSource(Buffer.from(content, 'utf8'), 'text/csv', 'export.csv').map((row) => {
       const value = row.payload;
       if (!value) throw new Error(`CSV export row ${row.rowIndex} did not parse`);
-      return {
-        inventory_number: value.inventory_number, external_id: value.external_id ?? null,
-        longitude: value.longitude, latitude: value.latitude, address: value.address ?? null,
-        district: value.district ?? null, lamp_type: value.lamp_type ?? null, status: value.status ?? 'active',
-      };
+      return { inventory_number: value.inventory_number, longitude: value.longitude, latitude: value.latitude };
     });
   }
   const parsed = JSON.parse(content) as { items?: Array<Record<string, unknown>>; features?: Array<{ geometry?: { coordinates?: unknown[] }; properties?: Record<string, unknown> }> };
@@ -161,10 +148,8 @@ function parseExportRecords(format: InventoryImportFormat, content: string): Exp
       latitude: feature.geometry?.coordinates?.[1],
     }));
   return items.map((value) => ({
-    inventory_number: String(value.inventory_number), external_id: value.external_id === null ? null : String(value.external_id),
+    inventory_number: String(value.inventory_number),
     longitude: Number(value.longitude), latitude: Number(value.latitude),
-    address: value.address === null ? null : String(value.address), district: value.district === null ? null : String(value.district),
-    lamp_type: value.lamp_type === null ? null : String(value.lamp_type), status: String(value.status),
   }));
 }
 
@@ -297,8 +282,8 @@ describe.skipIf(!enabled)('isolated 50k inventory performance benchmark', () => 
   }, 35 * 60_000);
 
   it('measures 50k filters, search, stable pagination, PostgreSQL plans, and concurrent admin reads', async () => {
-    const { rows: targetRows } = await pool.query<{ id: number; inventory_number: string; external_id: string | null; address: string; district: string; lamp_type: string }>(
-      `SELECT id, inventory_number, external_id, address, district, lamp_type
+    const { rows: targetRows } = await pool.query<{ id: number; inventory_number: string }>(
+      `SELECT id, inventory_number
          FROM light_points WHERE inventory_number LIKE $1 ORDER BY inventory_number COLLATE "C" LIMIT 25001`, [`${inventoryPrefix}-%`]
     );
     expect(targetRows).toHaveLength(25_001);
@@ -306,17 +291,9 @@ describe.skipIf(!enabled)('isolated 50k inventory performance benchmark', () => 
     const target = targetRows[24_999];
     const internalIdSearch = await listStreetLights({ search: String(target.id) });
     expect(internalIdSearch.items.some((row) => row.id === target.id)).toBe(true);
-    const externalIdSearch = await listStreetLights({ search: target.external_id ?? 'VO-010001' });
-    expect(externalIdSearch.items.length).toBeGreaterThan(0);
     const cases: SearchCase[] = [
       { name: 'inventory-number-partial', query: { search: target.inventory_number.slice(-6) } },
       { name: 'internal-id', query: { search: String(target.id) } },
-      { name: 'external-id', query: { search: target.external_id ?? 'VO-010001' } },
-      { name: 'address-unicode', query: { search: target.address.slice(0, 12) } },
-      { name: 'district-unicode', query: { search: 'Ťahanovce' } },
-      { name: 'lamp-type-unicode', query: { search: 'Výbojková' } },
-      { name: 'status-filter', query: { status: 'maintenance' } },
-      { name: 'combined-filters', query: { search: 'LED', status: 'active', district: 'Staré Mesto', lampType: 'LED 24 W' } },
       { name: 'first-page', query: { search: inventoryPrefix, page: 1, limit: 20, sortBy: 'inventory_number', sortOrder: 'asc' } },
       { name: 'middle-page', query: { search: inventoryPrefix, page: 1250, limit: 20, sortBy: 'inventory_number', sortOrder: 'asc' } },
       { name: 'last-page', query: { search: inventoryPrefix, page: 2500, limit: 20, sortBy: 'inventory_number', sortOrder: 'desc' } },
@@ -351,8 +328,6 @@ describe.skipIf(!enabled)('isolated 50k inventory performance benchmark', () => 
     expect(asc.items[0].inventory_number < asc.items[1].inventory_number).toBe(true);
     expect(desc.items[0].inventory_number > desc.items[1].inventory_number).toBe(true);
     expect(new Set(middle.items.map((row) => row.id)).size).toBe(20);
-    const options = await getStreetLightFilterOptions();
-    expect(options.districts).toContain('Sídlisko Ťahanovce');
 
     const { where, params } = buildStreetLightFilters({ search: target.inventory_number.slice(-6) });
     const explain = await pool.query<{ 'QUERY PLAN': Array<Record<string, unknown>> }>(
@@ -372,7 +347,7 @@ describe.skipIf(!enabled)('isolated 50k inventory performance benchmark', () => 
       const started = performance.now();
       const results = await Promise.all(Array.from({ length: 10 }, async (_, index) => {
         const requestStarted = performance.now();
-        const result = await listStreetLights({ search: index % 2 ? target.district : target.inventory_number.slice(-6), page: index + 1, limit: 20, sortBy: 'updated_at', sortOrder: index % 2 ? 'desc' : 'asc' });
+        const result = await listStreetLights({ search: index % 2 ? inventoryPrefix : target.inventory_number.slice(-6), page: index + 1, limit: 20, sortBy: 'updated_at', sortOrder: index % 2 ? 'desc' : 'asc' });
         return { result, latencyMs: performance.now() - requestStarted };
       }));
       concurrentRoundMs.push(performance.now() - started);
@@ -410,11 +385,9 @@ describe.skipIf(!enabled)('isolated 50k inventory performance benchmark', () => 
       const records = parseExportRecords(format, content);
       expect(records).toHaveLength(50_000);
       expect(records.every((row) => row.latitude >= -90 && row.latitude <= 90 && row.longitude >= -180 && row.longitude <= 180)).toBe(true);
-      expect(records.some((row) => row.address?.includes('Košice') || row.district?.includes('Ťahanovce'))).toBe(true);
       expect(exportRecordChecksum(records)).toBe(databaseDigest.checksum);
       if (format === 'csv') {
-        expect(content.startsWith('id,inventory_number,external_id,longitude,latitude,address,district,lamp_type,status,created_at,updated_at\r\n')).toBe(true);
-        expect(content).toContain('"Hlavná 1, Košice"');
+        expect(content.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
       } else if (format === 'geojson') {
         expect(JSON.parse(content)).toMatchObject({ type: 'FeatureCollection', schemaVersion: 1 });
       } else {

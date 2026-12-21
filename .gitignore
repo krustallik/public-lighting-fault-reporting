@@ -12,3 +12,5 @@ frontend/test-results/
 .DS_Store
 .idea/
 !.idea/sqldialects.xml
+/.superpowers/
+/backups/

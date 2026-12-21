@@ -23,18 +23,31 @@ function ipAddress(request: Request): string {
   return request.ip || request.socket.remoteAddress || 'unknown';
 }
 
+/** The flag is read per request, so an admin switch takes effect without a restart. */
 export function createEmailVerificationRouter(
-  enabled: boolean,
+  isEnabled: () => Promise<boolean>,
   service?: EmailVerificationService
 ) {
   const router = Router();
+  const enabledNow = async (): Promise<boolean> => (await isEnabled()) && service !== undefined;
 
-  router.get('/email-verification/status', (_request, response) => {
+  router.get('/email-verification/status', async (_request, response) => {
     response.setHeader('Cache-Control', 'no-store');
-    response.json({ enabled });
+    try {
+      response.json({ enabled: await enabledNow() });
+    } catch {
+      sendError(response, 503, 'EMAIL_VERIFICATION_UNAVAILABLE');
+    }
   });
 
   router.post('/email-verification/request', async (request, response) => {
+    let enabled: boolean;
+    try {
+      enabled = await enabledNow();
+    } catch {
+      sendError(response, 503, 'EMAIL_VERIFICATION_UNAVAILABLE');
+      return;
+    }
     if (!enabled || !service) {
       sendError(response, 404, 'EMAIL_VERIFICATION_DISABLED');
       return;
@@ -78,6 +91,13 @@ export function createEmailVerificationRouter(
   });
 
   router.post('/email-verification/verify', async (request, response) => {
+    let enabled: boolean;
+    try {
+      enabled = await enabledNow();
+    } catch {
+      sendError(response, 503, 'EMAIL_VERIFICATION_UNAVAILABLE');
+      return;
+    }
     if (!enabled || !service) {
       sendError(response, 404, 'EMAIL_VERIFICATION_DISABLED');
       return;

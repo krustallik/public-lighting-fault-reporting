@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
 import { createApp } from '../../src/app.js';
-import { createReportAddressSuggestionService } from '../../src/services/reportAddressSuggestion.service.js';
 import { pool } from '../../src/db/pool.js';
 import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
 import type { VerificationEmail } from '../../src/services/emailVerificationProvider.js';
@@ -18,19 +17,7 @@ const emailTestJwtSecret = Buffer.from([
   91, 4, 172, 225, 36, 105, 252, 11, 147, 55, 204, 63, 18, 171, 99, 240,
 ]).toString('base64url');
 let latestVerification: VerificationEmail | undefined;
-const fakeAddressProvider = {
-  id: 'local-e2e-fake-provider',
-  async reverse(_request: { latitude: number; longitude: number; language: 'sk' | 'en' }) {
-    return { address: 'Jarná 12, Košice', locality: 'Jarná' };
-  },
-};
-const fakeAddressService = createReportAddressSuggestionService({
-  enabled: true,
-  provider: fakeAddressProvider,
-  admission: { maxActive: 1, maxPending: 1, minStartIntervalMs: 0, timeoutMs: 3000, queueExpiryMs: 4000 },
-  cache: { maxEntries: 0, ttlMs: 0 },
-});
-const publicApp = createApp(process.env, { reportAddressSuggestionService: fakeAddressService });
+const publicApp = createApp(process.env);
 const emailVerificationApp = createApp({
   ...process.env,
   EMAIL_VERIFICATION_ENABLED: 'true',
@@ -38,7 +25,6 @@ const emailVerificationApp = createApp({
   RESEND_FROM_EMAIL: 'lighting@example.test',
   JWT_SECRET: emailTestJwtSecret,
 }, {
-  reportAddressSuggestionService: fakeAddressService,
   emailVerificationProvider: {
     async sendVerificationCode(message) { latestVerification = message; },
   },
@@ -63,7 +49,7 @@ async function start(): Promise<void> {
     `SELECT postgis_full_version() AS version,
             ARRAY(SELECT version FROM schema_migrations ORDER BY version) AS migrations`
   );
-  if (!rows[0]?.version || rows[0].migrations.join(',') !== '0001,0002,0003,0004,0005,0006,0007') {
+  if (!rows[0]?.version || rows[0].migrations.join(',') !== '0001,0002,0003,0004,0005,0006,0007,0008,0009') {
     throw new Error('The E2E backend requires the canonical PostGIS migration chain.');
   }
   await startImportQueueWorker();
@@ -75,7 +61,7 @@ async function start(): Promise<void> {
     emailVerificationServer.once('error', reject);
     emailVerificationServer.listen(emailPort, '127.0.0.1', () => resolve());
   });
-  process.stdout.write(`LOCAL_TEST_E2E_BACKEND_READY ${port},${emailPort} POSTGIS_MIGRATIONS=0001,0002,0003,0004,0005,0006,0007\n`);
+  process.stdout.write(`LOCAL_TEST_E2E_BACKEND_READY ${port},${emailPort} POSTGIS_MIGRATIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009\n`);
 }
 
 void start().catch(async () => {

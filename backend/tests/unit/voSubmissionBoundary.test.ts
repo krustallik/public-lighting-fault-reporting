@@ -10,9 +10,8 @@ import { FakeVoSubmissionTransport } from '../support/FakeVoSubmissionTransport.
 
 const literalPublicClientFields = {
   'properties[vyber_sluzby]': '2',
-  'properties[ulica_miesto_poruchy_lokalita]': 'Jarná',
+  lightPointId: '20557',
   'properties[detail_decription]': 'Synthetic report near a lamp.',
-  'properties[lokalizacia_blok]': 'Q11',
   'properties[typ_poruchy]': 'Q99',
   'properties[iny_druh_poruchy]': 'Synthetic other fault description.',
   'properties[tel_cislo]': '+421901234567',
@@ -42,9 +41,8 @@ describe('VO internal submission boundary', () => {
       ok: true,
       draft: {
         service: '2',
-        locality: 'Jarná',
+        lightPointId: 20557,
         detailDescription: 'Synthetic report near a lamp.',
-        locationBlock: 'Q11',
         faultType: 'Q99',
         otherFaultText: 'Synthetic other fault description.',
         telephone: '+421901234567',
@@ -64,19 +62,18 @@ describe('VO internal submission boundary', () => {
   it('omits empty optional fields and never supplies fallback option codes', () => {
     const result = mapLocalVoFieldsToDraft({
       'properties[vyber_sluzby]': '2',
-      'properties[ulica_miesto_poruchy_lokalita]': 'Jarná',
+      lightPointId: '5',
       'properties[tel_cislo]': '+421901234567',
       email: 'resident@example.test',
       locale: 'en',
       'properties[detail_decription]': '',
-      'properties[lokalizacia_blok]': '',
       'properties[typ_poruchy]': '',
     });
 
     expect(result).toEqual({
       ok: true,
       draft: {
-        service: '2', locality: 'Jarná', telephone: '+421901234567',
+        service: '2', lightPointId: 5, telephone: '+421901234567',
         email: 'resident@example.test', locale: 'en', attachments: [],
       },
     });
@@ -84,11 +81,15 @@ describe('VO internal submission boundary', () => {
 
   it.each([
     ['service 16', { ...literalPublicClientFields, 'properties[vyber_sluzby]': '16' }, 'Only service 2 / VO is accepted by the local test endpoint.'],
-    ['unknown locality', { ...literalPublicClientFields, 'properties[ulica_miesto_poruchy_lokalita]': 'Synthetic unknown locality' }, 'Select a locality from the approved VO locality list.'],
+    ['missing lamp', { ...literalPublicClientFields, lightPointId: '' }, 'Select a lamp on the map.'],
+    ['zero lamp', { ...literalPublicClientFields, lightPointId: '0' }, 'Select a lamp on the map.'],
+    ['negative lamp', { ...literalPublicClientFields, lightPointId: '-3' }, 'Select a lamp on the map.'],
+    ['fractional lamp', { ...literalPublicClientFields, lightPointId: '2.5' }, 'Select a lamp on the map.'],
+    ['lamp with a leading zero', { ...literalPublicClientFields, lightPointId: '007' }, 'Select a lamp on the map.'],
+    ['lamp beyond the safe integer range', { ...literalPublicClientFields, lightPointId: '9007199254740993' }, 'Select a lamp on the map.'],
     ['missing phone', { ...literalPublicClientFields, 'properties[tel_cislo]': '   ' }, 'A telephone contact is required.'],
     ['invalid email', { ...literalPublicClientFields, email: 'not-an-email' }, 'A valid local email value is required.'],
     ['unsupported locale', { ...literalPublicClientFields, locale: 'de' }, 'Select a supported form locale.'],
-    ['invalid block', { ...literalPublicClientFields, 'properties[lokalizacia_blok]': 'Q8' }, 'Select a valid VO location block code.'],
     ['invalid fault', { ...literalPublicClientFields, 'properties[typ_poruchy]': 'Q5' }, 'Select a valid VO fault type code.'],
     ['other detail on non-Q99', { ...literalPublicClientFields, 'properties[typ_poruchy]': 'Q1' }, 'Other-fault text is only valid for Q99.'],
   ])('rejects %s during local VO draft mapping', (_name, fields, message) => {

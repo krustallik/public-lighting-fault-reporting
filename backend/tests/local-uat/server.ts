@@ -13,12 +13,11 @@ async function start(): Promise<void> {
   assertLocalUatEnvironment(process.env);
   const expectedStateDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.local-uat');
   assertLocalUatWorkingDirectory(process.cwd(), expectedStateDirectory);
-  const [appModule, poolModule, migrationModule, queueModule, serviceAreaModule, httpModule, fakeModule] = await Promise.all([
+  const [appModule, poolModule, migrationModule, queueModule, httpModule, fakeModule] = await Promise.all([
     import('../../src/app.js'),
     import('../../src/db/pool.js'),
     import('../../src/db/migrate.js'),
     import('../../src/services/importQueueWorker.service.js'),
-    import('../../src/domain/serviceArea.js'),
     import('./http.js'),
     import('./fakes.js'),
   ]);
@@ -27,9 +26,8 @@ async function start(): Promise<void> {
   closePool = () => pool.end();
   const { assertMigrationsCurrent } = migrationModule;
   const { startImportQueueWorker, stopImportQueueWorker } = queueModule;
-  const { kosiceServiceAreaClassifier } = serviceAreaModule;
   const { createEmailInboxServer, createLocalUatTools } = httpModule;
-  const { LocalUatAddressProvider, LocalUatEmailProvider } = fakeModule;
+  const { LocalUatEmailProvider } = fakeModule;
   const containerMode = process.env.LOCAL_UAT_CONTAINER_MODE === 'true';
   const edgeAddress = containerMode ? process.env.LOCAL_UAT_EDGE_ADDRESS : undefined;
   await pool.query('SELECT postgis_full_version()');
@@ -40,13 +38,8 @@ async function start(): Promise<void> {
   }
 
   const emailProvider = new LocalUatEmailProvider();
-  const addressProvider = new LocalUatAddressProvider();
-  const app = createApp(process.env, {
-    emailVerificationProvider: emailProvider,
-    reportAddressSuggestionService: addressProvider.service,
-    serviceAreaClassifier: (point) => addressProvider.classifyPoint(point, kosiceServiceAreaClassifier),
-  });
-  const tools = createLocalUatTools(addressProvider, emailProvider, { allowedRemoteAddress: edgeAddress });
+  const app = createApp(process.env, { emailVerificationProvider: emailProvider });
+  const tools = createLocalUatTools(emailProvider, { allowedRemoteAddress: edgeAddress });
   const listenAddress = containerMode ? '0.0.0.0' : LOOPBACK;
   const backendServer = createServer((request, response) => {
     const pathname = new URL(request.url ?? '/', `http://${LOOPBACK}:${BACKEND_PORT}`).pathname;
@@ -78,8 +71,8 @@ async function start(): Promise<void> {
     throw error;
   }
   process.stdout.write(containerMode
-    ? 'LOCAL_UAT_READY backend=private-compose-network inbox=private-compose-network email=fake address=fake submission=local-only\n'
-    : 'LOCAL_UAT_READY backend=127.0.0.1:5000 inbox=127.0.0.1:5001 email=fake address=fake submission=local-only\n');
+    ? 'LOCAL_UAT_READY backend=private-compose-network inbox=private-compose-network email=fake submission=local-only\n'
+    : 'LOCAL_UAT_READY backend=127.0.0.1:5000 inbox=127.0.0.1:5001 email=fake submission=local-only\n');
 
   const shutdown = async () => {
     await stopImportQueueWorker();

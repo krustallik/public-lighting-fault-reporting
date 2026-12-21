@@ -1,7 +1,10 @@
+import { buildVoMultipart } from '../integrations/ausemio/buildVoMultipart.js';
+import type { AusemioSubmitter } from '../integrations/ausemio/ausemioSubmitter.js';
 import { Router, type Express, type Request, type Response } from 'express';
 import multer from 'multer';
 import { AUSEMIO_FIELDS } from '../config/ausemioMapping.js';
 import {
+  LIGHT_POINT_ID_FIELD,
   mapLocalVoFieldsToDraft,
   type VoAttachmentMetadata,
 } from '../integrations/ausemio/voSubmissionBoundary.js';
@@ -14,7 +17,7 @@ import { ReportTargetError } from '../domain/reportTarget.js';
 
 export const DEFAULT_LOCAL_TEST_UPLOAD_LIMITS = {
   maxFileBytes: 10485760,
-  maxFiles: 3,
+  maxFiles: 5,
   maxTotalUploadBytes: 20971520,
 } as const;
 
@@ -46,7 +49,8 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
   private readonly requests = new WeakMap<Request, RequestUploadState>();
   activeRequests = 0;
 
-  constructor(private readonly limits: LocalTestUploadLimits) {}
+  /** `retainBytes` keeps each file in memory (already bounded by the limits) so a submitter can forward it. */
+  constructor(private readonly limits: LocalTestUploadLimits, private readonly retainBytes = false) {}
 
   private requestState(request: Request): RequestUploadState {
     let state = this.requests.get(request);
@@ -67,6 +71,7 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
     const state = this.requestState(request);
     let fileBytes = 0;
     let settled = false;
+    const retained: Buffer[] = [];
 
     const fail = (error: Error) => {
       if (settled) return;
@@ -79,6 +84,7 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
       if (settled) return;
       fileBytes += chunk.length;
       state.totalBytes += chunk.length;
+      if (this.retainBytes) retained.push(chunk);
       if (
         fileBytes > this.limits.maxFileBytes ||
         state.totalBytes > this.limits.maxTotalUploadBytes
@@ -91,7 +97,7 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
     file.stream.once('end', () => {
       if (settled) return;
       settled = true;
-      callback(null, { size: fileBytes });
+      callback(null, this.retainBytes ? { size: fileBytes, buffer: Buffer.concat(retained) } : { size: fileBytes });
     });
   }
 
@@ -114,11 +120,8 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
 
 const FIELD = {
   service: AUSEMIO_FIELDS.service,
-  locality: AUSEMIO_FIELDS.location,
+  lightPointId: LIGHT_POINT_ID_FIELD,
   detailDescription: AUSEMIO_FIELDS.detailDescription,
-  automaticAddress: 'automaticAddress',
-  automaticAddressProof: 'automaticAddressProof',
-  locationBlock: AUSEMIO_FIELDS.locationBlock,
   faultType: AUSEMIO_FIELDS.faultType,
   otherFault: AUSEMIO_FIELDS.otherFault,
   phone: AUSEMIO_FIELDS.phone,
@@ -126,24 +129,19 @@ const FIELD = {
   locale: AUSEMIO_FIELDS.locale,
   verificationIntent: 'emailVerificationIntentId',
   verificationToken: 'emailVerificationToken',
-  reportTarget: 'reportTarget',
   submissionAttemptId: 'submissionAttemptId',
   files: AUSEMIO_FIELDS.files,
 } as const;
 
 const ALLOWED_FIELDS = new Set<string>([
   FIELD.service,
-  FIELD.locality,
+  FIELD.lightPointId,
   FIELD.detailDescription,
-  FIELD.automaticAddress,
-  FIELD.automaticAddressProof,
-  FIELD.locationBlock,
   FIELD.faultType,
   FIELD.otherFault,
   FIELD.phone,
   FIELD.email,
   FIELD.locale,
-  FIELD.reportTarget,
   FIELD.submissionAttemptId,
 ]);
 type FlatFields = Record<string, unknown>;
@@ -234,23 +232,25 @@ export function isLocalTestSubmitEnabled(env: Record<string, string | undefined>
 }
 
 export function isProductionLocalPersistenceEnabled(env: Record<string, string | undefined>): boolean {
-  return env.NODE_ENV === 'production' && env.REPORT_SUBMISSION_MODE === 'local-persistence';
+  return env.NODE_ENV === 'production'
+    && ['local-persistence', 'ausemio-dry-run', 'ausemio-live'].includes(env.REPORT_SUBMISSION_MODE ?? '');
 }
 
 export function mountLocalTestSubmitRoutes(
   app: Express,
   env: Record<string, string | undefined> = process.env,
   emailVerification?: Pick<EmailVerificationService, 'consumeSubmissionVerification'>,
-  faultHistory?: FaultHistoryStore
+  faultHistory?: FaultHistoryStore,
+  /** Read per request so the admin switch applies without a restart. Defaults to "on when a service exists". */
+  isEmailVerificationEnabled: () => Promise<boolean> = async () => emailVerification !== undefined,
+  /** Present only in the `ausemio-*` modes: forwards each newly recorded report to AUSEMIO (or to a dry-run log). */
+  submitter?: AusemioSubmitter
 ): LocalTestUploadStorage | undefined {
   const productionLocalPersistence = isProductionLocalPersistenceEnabled(env);
   if (!isLocalTestSubmitEnabled(env) && !productionLocalPersistence) return undefined;
-  if (productionLocalPersistence && !emailVerification) {
-    throw new Error('Production local-persistence submissions require the email verification service.');
-  }
 
   const limits = resolveUploadLimits(env);
-  const storage = new MetadataOnlyUploadStorage(limits);
+  const storage = new MetadataOnlyUploadStorage(limits, submitter !== undefined);
   const upload = multer({
     storage,
     limits: {
@@ -297,6 +297,9 @@ export function mountLocalTestSubmitRoutes(
 
       void (async () => {
       try {
+        // An intent that was started while verification was on may still arrive after it is switched off:
+        // the verification fields are always accepted and simply ignored when the switch is off.
+        const verificationRequired = emailVerification !== undefined && await isEmailVerificationEnabled();
         const { fields, error } = validateFields(
           (request.body ?? Object.create(null)) as FlatFields,
           emailVerification !== undefined
@@ -318,14 +321,6 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
-        let reportTarget: unknown;
-        try {
-          reportTarget = JSON.parse(fields[FIELD.reportTarget] ?? 'null');
-        } catch {
-          sendError(response, 400, 'LOCAL_TEST_INVALID_PAYLOAD', 'The report location is invalid.');
-          return;
-        }
-
         if (!faultHistory) {
           sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');
           return;
@@ -333,14 +328,10 @@ export function mountLocalTestSubmitRoutes(
 
         const historyResult = await faultHistory.recordSubmission({
           submissionAttemptId: fields[FIELD.submissionAttemptId],
-          locality: mapping.draft.locality,
+          lightPointId: mapping.draft.lightPointId,
           detailDescription: mapping.draft.detailDescription,
-          automaticAddress: fields[FIELD.automaticAddress],
-          automaticAddressProof: fields[FIELD.automaticAddressProof],
-          locationBlockCode: mapping.draft.locationBlock,
           faultTypeCode: mapping.draft.faultType,
-          reportTarget,
-        }, emailVerification ? async (client) => {
+        }, verificationRequired && emailVerification ? async (client) => {
           const intentId = fields[FIELD.verificationIntent];
           const verificationToken = fields[FIELD.verificationToken];
           return intentId && verificationToken
@@ -364,6 +355,31 @@ export function mountLocalTestSubmitRoutes(
 
         const filesReceived = mapping.draft.attachments.length;
 
+        // Only a freshly recorded attempt is forwarded: a retry of the same attempt must not create a second issue.
+        const lamp = historyResult.operatorPayload?.lamp;
+        if (submitter && lamp && historyResult.duplicate !== true) {
+          const outcome = await submitter.submit(buildVoMultipart({
+            draft: {
+              faultType: mapping.draft.faultType,
+              otherFaultText: mapping.draft.otherFaultText,
+              detailDescription: mapping.draft.detailDescription,
+              telephone: mapping.draft.telephone,
+              email: mapping.draft.email,
+              locale: mapping.draft.locale,
+            },
+            lamp,
+            files: uploadedFiles.map((file) => ({
+              name: file.originalname,
+              type: file.mimetype || 'application/octet-stream',
+              data: new File([new Uint8Array(file.buffer ?? Buffer.alloc(0))], file.originalname, { type: file.mimetype || 'application/octet-stream' }),
+            })),
+          }));
+          if (!outcome.ok) {
+            sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'The report could not be forwarded to the city system.');
+            return;
+          }
+        }
+
         response.status(200).json({
           success: true,
           status: productionLocalPersistence ? 'locally_recorded' : 'local_test_received',
@@ -374,7 +390,7 @@ export function mountLocalTestSubmitRoutes(
       } catch (error) {
         if (error instanceof FaultHistoryInputError || error instanceof ReportTargetError) {
           const status = error instanceof ReportTargetError ? error.status : 400;
-          sendError(response, status, 'LOCAL_TEST_INVALID_REPORT_LOCATION', 'The report location or category is invalid.');
+          sendError(response, status, 'LOCAL_TEST_INVALID_REPORT_LOCATION', 'The selected lamp or the fault category is invalid.');
           return;
         }
         sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');

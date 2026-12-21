@@ -7,18 +7,13 @@ import type {
   ImportPreview,
   ImportBatchRowPage,
   IntegrationLog,
-  IntegrationSettings,
+  EmailVerificationSetting,
   PaginatedStreetLights,
   StreetLightsListParams,
   FaultReportHistoryPage,
   AdminDashboardOverview,
-  StreetLightFilterOptions,
-  ReportAnalyticsPage,
-  ReportAnalyticsPeriod,
-  ReportAnalyticsSummary,
 } from '@admin/types/admin';
 import type { AdminStreetLightRow } from '@admin/types/admin';
-import type { LightPointStatus } from '@shared/LightPointStatus';
 import type { ApiResponse } from '@admin/types/apiResponse';
 import { adminPath } from '@admin/config/adminRoutes';
 
@@ -63,7 +58,7 @@ async function exportRequest(url: string, retried = false): Promise<Response> {
     throw new Error('Relácia vypršala');
   }
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
+    let message = `Požiadavka zlyhala (${response.status})`;
     try {
       const body = await response.json() as { message?: unknown; error?: { message?: unknown } };
       if (typeof body.message === 'string') message = body.message;
@@ -105,7 +100,7 @@ async function downloadExport(url: string, format: 'csv' | 'json' | 'geojson'): 
 async function parseJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as ApiResponse<T> & { message?: string };
   if (!response.ok) {
-    throw new Error(body.message || `Request failed (${response.status})`);
+    throw new Error(body.message || `Požiadavka zlyhala (${response.status})`);
   }
   if ('success' in body && body.success && 'data' in body) {
     return body.data as T;
@@ -169,70 +164,36 @@ export const adminApi = {
         page: params.page,
         limit: params.limit,
         search: params.search,
-        status: params.status || undefined,
-        district: params.district,
-        districtMissing: params.districtMissing ? 'true' : undefined,
-        lampType: params.lampType,
-        lampTypeMissing: params.lampTypeMissing ? 'true' : undefined,
         sortBy: params.sortBy,
         sortOrder: params.sortOrder,
+        period: params.period,
       })}`,
       { signal: params.signal }
     ),
 
-  getStreetLightFilterOptions: () => adminRequest<StreetLightFilterOptions>('/admin/street-lights/filter-options'),
-
   getStreetLight: (id: number) =>
     adminRequest<AdminStreetLightRow>(`/admin/street-lights/${id}`),
 
-  createStreetLight: (payload: {
-    inventoryNumber: string;
-    externalId?: string | null;
-    latitude: number;
-    longitude: number;
-    address?: string;
-    district?: string;
-    lampType?: string;
-    status?: LightPointStatus;
-  }) =>
+  createStreetLight: (payload: { inventoryNumber: string; latitude: number; longitude: number }) =>
     adminRequest<AdminStreetLightRow>('/admin/street-lights', {
       method: 'POST',
       body: JSON.stringify({
         inventory_number: payload.inventoryNumber,
-        external_id: payload.externalId ?? null,
         latitude: payload.latitude,
         longitude: payload.longitude,
-        address: payload.address,
-        district: payload.district,
-        lamp_type: payload.lampType,
-        status: payload.status,
       }),
     }),
 
   updateStreetLight: (
     id: number,
-    payload: {
-      inventoryNumber?: string;
-      externalId?: string | null;
-      latitude?: number;
-      longitude?: number;
-      address?: string | null;
-      district?: string | null;
-      lampType?: string | null;
-      status?: LightPointStatus;
-    }
+    payload: { inventoryNumber?: string; latitude?: number; longitude?: number }
   ) =>
     adminRequest<AdminStreetLightRow>(`/admin/street-lights/${id}`, {
       method: 'PUT',
       body: JSON.stringify({
         inventory_number: payload.inventoryNumber,
-        external_id: payload.externalId,
         latitude: payload.latitude,
         longitude: payload.longitude,
-        address: payload.address,
-        district: payload.district,
-        lamp_type: payload.lampType,
-        status: payload.status,
       }),
     }),
 
@@ -272,22 +233,20 @@ export const adminApi = {
 
   exportStreetLights: async (
     format: 'csv' | 'json' | 'geojson',
-    filters: Pick<StreetLightsListParams, 'search' | 'status' | 'district' | 'districtMissing' | 'lampType' | 'lampTypeMissing'> = {}
+    filters: Pick<StreetLightsListParams, 'search'> = {}
   ): Promise<void> => {
-    const qs = buildQuery({
-      format,
-      search: filters.search,
-      status: filters.status || undefined,
-      district: filters.district,
-      districtMissing: filters.districtMissing ? 'true' : undefined,
-      lampType: filters.lampType,
-      lampTypeMissing: filters.lampTypeMissing ? 'true' : undefined,
-    });
+    const qs = buildQuery({ format, search: filters.search });
     await downloadExport(`${API_BASE}/admin/street-lights/export${qs}`, format);
   },
 
-  getIntegrationSettings: () =>
-    adminRequest<IntegrationSettings>('/admin/integration/settings'),
+  getEmailVerificationSetting: () =>
+    adminRequest<EmailVerificationSetting>('/admin/settings/email-verification'),
+
+  setEmailVerificationSetting: (enabled: boolean) =>
+    adminRequest<EmailVerificationSetting>('/admin/settings/email-verification', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
 
   getActivityLogs: (params: { page?: number; limit?: number } = {}) =>
     adminRequest<PaginatedAdminActivityLogs>(`/admin/logs/activity${buildQuery(params)}`),
@@ -305,19 +264,4 @@ export const adminApi = {
     adminRequest<FaultReportHistoryPage>(`/admin/reports/history${buildQuery(params)}`),
 
   getDashboardOverview: () => adminRequest<AdminDashboardOverview>('/admin/reports/overview'),
-
-  getReportAnalyticsSummary: (period: ReportAnalyticsPeriod) =>
-    adminRequest<ReportAnalyticsSummary>(`/admin/reports/analytics/summary${buildQuery({ period })}`),
-
-  listReportAnalytics: (params: {
-    period: ReportAnalyticsPeriod;
-    page?: number;
-    limit?: number;
-    search?: string;
-    status?: LightPointStatus | '';
-    order?: 'asc' | 'desc';
-  }) => adminRequest<ReportAnalyticsPage>(`/admin/reports/analytics${buildQuery({
-    period: params.period, page: params.page, limit: params.limit,
-    search: params.search, status: params.status || undefined, sortOrder: params.order,
-  })}`),
 };

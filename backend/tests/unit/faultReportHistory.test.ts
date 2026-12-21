@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
-import { AUSEMIO_VO_LOCALITIES } from '../../src/config/data/ausemioVoLocalities.generated.js';
 import {
   buildAutomaticFaultNotes,
   buildOperatorAdditionalInfo,
@@ -12,12 +11,11 @@ import {
 
 const anchor = new Date('2026-10-26T12:00:00.000Z');
 const inventoryTarget = { kind: 'light-point' as const, lightPointId: 42 };
-const validLocality = AUSEMIO_VO_LOCALITIES[0]!.value;
 
 function validationStore() {
   const connect = vi.fn();
   const pool = { connect, query: vi.fn() } as unknown as Pick<Pool, 'connect' | 'query'>;
-  return { store: new PostgresFaultHistoryStore(pool, () => 'inside', 'synthetic address proof secret'), connect };
+  return { store: new PostgresFaultHistoryStore(pool, () => 'inside'), connect };
 }
 
 describe('privacy-safe operator recurrence notes', () => {
@@ -116,41 +114,26 @@ describe('privacy-safe operator recurrence notes', () => {
       .toBe('Automatické poznámky pre operátora: First fact. Second fact.');
   });
 
-  it('emits no automatic notes for custom, device, manual, or unspecified targets', () => {
-    const summary = { recentCount: 0, recurringCount: 0, latestPreviousAt: null };
-    expect(buildAutomaticFaultNotes(summary, anchor, { kind: 'custom', latitude: 48.7, longitude: 21.2 })).toEqual([]);
-    expect(buildAutomaticFaultNotes(summary, anchor, { kind: 'device', latitude: 48.7, longitude: 21.2 })).toEqual([]);
-    expect(buildAutomaticFaultNotes(summary, anchor, { kind: 'manual' })).toEqual([]);
+  it('emits no automatic notes for an unspecified target', () => {
+    const summary = { recentCount: 9, recurringCount: 9, latestPreviousAt: new Date('2026-10-26T11:00:00Z') };
     expect(buildAutomaticFaultNotes(summary, anchor)).toEqual([]);
     expect(buildOperatorAdditionalInfo('User custom description.', [])).toBe('User custom description.');
   });
 
   it.each([
-    ['unsupported locality', { locality: 'Unknown locality' }, 'invalid_locality'],
     ['unsupported fault type', { faultTypeCode: 'UNKNOWN' }, 'invalid_fault_code'],
-    ['unsupported block code', { locationBlockCode: 'UNKNOWN' }, 'invalid_fault_code'],
-    ['control characters in generated address', { automaticAddress: 'Street\nCity' }, 'invalid_automatic_address'],
-    ['overlong generated address', { automaticAddress: 'x'.repeat(501) }, 'invalid_automatic_address'],
-    ['non-string generated address', { automaticAddress: 42 }, 'invalid_automatic_address'],
-    ['malformed proof token', { automaticAddress: 'Street 1', automaticAddressProof: 'not-a-proof' }, 'invalid_automatic_address_proof'],
-    ['address without proof', { automaticAddress: 'Street 1' }, 'invalid_automatic_address_proof'],
-    ['proof without address', { automaticAddressProof: `v1.${'a'.repeat(43)}` }, 'invalid_automatic_address_proof'],
-    ['non-object target', { reportTarget: [] }, 'invalid_report_target'],
-    ['address attached to inventory light', {
-      automaticAddress: 'Street 1', automaticAddressProof: `v1.${'a'.repeat(43)}`, reportTarget: inventoryTarget,
-    }, 'invalid_automatic_address'],
+    ['missing lamp id', { lightPointId: undefined }, 'invalid_light_point'],
+    ['zero lamp id', { lightPointId: 0 }, 'invalid_light_point'],
+    ['fractional lamp id', { lightPointId: 1.5 }, 'invalid_light_point'],
+    ['string lamp id', { lightPointId: '42' }, 'invalid_light_point'],
+    ['malformed attempt id', { submissionAttemptId: 'predictable-attempt' }, 'invalid_submission_attempt_id'],
   ])('rejects %s before opening PostgreSQL', async (_label, overrides, code) => {
     const { store, connect } = validationStore();
-    const input = {
-      locality: validLocality,
-      reportTarget: { kind: 'custom' as const, latitude: 48.7, longitude: 21.25 },
-      ...overrides,
-    } as FaultHistorySubmissionInput;
+    const input = { lightPointId: 42, ...overrides } as unknown as FaultHistorySubmissionInput;
 
     const error = await store.recordSubmission(input).catch((value: unknown) => value);
     expect(error).toBeInstanceOf(FaultHistoryInputError);
     expect(error).toMatchObject({ code });
     expect(connect).not.toHaveBeenCalled();
   });
-
 });

@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminPath } from '@admin/config/adminRoutes';
+import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
+import { EmailVerificationCard } from '@admin/components/EmailVerificationCard/EmailVerificationCard';
+import { ExportMenu } from '@admin/components/ExportMenu/ExportMenu';
 import { adminApi } from '@admin/services/adminApi';
 import type { AdminDashboardOverview, FaultReportHistoryRow } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
 import pageStyles from './AdminDashboardPage.module.css';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
+import { faultTypeLabel } from '@admin/utils/faultTypeLabels';
 
 function reportLocation(row: FaultReportHistoryRow): string {
   if (row.light_point_id !== null) return `Evidovaný bod #${row.light_point_id}`;
@@ -37,9 +41,7 @@ export function AdminDashboardPage() {
         <div className={styles.actions}>
           <Link to={adminPath('street-lights/new')} className={styles.button}>Nový svetelný bod</Link>
           <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>Svetelné body</Link>
-          <Link to={adminPath('import')} className={styles.buttonSecondary}>Import údajov</Link>
           <Link to={adminPath('reports')} className={styles.buttonSecondary}>Hlásenia porúch</Link>
-          <Link to={adminPath('statistics')} className={styles.buttonSecondary}>Štatistiky hlásení</Link>
         </div>
       </header>
 
@@ -66,6 +68,11 @@ export function AdminDashboardPage() {
             </article>
           </div>
 
+          <div className={pageStyles.tools}>
+            <AdminImportPanel actions={<ExportMenu />} />
+            <EmailVerificationCard />
+          </div>
+
           <section className={pageStyles.activity} aria-labelledby="recent-reports-heading">
             <div className={pageStyles.activityHeader}>
               <div>
@@ -81,15 +88,14 @@ export function AdminDashboardPage() {
               </div>
             ) : (
               <div className={styles.tableWrap}>
-                <table className={styles.table}>
-                  <thead><tr><th>Čas (Europe/Bratislava)</th><th>Lokalita</th><th>Miesto</th><th>Typ</th><th>Poznámky pre operátora</th></tr></thead>
+                <table className={`${styles.table} ${styles.stackTable}`}>
+                  <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámky pre operátora</th></tr></thead>
                   <tbody>{overview.recent.map((row) => (
                     <tr key={row.id}>
-                      <td>{formatOperatorDateTime(row.submitted_at)}</td>
-                      <td>{row.locality}</td>
-                      <td>{reportLocation(row)}</td>
-                      <td>{row.fault_type_code ?? '—'}</td>
-                      <td>{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
+                      <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
+                      <td data-label="Miesto">{reportLocation(row)}</td>
+                      <td data-label="Typ">{faultTypeLabel(row.fault_type_code)}</td>
+                      <td data-label="Poznámky pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
                     </tr>
                   ))}</tbody>
                 </table>

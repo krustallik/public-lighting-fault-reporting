@@ -42,18 +42,16 @@ describe('admin street-light HTTP controller contracts', () => {
     const defaultResponse = response();
     await controller.list({ query: {} } as never, defaultResponse as never, middleware());
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 1, limit: 20, search: '', status: undefined, district: '', sortBy: undefined, sortOrder: 'asc',
-      districtMissing: false, lampType: '', lampTypeMissing: false,
+      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc', period: undefined,
     });
     expect(defaultResponse.json).toHaveBeenCalledWith({ success: true, data: { items: [] } });
 
     const next = middleware();
     const failure = new Error('inventory query failed');
     dependencies.listStreetLights.mockRejectedValueOnce(failure);
-    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'address', sortOrder: 'desc' } } as never, response() as never, next);
+    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d' } } as never, response() as never, next);
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 2, limit: 5, search: 'LED', district: 'North', status: 'active', sortBy: 'address', sortOrder: 'desc',
-      districtMissing: false, lampType: '', lampTypeMissing: false,
+      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d',
     });
     expect(next).toHaveBeenCalledWith(failure);
   });
@@ -70,36 +68,35 @@ describe('admin street-light HTTP controller contracts', () => {
       body: { inventoryNumber: 'CAMEL-5', latitude: '48.7', longitude: '21.2' },
     } as never, createResponse as never, middleware());
     expect(dependencies.createLightPoint).toHaveBeenCalledWith({
-      inventory_number: 'CAMEL-5', external_id: null, latitude: 48.7, longitude: 21.2,
-      address: undefined, district: undefined, lamp_type: undefined, status: undefined,
+      inventory_number: 'CAMEL-5', latitude: 48.7, longitude: 21.2,
     }, null, null);
     expect(createResponse.status).toHaveBeenCalledWith(201);
 
-    dependencies.updateLightPoint.mockResolvedValue({ id: 5, address: 'Updated' });
+    dependencies.updateLightPoint.mockResolvedValue({ id: 5, latitude: '48.8' });
     const updateResponse = response();
     const actor = { id: 2, username: 'operator' };
-    await controller.update({ params: { id: '5' }, body: { inventoryNumber: 'CAMEL-5', address: 'Updated' }, admin: actor } as never, updateResponse as never, middleware());
-    expect(dependencies.updateLightPoint).toHaveBeenCalledWith('5', { inventoryNumber: 'CAMEL-5', address: 'Updated', inventory_number: 'CAMEL-5' }, 2, 'operator');
-    expect(updateResponse.json).toHaveBeenCalledWith({ success: true, data: { id: 5, address: 'Updated' } });
+    await controller.update({ params: { id: '5' }, body: { inventoryNumber: 'CAMEL-5', latitude: '48.8', address: 'ignored', status: 'inactive' }, admin: actor } as never, updateResponse as never, middleware());
+    expect(dependencies.updateLightPoint).toHaveBeenCalledWith('5', { inventory_number: 'CAMEL-5', latitude: 48.8 }, 2, 'operator');
+    expect(updateResponse.json).toHaveBeenCalledWith({ success: true, data: { id: 5, latitude: '48.8' } });
 
     dependencies.deleteLightPoint.mockResolvedValue(undefined);
     const deleteResponse = response();
     await controller.remove({ params: { id: '5' } } as never, deleteResponse as never, middleware());
     expect(dependencies.deleteLightPoint).toHaveBeenCalledWith('5', null, null);
-    expect(deleteResponse.json).toHaveBeenCalledWith({ success: true, message: 'Street light deleted' });
+    expect(deleteResponse.json).toHaveBeenCalledWith({ success: true, message: 'Svetelný bod bol odstránený' });
   });
 
   it('validates import upload and pagination inputs before delegating', async () => {
     const next = middleware();
     await controller.importPreview({ body: {}, query: {} } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'File is required' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Vyberte súbor na import' }));
 
     dependencies.parseImportBuffer.mockReturnValueOnce([]);
     await controller.importPreview({
       file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'empty.json' },
       query: {}, admin: { id: 2, username: 'operator' },
     } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'No valid rows found in file' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Súbor neobsahuje žiadne riadky' }));
 
     dependencies.buildImportPreview.mockResolvedValue({ previewId: 'preview-1' });
     const uploadResponse = response();
@@ -111,7 +108,7 @@ describe('admin street-light HTTP controller contracts', () => {
     expect(uploadResponse.json).toHaveBeenCalledWith({ success: true, data: { previewId: 'preview-1' } });
 
     await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: { page: '1.5' }, admin: { id: 2 } } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Invalid preview pagination' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatné stránkovanie náhľadu' }));
     dependencies.getImportPreviewPage.mockResolvedValue({ results: [] });
     const previewRowsResponse = response();
     await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: {}, admin: { id: 2 } } as never, previewRowsResponse as never, next);
@@ -156,14 +153,12 @@ describe('admin street-light HTTP controller contracts', () => {
   it('rejects unsupported export formats and forwards export adapter errors', async () => {
     const next = middleware();
     await controller.exportFile({ query: { format: 'xlsx' } } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Invalid export format' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatný formát exportu' }));
     const error = new Error('export database unavailable');
     dependencies.streamStreetLightsExport.mockRejectedValueOnce(error);
     const exportResponse = response();
     await controller.exportFile({ query: { format: 'JSON', search: 'lamp', status: 'active', district: 'center' } } as never, exportResponse as never, next);
-    expect(dependencies.streamStreetLightsExport).toHaveBeenCalledWith('json', {
-      search: 'lamp', status: 'active', district: 'center', districtMissing: false, lampType: '', lampTypeMissing: false,
-    }, exportResponse);
+    expect(dependencies.streamStreetLightsExport).toHaveBeenCalledWith('json', { search: 'lamp' }, exportResponse);
     expect(next).toHaveBeenLastCalledWith(error);
   });
 });

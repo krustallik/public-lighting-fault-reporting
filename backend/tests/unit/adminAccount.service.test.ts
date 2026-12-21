@@ -32,7 +32,7 @@ describe('provisionAdmin', () => {
     [{ username: 'new-admin', password: 'long-enough-password', fullName: ' ' }],
     [{ username: 'new-admin', password: 'long-enough-password', fullName: 'x'.repeat(201) }],
   ])('rejects invalid fields before connecting', async (input) => {
-    await expect(provisionAdmin(input, actor)).rejects.toMatchObject({ status: 400, message: 'Invalid administrator details' });
+    await expect(provisionAdmin(input, actor)).rejects.toMatchObject({ status: 400, message: 'Neplatné údaje administrátora' });
     expect(database.connect).not.toHaveBeenCalled();
     expect(database.hash).not.toHaveBeenCalled();
   });
@@ -58,7 +58,7 @@ describe('provisionAdmin', () => {
     });
 
     await expect(provisionAdmin({ username: 'new-admin', password: 'correct-horse-battery-staple', fullName: '  New Admin  ' }, actor))
-      .rejects.toMatchObject({ status: 409, message: 'An administrator with this username already exists' });
+      .rejects.toMatchObject({ status: 409, message: 'Administrátor s týmto menom už existuje' });
     expect(database.query.mock.calls[1]?.[1]).toEqual(['new-admin', 'synthetic-password-hash', 'New Admin']);
     expect(database.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
     expect(database.release).toHaveBeenCalledOnce();

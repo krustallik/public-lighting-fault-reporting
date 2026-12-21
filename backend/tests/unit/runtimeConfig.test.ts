@@ -18,19 +18,6 @@ function productionEnv(overrides: Record<string, string | undefined> = {}): Reco
     DB_USER: 'lighting_runtime',
     DB_PASSWORD: 'synthetic-runtime-password-for-tests',
     JWT_SECRET: strongJwt,
-    GEOAPIFY_ENABLED: 'true',
-    GEOAPIFY_BASE_URL: 'https://api-eu.geoapify.com',
-    GEOAPIFY_API_KEY: 'synthetic-provider-key',
-    GEOAPIFY_TIMEOUT_MS: '3000',
-    GEOAPIFY_MAX_ACTIVE: '1',
-    GEOAPIFY_MAX_PENDING: '1',
-    GEOAPIFY_START_INTERVAL_MS: '250',
-    GEOAPIFY_QUEUE_EXPIRY_MS: '4000',
-    GEOAPIFY_DAILY_BUDGET: '2700',
-    ADDRESS_IP_BUCKET_BURST: '10',
-    ADDRESS_IP_REFILL_PER_MINUTE: '30',
-    ADDRESS_IP_MAX_KEYS: '8192',
-    ADDRESS_IP_IDLE_TTL_MS: '120000',
     NOMINATIM_AUTO_GEOCODE: 'false',
     LOCAL_TEST_SUBMIT_ENABLED: 'false',
     REPORT_SUBMISSION_MODE: 'disabled',
@@ -43,8 +30,9 @@ describe('production runtime configuration boundary', () => {
     const config = createRuntimeConfig(productionEnv());
     expect(config.nodeEnv).toBe('production');
     expect(config.db.user).toBe('lighting_runtime');
-    expect(config.addressProvider.enabled).toBe(true);
-    expect(config.geocoding.autoGeocode).toBe(false);
+    expect('geocoding' in config).toBe(false);
+    expect('addressProvider' in config).toBe(false);
+    expect('addressIpLimiter' in config).toBe(false);
   });
 
   it.each([
@@ -56,16 +44,12 @@ describe('production runtime configuration boundary', () => {
     ['unexpected database port', { DB_PORT: '15432' }],
     ['default database user', { DB_USER: 'postgres' }],
     ['default database password', { DB_PASSWORD: 'postgres' }],
-    ['missing provider key', { GEOAPIFY_API_KEY: '' }],
-    ['implicit provider origin', { GEOAPIFY_BASE_URL: undefined }],
-    ['provider disabled', { GEOAPIFY_ENABLED: 'false' }],
     ['legacy inventory geocoding', { NOMINATIM_AUTO_GEOCODE: 'true' }],
     ['implicit inventory geocoding setting', { NOMINATIM_AUTO_GEOCODE: undefined }],
     ['local test sink', { LOCAL_TEST_SUBMIT_ENABLED: 'true' }],
     ['implicit local sink setting', { LOCAL_TEST_SUBMIT_ENABLED: undefined }],
     ['implicit report submission mode', { REPORT_SUBMISSION_MODE: undefined }],
     ['invalid report submission mode', { REPORT_SUBMISSION_MODE: 'ausemio' }],
-    ['local persistence without OTP', { REPORT_SUBMISSION_MODE: 'local-persistence' }],
     ['AUSEMIO credential', { AUSEMIO_API_KEY: 'synthetic-forbidden' }],
     ['bootstrap credential in HTTP runtime', { BOOTSTRAP_DB_PASSWORD: 'synthetic-forbidden' }],
     ['migration credential in HTTP runtime', { MIGRATION_DB_USER: 'lighting_migrator' }],
@@ -96,6 +80,54 @@ describe('production runtime configuration boundary', () => {
     expect(config.reportSubmissionMode).toBe('local-persistence');
     expect(config.emailVerification.enabled).toBe(true);
     expect(config.emailVerification.resendApiKey).toBe('re_test_provider_key');
+  });
+
+  it('allows local persistence without email verification: the OTP switch is a runtime setting now', () => {
+    const config = createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'local-persistence' }));
+    expect(config.reportSubmissionMode).toBe('local-persistence');
+    expect(config.emailVerification.enabled).toBe(false);
+  });
+
+  it('exposes a configured Resend key even while the initial flag is off, so an admin can switch it on', () => {
+    const config = createRuntimeConfig({
+      NODE_ENV: 'test',
+      RESEND_API_KEY: 'synthetic-resend-key',
+      RESEND_FROM_EMAIL: 'lighting@example.test',
+    });
+    expect(config.emailVerification).toEqual({
+      enabled: false, resendApiKey: 'synthetic-resend-key', resendFromEmail: 'lighting@example.test',
+    });
+  });
+
+  describe('AUSEMIO submission modes', () => {
+    it('defaults the submit URL to the real public form endpoint and never to live', () => {
+      const config = createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-dry-run' }));
+      expect(config.reportSubmissionMode).toBe('ausemio-dry-run');
+      expect(config.ausemioSubmit).toEqual({ url: 'https://kosice.ausem.io/public_issues', liveConfirm: '' });
+      expect(createRuntimeConfig({ NODE_ENV: 'test' }).reportSubmissionMode).toBe('disabled');
+    });
+
+    it('rejects live mode unless AUSEMIO_LIVE_CONFIRM is exactly SEND_REAL_REPORTS, in production and elsewhere', () => {
+      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live' }))).toThrow(/AUSEMIO_LIVE_CONFIRM/);
+      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'true' })))
+        .toThrow(/AUSEMIO_LIVE_CONFIRM/);
+      expect(() => createRuntimeConfig({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: 'ausemio-live' })).toThrow(/AUSEMIO_LIVE_CONFIRM/);
+
+      const live = createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS',
+      }));
+      expect(live.reportSubmissionMode).toBe('ausemio-live');
+      expect(live.ausemioSubmit.liveConfirm).toBe('SEND_REAL_REPORTS');
+    });
+
+    it('only accepts an https submit URL, and a stray confirmation does not turn another mode live', () => {
+      expect(() => createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'ausemio-dry-run', AUSEMIO_SUBMIT_URL: 'http://kosice.ausem.io/public_issues',
+      }))).toThrow(/AUSEMIO_SUBMIT_URL/);
+      expect(createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'disabled', AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS',
+      })).reportSubmissionMode).toBe('disabled');
+    });
   });
 
   it('allows development configuration without applying production-only gates', () => {
@@ -170,12 +202,13 @@ describe('production runtime configuration boundary', () => {
     })).toThrow(/container local UAT/);
   });
 
-  it('requires every provider admission and IP limiter bound to be explicit and within limits', () => {
-    expect(() => createRuntimeConfig(productionEnv({ GEOAPIFY_QUEUE_EXPIRY_MS: undefined })))
-      .toThrow(/GEOAPIFY_QUEUE_EXPIRY_MS/);
-    expect(() => createRuntimeConfig(productionEnv({ GEOAPIFY_MAX_PENDING: '1000000' })))
-      .toThrow(/GEOAPIFY_MAX_PENDING/);
-    expect(() => createRuntimeConfig(productionEnv({ ADDRESS_IP_MAX_KEYS: undefined })))
-      .toThrow(/ADDRESS_IP_MAX_KEYS/);
+  it('no longer needs or reads any address-provider or address-limiter setting in production', () => {
+    const env = productionEnv();
+    for (const key of Object.keys(env)) {
+      expect(key).not.toMatch(/^(GEOAPIFY_|ADDRESS_IP_)/);
+    }
+    expect(() => createRuntimeConfig({
+      ...env, GEOAPIFY_ENABLED: 'false', GEOAPIFY_API_KEY: '', ADDRESS_IP_MAX_KEYS: 'not-a-number',
+    })).not.toThrow();
   });
 });

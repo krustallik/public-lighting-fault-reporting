@@ -4,7 +4,6 @@ import { adminPath } from '@admin/config/adminRoutes';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
 import { adminApi } from '@admin/services/adminApi';
 import { mapAdminStreetLight } from '@admin/types/admin';
-import { STATUS_LABELS } from '@admin/types/statusLabels';
 import styles from '@admin/styles/adminShared.module.css';
 
 export function AdminStreetLightDetailPage() {
@@ -62,20 +61,10 @@ export function AdminStreetLightDetailPage() {
       <dl className={`${styles.card} ${styles.detailGrid}`}>
         <dt>Inventárne číslo</dt>
         <dd>{point.inventoryNumber ?? '—'}</dd>
-        <dt>Externé ID</dt>
-        <dd>{point.externalId ?? '—'}</dd>
         <dt>Súradnice</dt>
         <dd>
           {point.latitude}, {point.longitude}
         </dd>
-        <dt>Adresa</dt>
-        <dd>{point.address ?? '—'}</dd>
-        <dt>Okres / lokalita</dt>
-        <dd>{point.district ?? '—'}</dd>
-        <dt>Typ svietidla</dt>
-        <dd>{point.lampType ?? '—'}</dd>
-        <dt>Technický stav</dt>
-        <dd>{STATUS_LABELS[point.status]}</dd>
         <dt>Vytvorené (Europe/Bratislava)</dt>
         <dd>{formatOperatorDateTime(point.createdAt)}</dd>
         <dt>Upravené (Europe/Bratislava)</dt>

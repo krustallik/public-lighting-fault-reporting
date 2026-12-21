@@ -1,13 +1,10 @@
 import type { Pool, PoolClient } from 'pg';
-import { AUSEMIO_FAULT_TYPE_VALUES, AUSEMIO_LOCATION_BLOCK_VALUES } from '../config/ausemioFormOptions.js';
-import { AUSEMIO_VO_LOCALITIES } from '../config/data/ausemioVoLocalities.generated.js';
+import { AUSEMIO_FAULT_TYPE_VALUES } from '../config/ausemioFormOptions.js';
 import {
-  resolveAndValidateReportTarget,
-  type ResolvedReportTarget,
+  resolveReportLamp,
+  type ResolvedReportLamp,
 } from '../domain/reportTarget.js';
 import { kosiceServiceAreaClassifier, type ServiceAreaClassification } from '../domain/serviceArea.js';
-import { verifyReportAddressProof } from './reportAddressProof.js';
-import { config } from '../config/index.js';
 
 export const FAULT_RECURRENCE_THRESHOLDS = {
   recentDays: 3,
@@ -29,13 +26,10 @@ export const FAULT_HISTORY_SUMMARY_SQL = `SELECT
 
 export interface FaultHistorySubmissionInput {
   submissionAttemptId?: string;
-  locality: string;
+  /** The selected inventory lamp. Its coordinates and number are read from PostgreSQL, never from the client. */
+  lightPointId: number;
   detailDescription?: string;
-  automaticAddress?: string;
-  automaticAddressProof?: string;
-  locationBlockCode?: string;
   faultTypeCode?: string;
-  reportTarget: unknown;
 }
 
 export interface PreviousFaultSummary {
@@ -47,10 +41,9 @@ export interface PreviousFaultSummary {
 
 export interface OperatorReportPayload {
   serviceCode: 2;
-  locality: string;
-  locationBlockCode?: string;
   faultTypeCode?: string;
-  reportTarget: ResolvedReportTarget | { kind: 'manual' };
+  /** Resolved server-side; the AUSEMIO text carries its ID and coordinates. */
+  lamp: ResolvedReportLamp;
   additionalInfo: string;
 }
 
@@ -81,10 +74,7 @@ export interface FaultHistoryAdminRow {
   id: string;
   submitted_at: string;
   service_code: 2;
-  locality: string;
-  location_block_code: string | null;
   fault_type_code: string | null;
-  target_kind: 'light-point' | 'custom' | 'device' | 'manual';
   light_point_id: number | null;
   latitude: number | null;
   longitude: number | null;
@@ -92,41 +82,22 @@ export interface FaultHistoryAdminRow {
 }
 
 export class FaultHistoryInputError extends Error {
-  constructor(readonly code: 'invalid_locality' | 'invalid_fault_code' | 'invalid_report_target' | 'invalid_submission_attempt_id' | 'invalid_automatic_address' | 'invalid_automatic_address_proof') {
+  constructor(readonly code: 'invalid_fault_code' | 'invalid_submission_attempt_id' | 'invalid_light_point') {
     super(code);
     this.name = 'FaultHistoryInputError';
   }
 }
 
 function validateSubmission(input: FaultHistorySubmissionInput): void {
+  if (typeof input.lightPointId !== 'number' || !Number.isSafeInteger(input.lightPointId) || input.lightPointId <= 0) {
+    throw new FaultHistoryInputError('invalid_light_point');
+  }
   if (input.submissionAttemptId !== undefined &&
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.submissionAttemptId)) {
     throw new FaultHistoryInputError('invalid_submission_attempt_id');
   }
-  if (!AUSEMIO_VO_LOCALITIES.some(({ value }) => value === input.locality)) {
-    throw new FaultHistoryInputError('invalid_locality');
-  }
   if (input.faultTypeCode && !(AUSEMIO_FAULT_TYPE_VALUES as readonly string[]).includes(input.faultTypeCode)) {
     throw new FaultHistoryInputError('invalid_fault_code');
-  }
-  if (input.locationBlockCode && !(AUSEMIO_LOCATION_BLOCK_VALUES as readonly string[]).includes(input.locationBlockCode)) {
-    throw new FaultHistoryInputError('invalid_fault_code');
-  }
-  if (input.automaticAddress !== undefined &&
-    (typeof input.automaticAddress !== 'string' || input.automaticAddress.length > 500 || /[\r\n\u0000-\u001f\u007f]/.test(input.automaticAddress))) {
-    throw new FaultHistoryInputError('invalid_automatic_address');
-  }
-  if (input.automaticAddressProof !== undefined &&
-    (typeof input.automaticAddressProof !== 'string' || !/^v1\.[A-Za-z0-9_-]{43}$/.test(input.automaticAddressProof))) {
-    throw new FaultHistoryInputError('invalid_automatic_address_proof');
-  }
-  const hasAutomaticAddress = typeof input.automaticAddress === 'string' && input.automaticAddress.trim() !== '';
-  const hasAutomaticAddressProof = typeof input.automaticAddressProof === 'string';
-  if (hasAutomaticAddress !== hasAutomaticAddressProof) {
-    throw new FaultHistoryInputError('invalid_automatic_address_proof');
-  }
-  if (!input.reportTarget || typeof input.reportTarget !== 'object' || Array.isArray(input.reportTarget)) {
-    throw new FaultHistoryInputError('invalid_report_target');
   }
 }
 
@@ -184,32 +155,12 @@ export function buildOperatorAdditionalInfo(
   return [original, generated].filter(Boolean).join('\n\n');
 }
 
-type HistoryTarget =
-  | { kind: 'light-point'; lightPointId: number }
-  | { kind: 'custom' | 'device'; latitude: number; longitude: number }
-  | { kind: 'manual' };
-
-function parseTarget(input: unknown): HistoryTarget {
-  if (!input || typeof input !== 'object' || Array.isArray(input) || !('kind' in input)) {
-    throw new FaultHistoryInputError('invalid_report_target');
-  }
-  const value = input as Record<string, unknown>;
-  if (value.kind === 'light-point' && typeof value.lightPointId === 'number') {
-    return { kind: 'light-point', lightPointId: value.lightPointId };
-  }
-  if ((value.kind === 'custom' || value.kind === 'device') &&
-    typeof value.latitude === 'number' && typeof value.longitude === 'number') {
-    return { kind: value.kind, latitude: value.latitude, longitude: value.longitude };
-  }
-  if (value.kind === 'manual') return { kind: 'manual' };
-  throw new FaultHistoryInputError('invalid_report_target');
-}
+type HistoryTarget = { kind: 'light-point'; lightPointId: number };
 
 export class PostgresFaultHistoryStore implements FaultHistoryStore {
   constructor(
     private readonly pool: Pick<Pool, 'connect' | 'query'>,
-    private readonly classifyArea: (point: unknown) => ServiceAreaClassification = kosiceServiceAreaClassifier,
-    private readonly addressProofSecret = config.jwtSecret
+    private readonly classifyArea: (point: unknown) => ServiceAreaClassification = kosiceServiceAreaClassifier
   ) {}
 
   async recordSubmission(
@@ -217,11 +168,6 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     authorize?: (client: PoolClient) => Promise<boolean>
   ): Promise<FaultHistoryRecordResult> {
     validateSubmission(input);
-    const targetInput = parseTarget(input.reportTarget);
-    if (input.automaticAddress !== undefined && input.automaticAddress !== '' &&
-      targetInput.kind !== 'custom' && targetInput.kind !== 'device') {
-      throw new FaultHistoryInputError('invalid_automatic_address');
-    }
     // PostgreSQL UUID input is case-insensitive. Canonicalize before deriving
     // the advisory-lock key so accepted spellings of one UUID serialize too.
     const attemptId = input.submissionAttemptId?.toLowerCase();
@@ -259,32 +205,19 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
           [attemptId]
         );
       }
-      const target = targetInput.kind === 'manual'
-        ? targetInput
-        : await resolveAndValidateReportTarget(targetInput, {
-          async findCoordinates(id) {
-            const result = await client.query<{ latitude: string; longitude: string }>(
-              `SELECT ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude
-                 FROM light_points WHERE id = $1 FOR UPDATE`, [id]
-            );
-            const row = result.rows[0];
-            return row ? { latitude: Number(row.latitude), longitude: Number(row.longitude) } : null;
-          },
-        }, this.classifyArea);
-
-      if (typeof input.automaticAddress === 'string' && input.automaticAddress.trim()) {
-        if ((target.kind !== 'custom' && target.kind !== 'device') || !input.automaticAddressProof ||
-          !verifyReportAddressProof(
-            input.automaticAddress,
-            target.kind,
-            target.latitude,
-            target.longitude,
-            input.automaticAddressProof,
-            this.addressProofSecret
-          )) {
-          throw new FaultHistoryInputError('invalid_automatic_address_proof');
-        }
-      }
+      // A lamp deleted since the resident selected it is a 404 here: nothing is inserted.
+      const lamp = await resolveReportLamp(input.lightPointId, {
+        async findLamp(id) {
+          const result = await client.query<{ inventory_number: string; latitude: string; longitude: string }>(
+            `SELECT inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude
+               FROM light_points WHERE id = $1 FOR UPDATE`, [id]
+          );
+          const row = result.rows[0];
+          return row
+            ? { inventoryNumber: row.inventory_number, latitude: Number(row.latitude), longitude: Number(row.longitude) }
+            : null;
+        },
+      }, this.classifyArea);
 
       if (authorize && !await authorize(client)) {
         await client.query('ROLLBACK');
@@ -301,69 +234,45 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         throw new Error('Database submission timestamp unavailable.');
       }
 
-      let automaticNotes: string[] = [];
-      let summary: PreviousFaultSummary = {
-        recentCount: 0,
-        recurringCount: 0,
-        latestPreviousAt: null,
-        latestPreviousWithinDays: false,
+      const summaryResult = await client.query<{
+        recent_count: string;
+        recurring_count: string;
+        latest_previous_at: Date | null;
+        latest_previous_within_days: boolean | null;
+      }>(
+        FAULT_HISTORY_SUMMARY_SQL,
+        [lamp.lightPointId, submittedAt]
+      );
+      const row = summaryResult.rows[0];
+      const summary: PreviousFaultSummary = {
+        recentCount: Number(row?.recent_count ?? 0),
+        recurringCount: Number(row?.recurring_count ?? 0),
+        latestPreviousAt: row?.latest_previous_at ?? null,
+        latestPreviousWithinDays: row?.latest_previous_within_days ?? null,
       };
-      if (target.kind === 'light-point') {
-        const summaryResult = await client.query<{
-          recent_count: string;
-          recurring_count: string;
-          latest_previous_at: Date | null;
-          latest_previous_within_days: boolean | null;
-        }>(
-          FAULT_HISTORY_SUMMARY_SQL,
-          [target.lightPointId, submittedAt]
-        );
-        const row = summaryResult.rows[0];
-        summary = {
-          recentCount: Number(row?.recent_count ?? 0),
-          recurringCount: Number(row?.recurring_count ?? 0),
-          latestPreviousAt: row?.latest_previous_at ?? null,
-          latestPreviousWithinDays: row?.latest_previous_within_days ?? null,
-        };
-      }
-
-      let noteTarget: HistoryTarget;
-      if (target.kind === 'light-point') {
-        if (targetInput.kind !== 'light-point') throw new FaultHistoryInputError('invalid_report_target');
-        noteTarget = { kind: 'light-point', lightPointId: targetInput.lightPointId };
-      } else if (target.kind === 'custom' || target.kind === 'device') {
-        if (targetInput.kind !== target.kind) throw new FaultHistoryInputError('invalid_report_target');
-        noteTarget = { kind: target.kind, latitude: target.latitude, longitude: target.longitude };
-      } else {
-        noteTarget = { kind: 'manual' };
-      }
-      automaticNotes = buildAutomaticFaultNotes(summary, submittedAtDate, noteTarget);
+      const automaticNotes = buildAutomaticFaultNotes(
+        summary, submittedAtDate, { kind: 'light-point', lightPointId: lamp.lightPointId }
+      );
 
       const operatorPayload: OperatorReportPayload = {
         serviceCode: 2,
-        locality: input.locality,
-        ...(input.locationBlockCode ? { locationBlockCode: input.locationBlockCode } : {}),
         ...(input.faultTypeCode ? { faultTypeCode: input.faultTypeCode } : {}),
-        reportTarget: target,
+        lamp,
         additionalInfo: buildOperatorAdditionalInfo(input.detailDescription, automaticNotes),
       };
 
-      const latitude = 'latitude' in target ? target.latitude : null;
-      const longitude = 'longitude' in target ? target.longitude : null;
+      // Reports carry no locality or location block any more; those columns stay NULL.
       const inserted = await client.query<{ id: string; submitted_at: string }>(
         `INSERT INTO fault_report_history
            (submitted_at, service_code, locality, location_block_code, fault_type_code,
             target_kind, light_point_id, target_geom, automatic_notes)
-         VALUES ($1, 2, $2, $3, $4, $5, $6,
-                 CASE WHEN $7::double precision IS NULL THEN NULL
-                      ELSE ST_SetSRID(ST_MakePoint($8::double precision, $7::double precision), 4326)
-                  END,
-                 $9::text[])
+         VALUES ($1, 2, NULL, NULL, $2, 'light-point', $3,
+                 ST_SetSRID(ST_MakePoint($5::double precision, $4::double precision), 4326),
+                 $6::text[])
          RETURNING id::text,
                    to_char(submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS submitted_at`,
-        [submittedAt, input.locality, input.locationBlockCode ?? null, input.faultTypeCode ?? null,
-          target.kind, target.kind === 'light-point' ? target.lightPointId : null,
-          latitude, longitude, automaticNotes]
+        [submittedAt, input.faultTypeCode ?? null, lamp.lightPointId,
+          lamp.latitude, lamp.longitude, automaticNotes]
       );
       if (attemptId) {
         await client.query(
@@ -416,8 +325,8 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     try {
       const count = await client.query<{ total: string }>('SELECT COUNT(*)::text AS total FROM fault_report_history');
       const rows = await client.query<FaultHistoryAdminRow>(
-        `SELECT id::text, submitted_at, service_code, locality, location_block_code,
-                fault_type_code, target_kind, light_point_id,
+        `SELECT id::text, submitted_at, service_code,
+                fault_type_code, light_point_id,
                 ST_Y(target_geom)::float8 AS latitude, ST_X(target_geom)::float8 AS longitude,
                 automatic_notes
            FROM fault_report_history

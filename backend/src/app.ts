@@ -6,17 +6,14 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import healthRoutes from './routes/health.routes.js';
 import lightPointsRoutes from './routes/lightPoints.routes.js';
 import adminRoutes from './routes/admin.routes.js';
-import { createReportAddressSuggestionRouter } from './routes/reportAddressSuggestion.routes.js';
 import {
-  reportAddressSuggestionService,
-  type ReportAddressSuggestionService,
-} from './services/reportAddressSuggestion.service.js';
+  createAusemioSubmitter,
+  createPostgresIntegrationLogSink,
+  type AusemioSubmitter,
+} from './integrations/ausemio/ausemioSubmitter.js';
 import { mountLocalTestSubmitRoutes } from './routes/ausemioTest.routes.js';
 import { createProxyTrustPredicate, parseTrustedProxyCidrs } from './security/clientAddress.js';
-import { addressIpLimiter, reportTargetValidationIpLimiter } from './security/addressIpLimiter.js';
 import { kosiceServiceAreaClassifier } from './domain/serviceArea.js';
-import type { LightPointCoordinateRepository } from './domain/reportTarget.js';
-import type { LightPointAddressRepository } from './services/lightPointAddressRepository.js';
 import { createAdminCsrfGuard, createHostBoundary } from './middleware/productionRequestBoundary.js';
 import { pool } from './db/pool.js';
 import { createEmailVerificationRouter } from './routes/emailVerification.routes.js';
@@ -27,23 +24,22 @@ import { EmailVerificationService } from './services/emailVerification.service.j
 import type { EmailVerificationStore } from './services/emailVerificationStore.js';
 import { PostgresEmailVerificationStore } from './services/emailVerificationStore.js';
 import { PostgresFaultHistoryStore, type FaultHistoryStore } from './services/faultReportHistory.service.js';
+import { createAppSettingsService, type AppSettingsService } from './services/appSettings.service.js';
+import { createAdminSettingsRouter } from './routes/adminSettings.routes.js';
+import { requireAdmin } from './middleware/requireAdmin.js';
 
 export interface AppOptions {
-  /** Test seam for fake transport; the production default intentionally has no provider. */
-  reportAddressSuggestionService?: ReportAddressSuggestionService;
-  addressIpLimiter?: Pick<typeof addressIpLimiter, 'consume'>;
-  reportTargetValidationIpLimiter?: Pick<typeof reportTargetValidationIpLimiter, 'consume'>;
   serviceAreaClassifier?: typeof kosiceServiceAreaClassifier;
-  /** Test seam for selected-inventory-point address lookup. */
-  reportTargetCoordinateRepository?: LightPointCoordinateRepository;
-  /** Test seam for selected-inventory-point address persistence. */
-  reportTargetAddressRepository?: LightPointAddressRepository;
   /** Test-only seam. Production uses the configured Resend adapter. */
   emailVerificationProvider?: EmailVerificationProvider;
   /** Test seam for isolated persistence tests. Production uses the runtime PostgreSQL pool. */
   emailVerificationStore?: EmailVerificationStore;
   /** Test seam for local metadata-only report history. */
   faultHistoryStore?: FaultHistoryStore;
+  /** Test seam for the DB-backed runtime settings (the email-verification switch). */
+  appSettings?: AppSettingsService;
+  /** Test seam. Production builds it from REPORT_SUBMISSION_MODE (`ausemio-dry-run` / `ausemio-live`). */
+  ausemioSubmitter?: AusemioSubmitter;
 }
 
 /** Build the active API surface without starting database or background services. */
@@ -72,27 +68,18 @@ export function createApp(
   app.use('/api', healthRoutes);
   const publicHost = createHostBoundary(runtimeConfig, 'public');
   const adminHost = createHostBoundary(runtimeConfig, 'admin');
-  const addressSuggestionService = options.reportAddressSuggestionService ?? reportAddressSuggestionService;
-  app.use(
-    '/api/reports',
-    publicHost,
-    createReportAddressSuggestionRouter(
-      addressSuggestionService,
-      options.addressIpLimiter ?? addressIpLimiter,
-      options.serviceAreaClassifier ?? kosiceServiceAreaClassifier,
-      options.reportTargetCoordinateRepository,
-      options.reportTargetAddressRepository,
-      runtimeConfig.jwtSecret,
-      options.reportTargetValidationIpLimiter ?? reportTargetValidationIpLimiter
-    )
-  );
-  const emailVerificationEnabled = runtimeConfig.emailVerification.enabled;
   const faultHistoryStore = options.faultHistoryStore ?? new PostgresFaultHistoryStore(
     pool,
-    options.serviceAreaClassifier ?? kosiceServiceAreaClassifier,
-    runtimeConfig.jwtSecret
+    options.serviceAreaClassifier ?? kosiceServiceAreaClassifier
   );
-  const emailVerificationService = emailVerificationEnabled
+  // The environment flag is only the initial default; the admin switch (app_settings) decides at runtime.
+  const appSettings = options.appSettings ?? createAppSettingsService({
+    query: pool.query.bind(pool) as typeof pool.query,
+    defaultEmailVerificationEnabled: runtimeConfig.emailVerification.enabled,
+  });
+  const emailVerificationAvailable = Boolean(runtimeConfig.emailVerification.resendApiKey) ||
+    runtimeConfig.emailVerification.enabled || options.emailVerificationProvider !== undefined;
+  const emailVerificationService = emailVerificationAvailable
     ? new EmailVerificationService(
       options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
       options.emailVerificationProvider ?? new ResendEmailVerificationProvider(
@@ -102,13 +89,25 @@ export function createApp(
       new EmailVerificationCrypto(runtimeConfig.jwtSecret)
     )
     : undefined;
+  const isEmailVerificationEnabled = () => appSettings.getEmailVerificationEnabled();
   app.use(
     '/api/reports',
     publicHost,
-    createEmailVerificationRouter(emailVerificationEnabled, emailVerificationService)
+    createEmailVerificationRouter(isEmailVerificationEnabled, emailVerificationService)
   );
   app.use('/api/light-points', publicHost, lightPointsRoutes);
-  mountLocalTestSubmitRoutes(app, env, emailVerificationService, faultHistoryStore);
+  const mode = runtimeConfig.reportSubmissionMode;
+  const ausemioSubmitter = options.ausemioSubmitter ?? (mode === 'ausemio-dry-run' || mode === 'ausemio-live'
+    ? createAusemioSubmitter(mode, runtimeConfig.ausemioSubmit, fetch, createPostgresIntegrationLogSink(pool))
+    : undefined);
+  mountLocalTestSubmitRoutes(app, env, emailVerificationService, faultHistoryStore, isEmailVerificationEnabled, ausemioSubmitter);
+  app.use(
+    '/api/admin/settings',
+    adminHost,
+    createAdminCsrfGuard(runtimeConfig),
+    requireAdmin,
+    createAdminSettingsRouter(appSettings, emailVerificationAvailable)
+  );
   app.use('/api/admin', adminHost, createAdminCsrfGuard(runtimeConfig), adminRoutes);
 
   app.use(notFoundHandler);

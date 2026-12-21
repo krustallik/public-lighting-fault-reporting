@@ -66,22 +66,12 @@ vi.mock('@/utils/mapMarkerSize', () => ({
 }));
 
 import { MarkerClusterLayer } from '@/components/LightPointsMap/MarkerClusterLayer';
-import { DeviceLocationLayer } from '@/components/LightPointsMap/DeviceLocationLayer';
-import { MapCustomLocationLayer } from '@/components/LightPointsMap/MapCustomLocationLayer';
-import { createCustomLocationMarkerIcon } from '@/utils/customLocationMarkerIcon';
-import { createDeviceLocationMarkerIcon } from '@/utils/deviceLocationMarkerIcon';
 import { createLightPointMarkerIcon } from '@/utils/lightPointMarkerIcon';
 import '@/utils/leafletIcon';
 
-const labels = {
-  inventory: 'Inventory', address: 'Address', addressUnavailable: 'Address unavailable',
-  type: 'Type', status: 'Status', statusValues: { active: 'Active', inactive: 'Inactive', maintenance: 'Repair' }, choose: 'Choose',
-};
+const labels = { inventory: 'Inventory', choose: 'Choose' };
 
-const point: LightPoint = {
-  id: 9, inventory_number: 'INV-9', latitude: 48.7, longitude: 21.2,
-  address: 'Synthetic street', type: 'LED', status: 'active',
-};
+const point: LightPoint = { id: 9, inventory_number: 'INV-9', latitude: 48.7, longitude: 21.2 };
 
 let mapContainer: HTMLDivElement;
 let listeners: Map<string, EventListener>;
@@ -115,14 +105,10 @@ afterEach(() => {
 });
 
 describe('public Leaflet layers', () => {
-  it('creates correctly sized accessible icons and fixes Leaflet bundled defaults', () => {
+  it('creates a correctly sized lamp icon and fixes Leaflet bundled defaults', () => {
     expect(createLightPointMarkerIcon({ outer: 32, inner: 18, anchor: 16, cluster: { small: 32, medium: 40, large: 48 } }).options).toMatchObject({
       className: 'light-point-marker', iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16],
     });
-    expect(createCustomLocationMarkerIcon({ outer: 28, inner: 18, anchor: 14, cluster: { small: 28, medium: 36, large: 44 } }).options).toMatchObject({
-      className: 'custom-location-marker', iconSize: [28, 28], iconAnchor: [14, 14],
-    });
-    expect(createDeviceLocationMarkerIcon().options).toMatchObject({ className: 'device-location-marker', iconSize: { x: 28, y: 28 }, iconAnchor: { x: 14, y: 14 } });
     expect(mocks.leaflet.Icon.Default.prototype).not.toHaveProperty('_getIconUrl');
   });
 
@@ -142,7 +128,7 @@ describe('public Leaflet layers', () => {
     const handlers = mocks.state.markerEvents[0];
     handlers.get('add')?.();
     expect(mocks.state.markerElements[0].getAttribute('role')).toBe('button');
-    expect(mocks.state.markerElements[0].getAttribute('aria-label')).toContain('INV-9');
+    expect(mocks.state.markerElements[0].getAttribute('aria-label')).toBe('Inventory: INV-9. Choose');
     handlers.get('popupopen')?.();
     const choose = mocks.state.popupElements[0].querySelector<HTMLButtonElement>('[data-select-light-point="9"]');
     expect(choose).toBeTruthy();
@@ -164,40 +150,5 @@ describe('public Leaflet layers', () => {
     expect(group.clearLayers).toHaveBeenCalledOnce();
     expect(mocks.state.observers[0].disconnect).toHaveBeenCalledOnce();
     expect(listeners.has('orientationchange')).toBe(false);
-  });
-
-  it('tracks custom-map clicks and renders only the selected coordinate marker', () => {
-    const onMapClick = vi.fn();
-    const view = render(<MapCustomLocationLayer selection={null} markerAlt="Select location" onMapClick={onMapClick} />);
-    expect(mocks.state.markerProps).toHaveLength(0);
-    act(() => mocks.state.mapEventHandlers?.click({ latlng: { lat: 48.71, lng: 21.23 } }));
-    expect(onMapClick).toHaveBeenCalledWith(48.71, 21.23);
-
-    view.rerender(<MapCustomLocationLayer selection={{ latitude: 48.71, longitude: 21.23 }} markerAlt="Selected location" onMapClick={onMapClick} />);
-    const customMarker = mocks.state.markerProps.at(-1)!;
-    expect(customMarker).toMatchObject({ position: [48.71, 21.23], alt: 'Selected location', title: 'Selected location', keyboard: true });
-    const customElement = document.createElement('div');
-    customMarker.eventHandlers.add({ target: { getElement: () => customElement } });
-    expect(customElement.getAttribute('aria-label')).toBe('Selected location');
-  });
-
-  it('adds the optional accuracy circle and forwards marker activation to the selection callback', () => {
-    const onSelect = vi.fn();
-    const position = { latitude: 48.72, longitude: 21.24, accuracy: 17 };
-    const view = render(<DeviceLocationLayer position={position} alt="Current position" onSelect={onSelect} />);
-
-    expect(mocks.state.circleProps[0]).toMatchObject({ center: [48.72, 21.24], radius: 17 });
-    const marker = mocks.state.markerProps[0];
-    expect(marker).toMatchObject({ position: [48.72, 21.24], alt: 'Current position', title: 'Current position', keyboard: true });
-    const trigger = document.createElement('div');
-    marker.eventHandlers.add({ target: { getElement: () => trigger } });
-    expect(trigger.getAttribute('aria-label')).toBe('Current position');
-    marker.eventHandlers.click({ target: { getElement: () => trigger } });
-    expect(onSelect).toHaveBeenCalledWith(trigger);
-
-    view.rerender(<DeviceLocationLayer position={{ latitude: 48.72, longitude: 21.24, accuracy: null }} alt="Current position" onSelect={onSelect} />);
-    expect(mocks.state.circleProps).toHaveLength(1);
-    expect(mocks.state.markerProps).toHaveLength(2);
-    view.rerender(<DeviceLocationLayer position={null} alt="Current position" onSelect={onSelect} />);
   });
 });

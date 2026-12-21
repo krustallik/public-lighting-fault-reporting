@@ -7,7 +7,6 @@ describe('streetLightSchema', () => {
       inventoryNumber: 'SYNTHETIC-1',
       latitude: '48.7164',
       longitude: '21.2611',
-      status: 'active',
     });
 
     expect(result.success).toBe(true);
@@ -22,7 +21,6 @@ describe('streetLightSchema', () => {
       inventoryNumber: 'SYNTHETIC-1',
       latitude: 'north',
       longitude: 'east',
-      status: 'active',
     });
 
     expect(result.success).toBe(false);
@@ -33,6 +31,25 @@ describe('streetLightSchema', () => {
       expect(result.error.issues.find(({ path }) => path[0] === 'longitude')?.message).toBe(
         'Zadajte platnú zemepisnú dĺžku'
       );
+    }
+  });
+
+  it('accepts a text pole ID with a comma and spaces unchanged', () => {
+    const result = streetLightSchema.safeParse({
+      inventoryNumber: 'SOL 001, Aténska', latitude: '48.7', longitude: '21.2',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.inventoryNumber).toBe('SOL 001, Aténska');
+  });
+
+  it('drops removed lamp fields instead of passing them to the API', () => {
+    const result = streetLightSchema.safeParse({
+      inventoryNumber: 'X-1', latitude: '48.7', longitude: '21.2',
+      externalId: 'E1', address: 'A', district: 'D', lampType: 'LED', status: 'active',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(Object.keys(result.data).sort()).toEqual(['inventoryNumber', 'latitude', 'longitude']);
     }
   });
 });

@@ -3,31 +3,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLightPointPopupHtml } from '@/utils/lightPointPopup';
 import { getMapMarkerSizesPx } from '@/utils/mapMarkerSize';
 import { maskDetailDescription, maskEmail, maskPhone } from '@/utils/maskPii';
-import { buildInventoryDetailLine, isAutoInventoryDetailLine, replaceInventoryLineForLocale } from '@/utils/inventoryDetailLine';
 import type { LightPoint } from '@/types/lightPoint';
 
-const labels = {
-  inventory: 'Inventory', address: 'Address', type: 'Type', status: 'Status',
-  statusValues: { active: 'Active', inactive: 'Inactive', maintenance: 'Repair' }, choose: 'Choose point',
-};
+const labels = { inventory: 'Inventory', choose: 'Report this lamp' };
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('public map and report-detail helpers', () => {
-  it('escapes untrusted popup content and safely falls back for missing point values', () => {
-    const point = {
-      id: 32, inventory_number: '<img src=x onerror=alert(1)>', address: '', latitude: 48.7, longitude: 21.2,
-      type: 'LED & <lamp>', status: 'inactive',
-    } as LightPoint;
+  it('escapes untrusted popup content and shows only the lamp number and the one action', () => {
+    const point: LightPoint = { id: 32, inventory_number: '<img src=x onerror=alert(1)>', latitude: 48.7, longitude: 21.2 };
 
-    const html = buildLightPointPopupHtml(point, 'Main "street" <script>', labels);
+    const html = buildLightPointPopupHtml(point, labels);
 
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect(html).toContain('Main &quot;street&quot; &lt;script&gt;');
-    expect(html).toContain('LED &amp; &lt;lamp&gt;');
-    expect(html).toContain('> Inactive</p>');
+    expect(html).not.toContain('<img');
     expect(html).toContain('data-select-light-point="32"');
-    expect(buildLightPointPopupHtml({ ...point, inventory_number: null, type: null, status: 'future' } as unknown as LightPoint, '—', labels)).toContain('> —</p>');
+    expect(html).toContain('Report this lamp');
+    expect(html).not.toMatch(/Status|Address|Type|status|address/);
   });
 
   it('uses CSS marker dimensions and documented rem defaults while cleaning measurement probes', () => {
@@ -81,15 +73,4 @@ describe('public map and report-detail helpers', () => {
     expect(maskDetailDescription('A private description')).toBe('A pr…on (21 znakov)');
   });
 
-  it('updates only the known auto-filled inventory line when the form locale changes', () => {
-    const sk = buildInventoryDetailLine('sk', 'INV-42');
-    const en = buildInventoryDetailLine('en', 'INV-42');
-    expect(isAutoInventoryDetailLine(sk, 'INV-42')).toBe(true);
-    expect(isAutoInventoryDetailLine(en, 'INV-42')).toBe(true);
-    expect(isAutoInventoryDetailLine(`${sk} extra`, 'INV-42')).toBe(false);
-    expect(replaceInventoryLineForLocale('', 'INV-42', 'en')).toBe(en);
-    expect(replaceInventoryLineForLocale(`  ${sk}  `, 'INV-42', 'en')).toBe(en);
-    expect(replaceInventoryLineForLocale(`${sk}\nAdditional note`, 'INV-42', 'en')).toBe(`${en}\nAdditional note`);
-    expect(replaceInventoryLineForLocale('User provided details', 'INV-42', 'en')).toBe('User provided details');
-  });
 });

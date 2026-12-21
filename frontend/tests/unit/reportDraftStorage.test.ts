@@ -19,9 +19,7 @@ import {
 
 const draftId = '294f7192-4f29-4cfb-a181-dc0c06d2a7a1';
 const values = {
-  locality: 'Jarná',
   detailDescription: 'User supplied detail',
-  locationBlock: 'Q10',
   faultType: 'Q',
   otherFaultText: '',
   phone: '+421901234567',
@@ -33,7 +31,6 @@ const draft = {
   formValues: values,
   step: 2 as const,
   attachmentCount: 0,
-  userEditedFields: ['locality', 'detailDescription'] as Array<'locality' | 'detailDescription'>,
 };
 
 beforeEach(() => {
@@ -51,7 +48,7 @@ describe('report draft browser persistence', () => {
     expect(getReportDraftStep('?step=4')).toBeNull();
   });
 
-  it('round-trips report fields, selected target and user-edited autofill fields', () => {
+  it('round-trips report fields and the selected lamp', () => {
     expect(saveReportDraft(draftId, draft, 1000)).toBe(true);
     expect(readReportDraft(draftId, 1001)).toEqual({
       ...draft, submissionPending: false, submissionPendingSince: null,
@@ -65,9 +62,8 @@ describe('report draft browser persistence', () => {
 
   it('round-trips a prepared retry payload without storing an OTP code or capability', () => {
     const preparedSubmission = {
-      formValues: { ...values, detailDescription: 'User detail\nAddress: Jarná 12, Košice' },
+      formValues: { ...values, detailDescription: 'User detail' },
       locale: 'sk' as const,
-      addressEnrichmentStatus: 'not-found' as const,
     };
     expect(saveReportDraft(draftId, { ...draft, submissionPending: true, preparedSubmission })).toBe(true);
     const saved = readReportDraft(draftId);
@@ -75,7 +71,7 @@ describe('report draft browser persistence', () => {
     expect(saved?.submissionPendingSince).toEqual(expect.any(Number));
     expect(saved?.submissionRetryBlocked).toBe(false);
     const serialized = localStorage.getItem(`plfr:public-report-draft:v1:${draftId}`) ?? '';
-    expect(serialized).toContain('Address: Jarná 12, Košice');
+    expect(serialized).toContain('User detail');
     expect(serialized).not.toContain('verificationToken');
     expect(serialized).not.toContain('verificationCode');
   });
@@ -242,11 +238,63 @@ describe('report draft browser persistence', () => {
       { ...draft, target: { kind: 'light-point', lightPointId: -1 }, updatedAt: Date.now() },
       { ...draft, formValues: { ...values, consent: 'yes' }, updatedAt: Date.now() },
       { ...draft, attachmentCount: 21, updatedAt: Date.now() },
-      { ...draft, userEditedFields: ['email'], updatedAt: Date.now() },
     ]) {
       localStorage.setItem(key, JSON.stringify(invalid));
       expect(readReportDraft(draftId)).toBeNull();
     }
+  });
+
+  describe('drafts saved before the simplification', () => {
+    const key = `plfr:public-report-draft:v1:${draftId}`;
+    const legacyValues = {
+      ...values, locality: 'Jarná', locationBlock: 'Q10',
+    };
+    const legacyDraft = {
+      ...draft,
+      formValues: legacyValues,
+      userEditedFields: ['locality', 'detailDescription'],
+      updatedAt: Date.now(),
+    };
+
+    it('opens an old lamp draft and discards locality, block and autofill bookkeeping', () => {
+      localStorage.setItem(key, JSON.stringify(legacyDraft));
+      const restored = readReportDraft(draftId);
+      expect(restored).not.toBeNull();
+      expect(restored?.target).toEqual({ kind: 'light-point', lightPointId: 42 });
+      expect(restored?.formValues).toEqual(values);
+      expect(restored?.formValues).not.toHaveProperty('locality');
+      expect(restored?.formValues).not.toHaveProperty('locationBlock');
+      expect(restored).not.toHaveProperty('userEditedFields');
+    });
+
+    it('drops the address proof of an old prepared retry but keeps the resident values', () => {
+      localStorage.setItem(key, JSON.stringify({
+        ...legacyDraft,
+        submissionPending: true,
+        submissionPendingSince: Date.now(),
+        preparedSubmission: {
+          formValues: legacyValues,
+          locale: 'sk',
+          automaticAddress: 'Jarná 12, Košice',
+          automaticAddressProof: `v1.${'A'.repeat(43)}`,
+          addressEnrichmentStatus: 'not-found',
+        },
+      }));
+      const restored = readReportDraft(draftId);
+      expect(restored?.preparedSubmission).toEqual({ formValues: values, locale: 'sk' });
+      expect(restored?.submissionRetryBlocked).toBe(false);
+    });
+
+    it.each([
+      { kind: 'manual' },
+      { kind: 'custom', latitude: 48.7, longitude: 21.25 },
+      { kind: 'device', latitude: 48.7, longitude: 21.25 },
+    ])('discards, without throwing, an old draft whose target was %j', (target) => {
+      localStorage.setItem(key, JSON.stringify({ ...legacyDraft, target }));
+      expect(() => readReportDraft(draftId)).not.toThrow();
+      expect(readReportDraft(draftId)).toBeNull();
+      expect(localStorage.getItem(key)).toBeNull();
+    });
   });
 
   it('fails closed when storage writes fail and tolerates disabled browser storage', () => {
