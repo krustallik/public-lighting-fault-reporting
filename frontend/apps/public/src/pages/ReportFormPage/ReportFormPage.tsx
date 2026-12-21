@@ -892,7 +892,7 @@ function ReportFormPageContent() {
 
         {step === 1 && (
           <>
-            <div className={styles.field} data-testid="selected-lamp">
+            <div className={`${styles.field} ${styles.selectedLamp}`} data-testid="selected-lamp">
               <p className={styles.readOnlyLabel}>{t.selectedLampLabel}</p>
               {lamp ? (
                 <p><strong>{lamp.inventoryNumber}</strong></p>
