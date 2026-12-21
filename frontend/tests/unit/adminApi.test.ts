@@ -55,20 +55,18 @@ describe('admin API client', () => {
     expect(fetchMock.mock.calls[4][1]?.method).toBe('DELETE');
   });
 
-  it('sends the inventory search and report analytics queries through the admin API', async () => {
+  it('sends the inventory search, sort and report-period queries through the admin API', async () => {
     fetchMock.mockImplementation(async () => response({ success: true, data: { items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } } }));
     const controller = new AbortController();
     await adminApi.listStreetLights({ search: 'LP', signal: controller.signal });
     await adminApi.getInventoryAuditLogs();
-    await adminApi.getReportAnalyticsSummary('30d');
-    await adminApi.listReportAnalytics({ period: '30d', page: 2, limit: 10, search: 'Košice', order: 'asc' });
+    await adminApi.listStreetLights({ period: '7d', sortBy: 'report_count', sortOrder: 'desc' });
 
     expect(new URL(fetchMock.mock.calls[0][0] as string).search).toBe('?search=LP');
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/logs\/inventory$/);
-    expect(fetchMock.mock.calls[2][0]).toContain('/admin/reports/analytics/summary?period=30d');
-    expect(fetchMock.mock.calls[3][0]).toContain('period=30d&page=2&limit=10&search=Ko%C5%A1ice&sortOrder=asc');
-    expect(fetchMock.mock.calls[3][0]).not.toContain('status=');
+    expect(new URL(fetchMock.mock.calls[2][0] as string).search).toBe('?sortBy=report_count&sortOrder=desc&period=7d');
+    expect(fetchMock.mock.calls[2][0]).not.toContain('status=');
   });
 
   it('keeps multipart boundaries browser-managed and encodes import preview identifiers', async () => {
@@ -113,7 +111,6 @@ describe('admin API client', () => {
     });
 
     await adminApi.exportStreetLights('csv', { search: 'main street' });
-    await adminApi.getIntegrationSettings();
     await adminApi.getActivityLogs();
     await adminApi.getImportBatches({ limit: 7, offset: 14 });
     await adminApi.getIntegrationLogs();
@@ -126,9 +123,9 @@ describe('admin API client', () => {
     expect(fetchMock.mock.calls[0][0]).toContain('/api/admin/street-lights/export?format=csv&search=main+street');
     expect(fetchMock.mock.calls[0][1]).toEqual({ credentials: 'include' });
     expect(fetchMock.mock.calls.slice(1).map(([url]) => new URL(url as string).pathname)).toEqual([
-      '/api/admin/integration/settings', '/api/admin/logs/activity', '/api/admin/logs/imports', '/api/admin/logs/integration',
+      '/api/admin/logs/activity', '/api/admin/logs/imports', '/api/admin/logs/integration',
     ]);
-    expect(fetchMock.mock.calls[3][0]).toContain('?limit=7&offset=14');
+    expect(fetchMock.mock.calls[2][0]).toContain('?limit=7&offset=14');
     expect(createObjectUrl).toHaveBeenCalledOnce();
     expect(createObjectUrl.mock.calls[0][0]).toMatchObject({ type: 'text/csv;charset=utf-8', size: 30 });
     expect(revokeObjectUrl).not.toHaveBeenCalled();
@@ -165,11 +162,11 @@ describe('admin API client', () => {
 
   it('does not refresh login responses, reports server errors, and keeps silent session probes from redirecting', async () => {
     fetchMock
-      .mockResolvedValueOnce(response({ message: 'Invalid credentials' }, 401))
+      .mockResolvedValueOnce(response({ message: 'Nesprávne používateľské meno alebo heslo' }, 401))
       .mockResolvedValueOnce(response({ message: 'refresh rejected' }, 401))
       .mockResolvedValueOnce(response({ message: 'refresh rejected' }, 401));
 
-    await expect(adminApi.login('operator', 'bad password')).rejects.toThrow('Invalid credentials');
+    await expect(adminApi.login('operator', 'bad password')).rejects.toThrow('Nesprávne používateľské meno alebo heslo');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await expect(adminApi.me()).rejects.toThrow('Relácia vypršala');
     expect(fetchMock).toHaveBeenCalledTimes(3);

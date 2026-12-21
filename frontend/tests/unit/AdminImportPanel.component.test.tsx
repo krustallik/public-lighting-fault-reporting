@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { AdminImportPage } from '@admin/pages/AdminImportPage/AdminImportPage';
+import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
 
 const { api } = vi.hoisted(() => ({ api: {
   importPreview: vi.fn(), importConfirm: vi.fn(), getImportStatus: vi.fn(),
@@ -23,11 +23,17 @@ const preview = {
   summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 1 },
 };
 
-function renderImport(path = '/panel-svietidla/import') {
-  return render(<MemoryRouter initialEntries={[path]}><AdminImportPage /></MemoryRouter>);
+const allKnown = {
+  ...preview, totalRows: 3,
+  results: [{ rowIndex: 1, inventoryNumber: '20557', action: 'unchanged' as const, message: 'Svetelný bod už existuje s rovnakými súradnicami' }],
+  summary: { toCreate: 0, toUpdate: 0, unchanged: 3, skipped: 0, errors: 0 },
+};
+
+function renderImport(path = '/panel-svietidla/') {
+  return render(<MemoryRouter initialEntries={[path]}><AdminImportPanel /></MemoryRouter>);
 }
 
-describe('AdminImportPage', () => {
+describe('AdminImportPanel', () => {
   beforeEach(() => {
     api.importPreview.mockResolvedValue(preview);
     api.importConfirm.mockResolvedValue({ batchId: 48, status: 'queued', totalRows: 2 });
@@ -40,7 +46,7 @@ describe('AdminImportPage', () => {
     });
     api.getImportRows.mockResolvedValue({ items: [{
       source_row_number: 3, inventory_number: 'LP-BAD', outcome: 'failed', entity_id: null,
-      reason_code: 'invalid_coordinates', safe_reason: 'Coordinates are outside the service area',
+      reason_code: 'invalid_coordinates', safe_reason: 'Súradnice sú mimo platného rozsahu',
     }], nextCursor: null });
     api.getImportPreviewRows.mockResolvedValue(preview);
   });
@@ -56,8 +62,8 @@ describe('AdminImportPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Náhľad: points.csv' })).toBeTruthy();
     expect(screen.getByText('LP-1')).toBeTruthy();
-    expect(screen.getByText('LP-1').closest('tr')?.textContent).toContain('create');
-    expect(screen.getAllByRole('row')[2].textContent).toContain('error');
+    expect(screen.getByText('LP-1').closest('tr')?.textContent).toContain('Nový bod');
+    expect(screen.getAllByRole('row')[2].textContent).toContain('Chyba');
     expect(api.importPreview).toHaveBeenCalledWith(expect.any(File));
     const update = screen.getByRole('checkbox');
     expect((update as HTMLInputElement).checked).toBe(false);
@@ -66,8 +72,8 @@ describe('AdminImportPage', () => {
 
     expect(api.importConfirm).toHaveBeenCalledWith('preview-1', true);
     expect(await screen.findByText(/Import bol zaradený do frontu ako dávka #48/)).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'Dávka #48: completed_with_errors' })).toBeTruthy();
-    expect(await screen.findByText('Coordinates are outside the service area')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Dávka #48: dokončená s chybami' })).toBeTruthy();
+    expect(await screen.findByText('Súradnice sú mimo platného rozsahu')).toBeTruthy();
     expect(api.getImportStatus).toHaveBeenCalledWith(48);
     expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'failed', limit: 50 });
   });
@@ -89,7 +95,7 @@ describe('AdminImportPage', () => {
 
   it('restores preview from URL, sorts by a column, and keeps last good data on a refresh error', async () => {
     const user = userEvent.setup();
-    renderImport('/panel-svietidla/import?preview=preview-1');
+    renderImport('/panel-svietidla/?preview=preview-1');
     expect(await screen.findByRole('heading', { name: 'Náhľad: points.csv' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Inventárne č., vzostupne' }));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledWith('preview-1', 1, 25, 'inventoryNumber', 'asc'));
@@ -102,7 +108,7 @@ describe('AdminImportPage', () => {
 
   it('clears an expired preview link that cannot be restored', async () => {
     api.getImportPreviewRows.mockRejectedValueOnce(new Error('preview_expired'));
-    renderImport('/panel-svietidla/import?preview=preview-expired');
+    renderImport('/panel-svietidla/?preview=preview-expired');
 
     expect(await screen.findByText('preview_expired')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Náhľad:/ })).toBeNull();
@@ -110,9 +116,43 @@ describe('AdminImportPage', () => {
 
   it('loads import status from the batch URL and safely renders an unavailable status', async () => {
     api.getImportStatus.mockRejectedValueOnce({ internal: 'not rendered' });
-    renderImport('/panel-svietidla/import?batch=48');
+    renderImport('/panel-svietidla/?batch=48');
 
     await waitFor(() => expect(screen.getByText('Stav importu sa nepodarilo načítať')).toBeTruthy());
     expect(screen.queryByText(/not rendered/)).toBeNull();
+  });
+
+  it('reports an already imported file as unchanged and has nothing to confirm', async () => {
+    api.importPreview.mockResolvedValue(allKnown);
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'pasport.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+
+    expect(await screen.findByText(/Nezmenené: 3/)).toBeTruthy();
+    expect(screen.getByText('Nezmenený')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Nie je čo importovať');
+    expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(true);
+    // Allowing updates changes nothing here, because no row differs.
+    await user.click(screen.getByRole('checkbox'));
+    expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('enables confirmation for updates only after the update option is ticked', async () => {
+    api.importPreview.mockResolvedValue({ ...allKnown, summary: { toCreate: 0, toUpdate: 2, unchanged: 1, skipped: 0, errors: 0 } });
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'pasport.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+    await screen.findByText(/Na aktualizáciu: 2/);
+    expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('checkbox'));
+    expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('asks for a file before previewing and mentions the GISPLAN export format', () => {
+    renderImport();
+    expect(screen.getByText(/cislo___04/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
   });
 });

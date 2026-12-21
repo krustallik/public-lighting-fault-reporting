@@ -17,6 +17,8 @@
   margin-bottom: var(--space-md);
 }
 
+.header > div:first-child { flex: 1 1 20rem; min-width: 0; }
+
 .heading {
   margin: 0;
 }
@@ -282,4 +284,120 @@
 
 .detailGrid dd {
   margin: 0 0 var(--space-sm);
+}
+
+/* ---- Lamp list toolbar, export menu, stable table, import panel ---- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.toolbar .filterSearch input,
+.toolbarField select {
+  width: 100%;
+  min-height: 2.65rem;
+  padding: var(--space-sm);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.toolbar .filterSearch input:focus-visible,
+.toolbarField select:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+
+.toolbarField { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 12rem; font-size: 0.875rem; color: var(--color-muted); }
+.toolbarActions { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-sm); margin-left: auto; }
+.mobileOnly { display: none; }
+
+.menuRoot { position: relative; display: inline-flex; flex-direction: column; gap: var(--space-xs); max-width: 16rem; }
+.menuPopup {
+  position: absolute;
+  top: calc(2.65rem + 0.25rem);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+  padding: var(--space-xs);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+.menuItem {
+  min-height: 2.5rem;
+  padding: 0 var(--space-md);
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menuItem:hover, .menuItem:focus-visible { background: var(--color-hover-bg); outline: none; }
+
+.statusLine { min-height: 1.5rem; margin: 0 0 var(--space-xs); color: var(--color-muted); font-size: 0.875rem; }
+.busy { opacity: 0.55; transition: opacity 120ms ease; pointer-events: none; }
+.rowActions { white-space: nowrap; }
+.checkboxRow { display: flex; align-items: start; gap: var(--space-sm); }
+.checkboxRow input { margin-top: 0.3rem; }
+
+.importPanel { display: flex; flex-direction: column; gap: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--color-border); }
+.importPanel h2, .importPanel h3 { margin: 0 0 var(--space-xs); }
+.importPanel p { margin: 0 0 var(--space-sm); }
+.importResult { padding: var(--space-md); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); min-width: 0; }
+.importPanel .field input[type='file'] { max-width: 100%; }
+
+/* Tablets: tighter cells so the lamp table fits without sideways scrolling. */
+@media (max-width: 64rem) {
+  .toolbar .filterSearch { flex: 1 1 100%; }
+  .stackTable th, .stackTable td { padding: var(--space-sm) 0.55rem; font-size: 0.9rem; }
+}
+
+@media (min-width: 40.0625rem) and (max-width: 56rem) {
+  .stackTable th, .stackTable td { padding: var(--space-sm) 0.4rem; font-size: 0.85rem; }
+  .stackTable th button { font-size: 0.85rem; }
+  .stackTable td.rowActions { white-space: normal; }
+}
+
+/* On phones every row becomes a labelled card, so no horizontal scrolling is needed. */
+@media (max-width: 40rem) {
+  .toolbar { align-items: stretch; }
+  .toolbar > *, .toolbarField { flex: 1 1 100%; min-width: 0; }
+  .toolbarActions { margin-left: 0; justify-content: space-between; }
+  .mobileOnly { display: flex; }
+  .menuPopup { left: 0; right: auto; }
+  .header .button { flex: 1 1 100%; }
+
+  .stackTable { min-width: 0 !important; }
+  .stackTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .stackTable, .stackTable tbody { display: block; width: 100%; }
+  .stackTable tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xs) var(--space-md);
+    padding: var(--space-sm);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .stackTable td {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+  .stackTable td::before { content: attr(data-label); color: var(--color-muted); font-size: 0.75rem; }
+  .stackTable td:last-child:nth-child(odd), .stackTable td.rowActions { grid-column: 1 / -1; }
+  .stackTable td.rowActions { display: block; padding-top: var(--space-xs); }
+  .stackTable td.rowActions::before { content: none; }
+  .pagination { justify-content: center; }
+  .pagination > span { flex-basis: 100%; text-align: center; }
 }

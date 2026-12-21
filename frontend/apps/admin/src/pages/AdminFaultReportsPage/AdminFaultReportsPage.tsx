@@ -56,14 +56,14 @@ export function AdminFaultReportsPage() {
       {!busy && !error && items.length === 0 && <p>Nie sú evidované žiadne hlásenia.</p>}
       {!busy && !error && items.length > 0 && (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámka pre operátora</th></tr></thead>
             <tbody>{items.map((row) => (
               <tr key={row.id}>
-                <td>{formatOperatorDateTime(row.submitted_at)}</td>
-                <td>{targetLabel(row)}</td>
-                <td>{row.fault_type_code ?? '—'}</td>
-                <td>{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
+                <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
+                <td data-label="Miesto">{targetLabel(row)}</td>
+                <td data-label="Typ">{row.fault_type_code ?? '—'}</td>
+                <td data-label="Poznámka pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
               </tr>
             ))}</tbody>
           </table>

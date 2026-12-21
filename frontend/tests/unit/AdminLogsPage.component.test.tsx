@@ -67,7 +67,7 @@ beforeEach(() => {
     expect(await screen.findByText('Safe explanation')).toBeTruthy();
     expect(screen.getByText('invalid_geometry')).toBeTruthy();
     const finalRow = screen.getAllByRole('cell').find((cell) => cell.textContent === '4')?.closest('tr');
-    expect(finalRow?.textContent).toBe('4—failed—');
+    expect(finalRow?.textContent).toBe('4—Zlyhal—');
     await user.click(screen.getByRole('button', { name: 'Načítať ďalších 25' }));
     await waitFor(() => expect(api.getImportRows).toHaveBeenCalledWith(48, { limit: 25, cursor: 25 }));
   });

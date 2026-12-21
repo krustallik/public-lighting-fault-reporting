@@ -36,7 +36,7 @@ test('real admin auth protects inventory and executes import history and export 
 
   await page.getByRole('link', { name: 'Svetelné body' }).click();
   await expect(page.getByText('P5-E2E-SEED-1')).toBeVisible();
-  await page.getByRole('link', { name: 'Import', exact: true }).click();
+  await page.getByRole('link', { name: 'Prehľad', exact: true }).click();
   await page.getByLabel('Súbor').setInputFiles({
     name: 'p5-synthetic.csv',
     mimeType: 'text/csv',
@@ -46,7 +46,7 @@ test('real admin auth protects inventory and executes import history and export 
   await expect(page.getByRole('heading', { name: 'Náhľad: p5-synthetic.csv' })).toBeVisible();
   await expect(page.getByText('P5-E2E-IMPORTED-1')).toBeVisible();
   await page.getByRole('button', { name: 'Potvrdiť import' }).click();
-  await expect(page.getByText(/Dávka #\d+: completed/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Dávka #\d+: dokončená/)).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole('link', { name: 'Otvoriť históriu importov' }).click();
   await expect(page.getByRole('heading', { name: 'Prevádzkové záznamy' })).toBeVisible();
@@ -57,7 +57,8 @@ test('real admin auth protects inventory and executes import history and export 
     response.url().includes('/api/admin/street-lights/export?format=csv')
   );
   const exportDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await page.getByRole('button', { name: /^Export/ }).click();
+  await page.getByRole('menuitem', { name: 'CSV' }).click();
   expect((await exportResponse).status()).toBe(200);
   const download = await exportDownload;
   expect(download.suggestedFilename()).toMatch(/^street-lights-\d{4}-\d{2}-\d{2}\.csv$/);

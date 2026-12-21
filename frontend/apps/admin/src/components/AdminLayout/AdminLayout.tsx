@@ -9,8 +9,6 @@ const links = [
   { to: adminPath(), label: 'Prehľad', end: true },
   { to: adminPath('street-lights'), label: 'Svetelné body' },
   { to: adminPath('reports'), label: 'Hlásenia porúch', end: true },
-  { to: adminPath('import'), label: 'Import', end: true },
-  { to: adminPath('statistics'), label: 'Štatistiky hlásení', end: true },
   { to: adminPath('logs'), label: 'Logy', end: true },
 ];
 

@@ -6,12 +6,17 @@ import { afterEach } from 'vitest';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 
-const { getDashboardOverview } = vi.hoisted(() => ({ getDashboardOverview: vi.fn() }));
-vi.mock('@admin/services/adminApi', () => ({ adminApi: { getDashboardOverview } }));
+const { getDashboardOverview, getEmailVerificationSetting } = vi.hoisted(() => ({
+  getDashboardOverview: vi.fn(), getEmailVerificationSetting: vi.fn(),
+}));
+vi.mock('@admin/services/adminApi', () => ({ adminApi: { getDashboardOverview, getEmailVerificationSetting } }));
 
 afterEach(cleanup);
 
-beforeEach(() => getDashboardOverview.mockResolvedValue({ inventoryTotal: 255, reports24h: 2, reports7d: 6, reports30d: 12, recent: [] }));
+beforeEach(() => {
+  getDashboardOverview.mockResolvedValue({ inventoryTotal: 255, reports24h: 2, reports7d: 6, reports30d: 12, recent: [] });
+  getEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: true });
+});
 
 describe('AdminDashboardPage', () => {
   it('presents actual dashboard metrics and supported destinations', async () => {
@@ -19,10 +24,14 @@ describe('AdminDashboardPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Svetelné body' }).getAttribute('href')).toBe('/panel-svietidla/street-lights');
-    expect(screen.getByRole('link', { name: 'Import údajov' }).getAttribute('href')).toBe('/panel-svietidla/import');
+    expect(screen.queryByRole('link', { name: 'Import údajov' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Štatistiky hlásení' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Hlásenia porúch' }).getAttribute('href')).toBe('/panel-svietidla/reports');
     await waitFor(() => expect(screen.getByText('255')).toBeTruthy());
     expect(screen.getByText('Zatiaľ bez hlásení')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Export/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
+    expect(await screen.findByRole('checkbox', { name: /Overovať e-mail/ })).toBeTruthy();
   });
 
   it('renders inventory, custom-coordinate and manual locations without exposing public details', async () => {

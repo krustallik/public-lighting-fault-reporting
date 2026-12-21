@@ -45,15 +45,15 @@ describe('AdminStreetLightsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Svetelné body (2)' })).toBeTruthy();
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent?.replace(/[▲▼↑↓↕]/g, '').trim());
-    expect(headers).toEqual(['ID', 'Číslo stožiara', 'Šírka', 'Dĺžka', 'Akcie']);
+    expect(headers).toEqual(['ID', 'Číslo stožiara', 'Šírka', 'Dĺžka', 'Hlásenia', 'Posledné hlásenie', 'Akcie']);
     const firstRow = screen.getByText('LP-11').closest('tr');
     expect(firstRow?.textContent).toContain('48.72');
     expect(firstRow?.textContent).toContain('21.25');
     expect(firstRow?.querySelector('a[href$="/11"]')?.textContent).toBe('Detail');
     expect(firstRow?.querySelector('a[href$="/11/edit"]')?.textContent).toBe('Upraviť');
     expect(screen.getByText('SOL 001, Aténska')).toBeTruthy();
-    // No status, type, district or address filters remain.
-    expect(screen.queryByRole('combobox')).toBeNull();
+    // Only the report period and the (phone-only) sort selector remain; no status, type or district filters.
+    expect(screen.getAllByRole('combobox')).toHaveLength(2);
     expect(api.listStreetLights).toHaveBeenCalledWith(expect.not.objectContaining({ status: expect.anything() }));
   });
 
@@ -108,20 +108,95 @@ describe('AdminStreetLightsPage', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('inventory unavailable');
   });
 
-  it('exports the current normalized search and reports export errors without losing the list', async () => {
+  it('shows the report count and last report of each lamp for the chosen period', async () => {
+    api.listStreetLights.mockResolvedValue(page([
+      row({ report_count: 3, last_report: '2026-10-30T16:04:00.000Z' }),
+      row({ id: 12, inventory_number: 'LP-12', report_count: 0, last_report: null }),
+    ], 2));
+    const user = userEvent.setup();
+    renderInventory();
+    const first = (await screen.findByText('LP-11')).closest('tr')!;
+    expect(first.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('3');
+    expect(first.querySelector('td[data-label="Posledné hlásenie"]')?.textContent).toContain('2026');
+    const second = screen.getByText('LP-12').closest('tr')!;
+    expect(second.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('0');
+    expect(second.querySelector('td[data-label="Posledné hlásenie"]')?.textContent).toBe('—');
+    expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '30d' }));
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie hlásení' }), '7d');
+    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '7d', page: 1 })));
+    expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('?period=7d');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie hlásení' }), '30d');
+    await waitFor(() => expect(screen.getByLabelText('Aktuálna URL').textContent).toBe(''));
+    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Hlásenia, vzostupne' }));
+    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'report_count', sortOrder: 'asc' })));
+  });
+
+  it('ignores an unknown period in the URL and offers the phone sort selector', async () => {
+    const user = userEvent.setup();
+    renderInventory('/panel-svietidla/svietidla?period=1y');
+    await screen.findByText('LP-11');
+    expect(api.listStreetLights).toHaveBeenCalledWith(expect.objectContaining({ period: '30d' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Zoradiť' }), 'report_count:desc');
+    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'report_count', sortOrder: 'desc' })));
+  });
+
+  it('keeps the table and pagination mounted while the next page loads', async () => {
+    api.listStreetLights.mockResolvedValueOnce(page([row()], 60, 3));
+    const user = userEvent.setup();
+    renderInventory();
+    await screen.findByText('LP-11');
+    const table = screen.getByRole('table');
+    let resolveNext!: (value: ReturnType<typeof page>) => void;
+    api.listStreetLights.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
+    await user.click(screen.getByRole('button', { name: 'Ďalšia strana' }));
+    expect(await screen.findByText('Načítavam svetelné body…')).toBeTruthy();
+    // Nothing is torn down: same table element, old rows still visible, pagination still there.
+    expect(screen.getByRole('table')).toBe(table);
+    expect(screen.getByText('LP-11')).toBeTruthy();
+    expect(table.parentElement?.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('navigation', { name: 'Stránkovanie' })).toBeTruthy();
+    resolveNext(page([row({ id: 40, inventory_number: 'LP-40' })], 60, 3));
+    expect(await screen.findByText('LP-40')).toBeTruthy();
+    expect(screen.getByRole('table')).toBe(table);
+    expect(table.parentElement?.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('exports the current normalized search from one menu and reports export errors without losing the list', async () => {
     const user = userEvent.setup();
     renderInventory('/panel-svietidla/svietidla?search=%20LP-9%20');
     await screen.findByText('LP-11');
-    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull();
+    const exportButton = () => screen.getByRole('button', { name: /^Export/ });
+    await user.click(exportButton());
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['CSV', 'JSON', 'GeoJSON']);
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     await waitFor(() => expect(api.exportStreetLights).toHaveBeenCalledWith('csv', { search: 'LP-9' }));
+    expect(screen.queryByRole('menu')).toBeNull();
     api.exportStreetLights.mockRejectedValueOnce(new Error('export unavailable'));
-    await user.click(screen.getByRole('button', { name: 'Export JSON' }));
+    await user.click(exportButton());
+    await user.click(screen.getByRole('menuitem', { name: 'JSON' }));
     expect(await screen.findByText('export unavailable')).toBeTruthy();
     expect(screen.getByText('LP-11')).toBeTruthy();
     api.exportStreetLights.mockRejectedValueOnce({ internal: 'private' });
-    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await user.click(exportButton());
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     expect(await screen.findByText('Export zlyhal')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Export GeoJSON' }));
+    await user.click(exportButton());
+    await user.click(screen.getByRole('menuitem', { name: 'GeoJSON' }));
     expect(api.exportStreetLights).toHaveBeenLastCalledWith('geojson', expect.any(Object));
+  });
+
+  it('closes the export menu with Escape or a click outside', async () => {
+    const user = userEvent.setup();
+    renderInventory();
+    await screen.findByText('LP-11');
+    await user.click(screen.getByRole('button', { name: /^Export/ }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Export/ }));
+    await user.click(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

@@ -12,6 +12,9 @@ export interface AdminStreetLightRow {
   longitude: string;
   created_at: string;
   updated_at: string;
+  /** Only present in the list response: reports for this lamp in the requested period. */
+  report_count?: number;
+  last_report?: string | null;
 }
 
 export interface AdminStreetLight {
@@ -21,15 +24,20 @@ export interface AdminStreetLight {
   longitude: number;
   createdAt: string;
   updatedAt: string;
+  reportCount: number;
+  lastReport: string | null;
 }
+
+export type StreetLightReportPeriod = 'all' | '24h' | '7d' | '30d' | '90d';
 
 export interface StreetLightsListParams {
   page?: number;
   limit?: number;
   search?: string;
   signal?: AbortSignal;
-  sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at';
+  sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at' | 'report_count' | 'last_report';
   sortOrder?: 'asc' | 'desc';
+  period?: StreetLightReportPeriod;
 }
 
 export interface PaginatedStreetLights {
@@ -49,30 +57,6 @@ export interface InventoryAuditLog {
   inventory_number: string;
   action: string;
   created_at: string;
-}
-
-export type ReportAnalyticsPeriod = '24h' | '7d' | '30d' | '90d';
-
-export interface ReportAnalyticsSummary {
-  period: ReportAnalyticsPeriod;
-  periodStart: string | null;
-  periodEnd: string | null;
-  totalLocalReports: number;
-  assignedToInventoryPoints: number;
-  customOrManualReports: number;
-  reportsForDeletedPoints: number;
-}
-
-export interface ReportAnalyticsRow {
-  id: number;
-  inventory_number: string;
-  report_count: number;
-  last_report: string | null;
-}
-
-export interface ReportAnalyticsPage {
-  items: ReportAnalyticsRow[];
-  pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
 export interface ImportRowResult {
@@ -109,14 +93,6 @@ export interface EmailVerificationSetting {
   enabled: boolean;
   /** Without a Resend API key on the server the switch can only be turned off. */
   resendConfigured: boolean;
-}
-
-export interface IntegrationSettings {
-  baseUrl: string;
-  testMode: boolean;
-  submitLocales: string[];
-  apiKeyConfigured: boolean;
-  fieldMapping: Record<string, string>;
 }
 
 export interface AdminActivityLog {
@@ -228,5 +204,7 @@ export function mapAdminStreetLight(row: AdminStreetLightRow): AdminStreetLight 
     longitude: Number(row.longitude),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    reportCount: row.report_count ?? 0,
+    lastReport: row.last_report ?? null,
   };
 }

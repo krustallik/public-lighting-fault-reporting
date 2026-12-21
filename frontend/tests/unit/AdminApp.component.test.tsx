@@ -13,10 +13,10 @@ const { api } = vi.hoisted(() => ({
     listStreetLights: vi.fn(), getStreetLight: vi.fn(), createStreetLight: vi.fn(),
     updateStreetLight: vi.fn(), deleteStreetLight: vi.fn(), exportStreetLights: vi.fn(), createAdminAccount: vi.fn(),
     importPreview: vi.fn(), getImportPreviewRows: vi.fn(), importConfirm: vi.fn(),
-    getImportStatus: vi.fn(), getImportRows: vi.fn(), getIntegrationSettings: vi.fn(),
+    getImportStatus: vi.fn(), getImportRows: vi.fn(),
+    getEmailVerificationSetting: vi.fn(), setEmailVerificationSetting: vi.fn(),
     getInventoryAuditLogs: vi.fn(),
     getActivityLogs: vi.fn(), getImportBatches: vi.fn(), getIntegrationLogs: vi.fn(), getFaultReportHistory: vi.fn(), getDashboardOverview: vi.fn(),
-    getReportAnalyticsSummary: vi.fn(), listReportAnalytics: vi.fn(),
   },
 }));
 
@@ -97,15 +97,14 @@ beforeEach(() => {
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
   });
-  api.getIntegrationSettings.mockResolvedValue({ baseUrl: 'https://example.invalid', testMode: true, submitLocales: ['sk'], apiKeyConfigured: false, fieldMapping: {} });
+  api.getEmailVerificationSetting.mockResolvedValue({ enabled: false, resendConfigured: true });
+  api.setEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: true });
   api.getActivityLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getInventoryAuditLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getImportBatches.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0, page: 1, totalPages: 1 });
   api.getIntegrationLogs.mockResolvedValue([]);
   api.getFaultReportHistory.mockResolvedValue({ items: [], total: 0 });
   api.getDashboardOverview.mockResolvedValue({ inventoryTotal: 1, reports24h: 0, reports7d: 0, reports30d: 0, recent: [] });
-  api.getReportAnalyticsSummary.mockResolvedValue({ period: '7d', periodStart: '2026-10-23T00:00:00.000Z', periodEnd: '2026-10-30T00:00:00.000Z', totalLocalReports: 3, assignedToInventoryPoints: 2, customOrManualReports: 1, reportsForDeletedPoints: 0 });
-  api.listReportAnalytics.mockResolvedValue({ items: [], pagination: { page: 1, limit: 25, total: 0, totalPages: 1 } });
 });
 
 describe('separated admin application', () => {
@@ -179,9 +178,9 @@ describe('separated admin application', () => {
     expect(api.getStreetLight).toHaveBeenCalledWith(31);
   });
 
-  it('previews an import, confirms it, tracks status, and opens import history', async () => {
+  it('previews an import from the dashboard, confirms it, tracks status, and opens import history', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/import');
+    renderAdmin('/panel-svietidla/');
     expect(await screen.findByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
     await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nP5-IMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
@@ -192,7 +191,7 @@ describe('separated admin application', () => {
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledWith('synthetic-preview', 1, 25, 'action', 'asc'));
     await user.click(screen.getByRole('button', { name: 'Potvrdiť import' }));
-    expect(await screen.findByText(/Dávka #81: completed/)).toBeTruthy();
+    expect(await screen.findByText(/Dávka #81: dokončená/)).toBeTruthy();
     await user.click(screen.getByRole('link', { name: 'Otvoriť históriu importov' }));
     expect(await screen.findByRole('heading', { name: 'Prevádzkové záznamy' })).toBeTruthy();
     await waitFor(() => expect(api.getImportBatches).toHaveBeenCalled());
@@ -210,7 +209,7 @@ describe('separated admin application', () => {
     const latestResponse = new Promise<Parameters<typeof resolveOlder>[0]>((resolve) => { resolveLatest = resolve; });
 
     render(
-      <MemoryRouter initialEntries={['/panel-svietidla/import']}>
+      <MemoryRouter initialEntries={['/panel-svietidla/']}>
         <CurrentNavigate onReady={onNavigate} />
         <AdminAuthProvider><AdminApp /></AdminAuthProvider>
       </MemoryRouter>
@@ -225,9 +224,9 @@ describe('separated admin application', () => {
     api.getImportPreviewRows
       .mockImplementationOnce(() => olderResponse)
       .mockImplementationOnce(() => latestResponse);
-    await act(async () => navigate('/panel-svietidla/import?preview=synthetic-preview&sortBy=action&sortOrder=asc'));
+    await act(async () => navigate('/panel-svietidla/?preview=synthetic-preview&sortBy=action&sortOrder=asc'));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledTimes(1));
-    await act(async () => navigate('/panel-svietidla/import?preview=synthetic-preview&sortBy=message&sortOrder=asc'));
+    await act(async () => navigate('/panel-svietidla/?preview=synthetic-preview&sortBy=message&sortOrder=asc'));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2));
 
     expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2);
@@ -253,7 +252,7 @@ describe('separated admin application', () => {
 
   it('keeps the displayed import sort state when the requested sort fails', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/import');
+    renderAdmin('/panel-svietidla/');
     await screen.findByRole('heading', { name: 'Import svetelných bodov' });
     await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nP5-IMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
@@ -274,13 +273,14 @@ describe('separated admin application', () => {
     const user = userEvent.setup();
     const inventory = renderAdmin('/panel-svietidla/street-lights');
     expect(await screen.findByText('P5-SYNTHETIC-31')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await user.click(screen.getByRole('button', { name: /^Export/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     expect(api.exportStreetLights).toHaveBeenCalledWith('csv', expect.any(Object));
     inventory.unmount();
 
     const settings = renderAdmin('/panel-svietidla/settings');
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
-    expect(api.getIntegrationSettings).not.toHaveBeenCalled();
+    expect(await screen.findByRole('checkbox', { name: /Overovať e-mail/ })).toBeTruthy();
     settings.unmount();
 
     renderAdmin('/panel-svietidla/logs');
@@ -368,19 +368,32 @@ describe('separated admin application', () => {
     const user = userEvent.setup();
     renderAdmin('/panel-svietidla/street-lights');
     await screen.findByText('P5-SYNTHETIC-31');
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getAllByRole('combobox')).toHaveLength(2);
+    expect(screen.getByRole('combobox', { name: 'Obdobie hlásení' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
     await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'inventory_number', sortOrder: 'asc', page: 1 })));
   });
 
-  it('renders one all-inventory analytics table with local-report semantics', async () => {
-    renderAdmin('/panel-svietidla/statistics');
-    expect(await screen.findByRole('heading', { name: 'Štatistiky hlásení' })).toBeTruthy();
-    expect((await screen.findAllByText('Počet zaznamenaných hlásení')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'Zaznamenané hlásenia podľa svetelného bodu' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: /Najčastejšie|Najmenej|bez hlásenia/ })).toBeNull();
-    await waitFor(() => expect(api.listReportAnalytics).toHaveBeenCalledTimes(1));
-    expect(api.listReportAnalytics).toHaveBeenCalledWith(expect.objectContaining({ period: '7d', limit: 25, order: 'desc' }));
+  it('keeps old import, statistics and settings links working by sending them to the merged pages', async () => {
+    const statistics = renderAdmin('/panel-svietidla/statistics');
+    expect(await screen.findByRole('heading', { name: /Svetelné body \(1\)/ })).toBeTruthy();
+    statistics.unmount();
+
+    renderAdmin('/panel-svietidla/import');
+    expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
+    const navigation = within(screen.getByRole('navigation'));
+    expect(navigation.queryByRole('link', { name: 'Import' })).toBeNull();
+    expect(navigation.queryByRole('link', { name: 'Štatistiky hlásení' })).toBeNull();
+  });
+
+  it('lets the admin switch e-mail verification on from the dashboard', async () => {
+    const user = userEvent.setup();
+    renderAdmin('/panel-svietidla/');
+    const toggle = await screen.findByRole('checkbox', { name: /Overovať e-mail/ }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    await user.click(toggle);
+    await waitFor(() => expect(api.setEmailVerificationSetting).toHaveBeenCalledWith(true));
   });
 
   it('shows operator metadata and automatic notes without citizen text or contact data', async () => {

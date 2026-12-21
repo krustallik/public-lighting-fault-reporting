@@ -5,6 +5,7 @@ import type { AdminActivityLog, ImportBatchLog, ImportBatchRow, InventoryAuditLo
 import styles from '@admin/styles/adminShared.module.css';
 import { AdminPagination } from '@admin/components/AdminPagination/AdminPagination';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
+import { importOutcomeLabel } from '@admin/utils/importLabels';
 import { adminPath } from '@admin/config/adminRoutes';
 import { normalizePageParam, readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
@@ -169,29 +170,29 @@ export function AdminLogsPage() {
         {error && <p className={styles.error} role="alert">{error}</p>}
         {error && <button type="button" className={styles.buttonSecondary} onClick={() => setReloadVersion((value) => value + 1)}>Skúsiť znova</button>}
         {!loading && !error && tab === 'activity' && <>
-          {activity.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané žiadne admin aktivity.</p> : <div className={styles.tableWrap}><table className={styles.table}>
+          {activity.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané žiadne admin aktivity.</p> : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas (Slovensko)</th><th>Administrátor</th><th>Akcia</th><th>Objekt zmeny</th></tr></thead>
-            <tbody>{activity.map((log) => <tr key={log.id}><td>{formatOperatorDateTime(log.created_at)}</td><td>{log.admin_username ?? 'Neznámy účet'}</td><td>{activityLabels[log.action] ?? log.action}</td><td>{targetLabel(log)}</td></tr>)}</tbody>
+            <tbody>{activity.map((log) => <tr key={log.id}><td data-label="Čas (Slovensko)">{formatOperatorDateTime(log.created_at)}</td><td data-label="Administrátor">{log.admin_username ?? 'Neznámy účet'}</td><td data-label="Akcia">{activityLabels[log.action] ?? log.action}</td><td data-label="Objekt zmeny">{targetLabel(log)}</td></tr>)}</tbody>
           </table></div>}
         </>}
         {!loading && !error && tab === 'inventory' && <>
-          {inventory.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané zmeny inventára.</p> : <div className={styles.tableWrap}><table className={styles.table}>
+          {inventory.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané zmeny inventára.</p> : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas (Slovensko)</th><th>Administrátor</th><th>Akcia</th><th>Objekt zmeny</th></tr></thead>
-            <tbody>{inventory.map((log) => <tr key={log.id}><td>{formatOperatorDateTime(log.created_at)}</td><td>{log.admin_username ?? 'Neznámy účet'}</td><td>{inventoryActionLabels[log.action] ?? 'Zmena inventára'}</td><td><Link to={adminPath('street-lights', log.entity_id)}>Bod #{log.entity_id} · {log.inventory_number}</Link></td></tr>)}</tbody>
+            <tbody>{inventory.map((log) => <tr key={log.id}><td data-label="Čas (Slovensko)">{formatOperatorDateTime(log.created_at)}</td><td data-label="Administrátor">{log.admin_username ?? 'Neznámy účet'}</td><td data-label="Akcia">{inventoryActionLabels[log.action] ?? 'Zmena inventára'}</td><td data-label="Objekt zmeny"><Link to={adminPath('street-lights', log.entity_id)}>Bod #{log.entity_id} · {log.inventory_number}</Link></td></tr>)}</tbody>
           </table></div>}
         </>}
         {!loading && !error && tab === 'imports' && <>
-          {imports.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané žiadne importy.</p> : <div className={styles.tableWrap}><table className={styles.table}>
+          {imports.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané žiadne importy.</p> : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas (Slovensko)</th><th>Dávka</th><th>Súbor</th><th>Administrátor</th><th>Vytvorené</th><th>Upravené</th><th>Preskočené</th><th>Chyby</th><th>Stav</th><th>Detail</th></tr></thead>
-            <tbody>{imports.map((batch) => <tr key={batch.id}><td>{formatOperatorDateTime(batch.created_at)}</td><td>#{batch.id}</td><td>{batch.filename}</td><td>{batch.uploaded_by_username ?? 'Neznámy účet'}</td><td>{batch.created_rows}</td><td>{batch.updated_rows}</td><td>{batch.skipped_rows}</td><td>{batch.failed_rows}</td><td>{importStatusLabels[batch.status] ?? batch.status}</td><td><button type="button" className={styles.linkButton} onClick={() => openBatch(batch.id)}>Zobraziť riadky</button></td></tr>)}</tbody>
+            <tbody>{imports.map((batch) => <tr key={batch.id}><td data-label="Čas (Slovensko)">{formatOperatorDateTime(batch.created_at)}</td><td data-label="Dávka">#{batch.id}</td><td data-label="Súbor">{batch.filename}</td><td data-label="Administrátor">{batch.uploaded_by_username ?? 'Neznámy účet'}</td><td data-label="Vytvorené">{batch.created_rows}</td><td data-label="Upravené">{batch.updated_rows}</td><td data-label="Preskočené">{batch.skipped_rows}</td><td data-label="Chyby">{batch.failed_rows}</td><td data-label="Stav">{importStatusLabels[batch.status] ?? batch.status}</td><td data-label="Detail" className={styles.rowActions}><button type="button" className={styles.linkButton} onClick={() => openBatch(batch.id)}>Zobraziť riadky</button></td></tr>)}</tbody>
           </table></div>}
         </>}
         {!loading && !error && <AdminPagination page={page} totalPages={totalPages} totalRecords={total} disabled={loading} onPageChange={choosePage} />}
       </section>
       {batchId !== null && <section className={styles.logPanel} aria-labelledby="import-batch-detail-heading">
         <header className={styles.header}><h2 id="import-batch-detail-heading">Dávka #{batchId} — výsledky riadkov</h2><button type="button" className={styles.buttonSecondary} onClick={() => updateAdminQuery(setParams, { batch: null, batchCursor: null })}>Zavrieť detail</button></header>
-        <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Riadok</th><th>Inventárne číslo</th><th>Výsledok</th><th>Bezpečný dôvod</th></tr></thead>
-          <tbody>{batchRows.map((row) => <tr key={row.source_row_number}><td>{row.source_row_number}</td><td>{row.inventory_number ?? '—'}</td><td>{row.outcome}</td><td>{row.safe_reason ?? row.reason_code ?? '—'}</td></tr>)}</tbody></table></div>
+        <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}><thead><tr><th>Riadok</th><th>Inventárne číslo</th><th>Výsledok</th><th>Bezpečný dôvod</th></tr></thead>
+          <tbody>{batchRows.map((row) => <tr key={row.source_row_number}><td data-label="Riadok">{row.source_row_number}</td><td data-label="Inventárne číslo">{row.inventory_number ?? '—'}</td><td data-label="Výsledok">{importOutcomeLabel(row.outcome)}</td><td data-label="Bezpečný dôvod">{row.safe_reason ?? row.reason_code ?? '—'}</td></tr>)}</tbody></table></div>
         {nextRowCursor !== null && <button type="button" className={styles.buttonSecondary} onClick={() => updateAdminQuery(setParams, { batchCursor: nextRowCursor })}>Načítať ďalších 25</button>}
       </section>}
     </section>

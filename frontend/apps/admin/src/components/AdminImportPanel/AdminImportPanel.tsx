@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SortableColumnHeader } from '@admin/components/SortableColumnHeader/SortableColumnHeader';
 import { adminPath } from '@admin/config/adminRoutes';
+import { importActionLabel, importStatusLabel } from '@admin/utils/importLabels';
 import { adminApi } from '@admin/services/adminApi';
 import type { ImportPreview } from '@admin/types/admin';
 import type { ImportBatchLog, ImportBatchRow } from '@admin/types/admin';
@@ -11,7 +12,7 @@ import { readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
 
-export function AdminImportPage() {
+export function AdminImportPanel() {
   const [params, setParams] = useSearchParams();
   const page = readPageParam(params);
   const sortBy = params.get('sortBy') ?? 'rowIndex';
@@ -29,6 +30,9 @@ export function AdminImportPage() {
   const previewRequestSequence = useRef(0);
   const loadedPreviewKey = useRef('');
 
+  const nothingToImport = preview !== null
+    && preview.summary.toCreate === 0
+    && (!allowUpdate || preview.summary.toUpdate === 0);
   const totalPages = preview?.pagination.totalPages ?? 1;
   const paginatedResults = preview?.results ?? [];
 
@@ -130,7 +134,7 @@ export function AdminImportPage() {
       const result = await adminApi.importConfirm(preview.previewId, allowUpdate);
       setBatch(null);
       setFailedRows([]);
-      setSuccess(`Import bol zaradený do frontu ako dávka #${result.batchId}. Stav a výsledok môžeš sledovať nižšie alebo neskôr v histórii.`);
+      setSuccess(`Import bol zaradený do frontu ako dávka #${result.batchId}. Stav a výsledok môžete sledovať nižšie alebo neskôr v histórii.`);
       setPreview(null);
       setFile(null);
       setAllowUpdate(false);
@@ -143,21 +147,15 @@ export function AdminImportPage() {
   };
 
   return (
-    <section className={`${styles.page} ${styles.widePage}`}>
-      <header className={styles.header}>
-        <h1 className={styles.heading}>Import svetelných bodov</h1>
-        <Link to={adminPath('street-lights/new')} className={styles.button}>
-          Nový svetelný bod
-        </Link>
-      </header>
-
-      <div className={styles.card}>
+    <section className={styles.importPanel} aria-labelledby="import-heading">
+      <div>
+        <h2 id="import-heading">Import svetelných bodov</h2>
         <p className={styles.muted}>
-          Podporované formáty: CSV, JSON, GeoJSON. Svetelný bod tvoria tri polia:
-          inventárne číslo (číslo stožiara), zemepisná šírka a zemepisná dĺžka (stĺpce <code>inventory_number</code>,{' '}
-          <code>latitude</code>, <code>longitude</code>). Iné stĺpce sa ignorujú.
+          Podporované sú súbory CSV, JSON a GeoJSON. Svetelný bod tvorí číslo stožiara a súradnice
+          (stĺpce <code>inventory_number</code>, <code>latitude</code>, <code>longitude</code>). Rozpozná sa aj export
+          z GISPLAN (stĺpce <code>cislo___04</code>, <code>LAT</code>, <code>LON</code>, bodkočiarka a desatinná čiarka).
+          Ostatné stĺpce sa ignorujú.
         </p>
-
         <div className={styles.field}>
           <label htmlFor="file">Súbor</label>
           <input
@@ -191,8 +189,8 @@ export function AdminImportPage() {
       {success && <p className={styles.success}>{success}</p>}
 
       {batch && (
-        <div className={styles.card} aria-live="polite" style={{ marginTop: 'var(--space-md)' }}>
-          <h2>Dávka #{batch.id}: {batch.status}</h2>
+        <div className={styles.importResult} aria-live="polite">
+          <h3>Dávka #{batch.id}: {importStatusLabel(batch.status)}</h3>
           <p>
             Celkom {batch.total_rows} · úspešné {batch.successful_rows} · vytvorené {batch.created_rows} ·
             aktualizované {batch.updated_rows} · nezmenené {batch.unchanged_rows} · preskočené {batch.skipped_rows} ·
@@ -214,11 +212,11 @@ export function AdminImportPage() {
       )}
 
       {preview && (
-        <div className={styles.card} style={{ marginTop: 'var(--space-md)' }}>
-          <h2>Náhľad: {preview.filename}</h2>
+        <div className={styles.importResult}>
+          <h3>Náhľad: {preview.filename}</h3>
           <p>
-            Riadkov: {preview.totalRows} · Vytvoriť: {preview.summary.toCreate} · Existujúce:{' '}
-            {preview.summary.toUpdate} · Preskočené duplicity: {preview.summary.skipped} · Chyby: {preview.summary.errors}
+            Riadkov: {preview.totalRows} · Nové: {preview.summary.toCreate} · Na aktualizáciu: {preview.summary.toUpdate} ·
+            Nezmenené: {preview.summary.unchanged} · Duplicity v súbore: {preview.summary.skipped} · Chyby: {preview.summary.errors}
           </p>
 
           {(
@@ -232,12 +230,12 @@ export function AdminImportPage() {
             </label>
           )}
           <p className={styles.muted}>
-            Predvolene je aktualizácia vypnutá: existujúce záznamy sa preskočia bez zmeny. Ak ju zapneš,
-            existujúcemu svetelnému bodu sa prepíšu súradnice. Identické riadky sa označia ako nezmenené.
+            Predvolene je aktualizácia vypnutá: existujúce záznamy sa preskočia bez zmeny. Ak ju zapnete,
+            existujúcemu svetelnému bodu sa prepíšu súradnice. Riadky s rovnakými súradnicami sa označia ako nezmenené.
           </p>
 
           <div className={styles.tableWrap} style={{ marginTop: 'var(--space-md)' }}>
-            <table className={`${styles.table} ${styles.importPreviewTable}`}>
+            <table className={`${styles.table} ${styles.importPreviewTable} ${styles.stackTable}`}>
               <thead>
                 <tr>
                   <th aria-sort={sortBy === 'rowIndex' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
@@ -285,10 +283,10 @@ export function AdminImportPage() {
               <tbody>
                 {paginatedResults.map((row) => (
                   <tr key={row.rowIndex}>
-                    <td>{row.rowIndex}</td>
-                    <td>{row.inventoryNumber || '—'}</td>
-                    <td>{row.action}</td>
-                    <td>{row.message ?? '—'}</td>
+                    <td data-label="Riadok">{row.rowIndex}</td>
+                    <td data-label="Inventárne č.">{row.inventoryNumber || '—'}</td>
+                    <td data-label="Akcia">{importActionLabel(row.action)}</td>
+                    <td data-label="Správa">{row.message ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -298,11 +296,16 @@ export function AdminImportPage() {
           {paginatedResults.length === 0 && <p className={styles.muted}>Náhľad neobsahuje žiadne riadky.</p>}
           <AdminPagination page={page} totalPages={totalPages} totalRecords={preview.totalRows} disabled={loading} onPageChange={(nextPage) => updateAdminQuery(setParams, { page: nextPage === 1 ? null : nextPage })} />
 
+          {nothingToImport && (
+            <p className={styles.muted} role="status">
+              Nie je čo importovať: všetky riadky už v evidencii existujú alebo sú duplicitné či chybné.
+            </p>
+          )}
           <div className={styles.actions} style={{ marginTop: 'var(--space-md)' }}>
             <button
               type="button"
               className={styles.button}
-              disabled={loading}
+              disabled={loading || nothingToImport}
               onClick={() => void handleConfirm()}
             >
               Potvrdiť import

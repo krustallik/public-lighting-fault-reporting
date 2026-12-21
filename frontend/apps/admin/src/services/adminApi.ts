@@ -8,14 +8,10 @@ import type {
   ImportBatchRowPage,
   IntegrationLog,
   EmailVerificationSetting,
-  IntegrationSettings,
   PaginatedStreetLights,
   StreetLightsListParams,
   FaultReportHistoryPage,
   AdminDashboardOverview,
-  ReportAnalyticsPage,
-  ReportAnalyticsPeriod,
-  ReportAnalyticsSummary,
 } from '@admin/types/admin';
 import type { AdminStreetLightRow } from '@admin/types/admin';
 import type { ApiResponse } from '@admin/types/apiResponse';
@@ -62,7 +58,7 @@ async function exportRequest(url: string, retried = false): Promise<Response> {
     throw new Error('Relácia vypršala');
   }
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
+    let message = `Požiadavka zlyhala (${response.status})`;
     try {
       const body = await response.json() as { message?: unknown; error?: { message?: unknown } };
       if (typeof body.message === 'string') message = body.message;
@@ -104,7 +100,7 @@ async function downloadExport(url: string, format: 'csv' | 'json' | 'geojson'): 
 async function parseJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as ApiResponse<T> & { message?: string };
   if (!response.ok) {
-    throw new Error(body.message || `Request failed (${response.status})`);
+    throw new Error(body.message || `Požiadavka zlyhala (${response.status})`);
   }
   if ('success' in body && body.success && 'data' in body) {
     return body.data as T;
@@ -170,6 +166,7 @@ export const adminApi = {
         search: params.search,
         sortBy: params.sortBy,
         sortOrder: params.sortOrder,
+        period: params.period,
       })}`,
       { signal: params.signal }
     ),
@@ -251,9 +248,6 @@ export const adminApi = {
       body: JSON.stringify({ enabled }),
     }),
 
-  getIntegrationSettings: () =>
-    adminRequest<IntegrationSettings>('/admin/integration/settings'),
-
   getActivityLogs: (params: { page?: number; limit?: number } = {}) =>
     adminRequest<PaginatedAdminActivityLogs>(`/admin/logs/activity${buildQuery(params)}`),
 
@@ -270,18 +264,4 @@ export const adminApi = {
     adminRequest<FaultReportHistoryPage>(`/admin/reports/history${buildQuery(params)}`),
 
   getDashboardOverview: () => adminRequest<AdminDashboardOverview>('/admin/reports/overview'),
-
-  getReportAnalyticsSummary: (period: ReportAnalyticsPeriod) =>
-    adminRequest<ReportAnalyticsSummary>(`/admin/reports/analytics/summary${buildQuery({ period })}`),
-
-  listReportAnalytics: (params: {
-    period: ReportAnalyticsPeriod;
-    page?: number;
-    limit?: number;
-    search?: string;
-    order?: 'asc' | 'desc';
-  }) => adminRequest<ReportAnalyticsPage>(`/admin/reports/analytics${buildQuery({
-    period: params.period, page: params.page, limit: params.limit,
-    search: params.search, sortOrder: params.order,
-  })}`),
 };
