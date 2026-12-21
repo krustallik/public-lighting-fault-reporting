@@ -55,6 +55,24 @@ describe('buildReportFormData for the lamp-id-only report', () => {
     expect(data.get('locale')).toBe('en');
   });
 
+  it('leaves out every optional field that the resident did not fill in', () => {
+    const minimal = { phone: '+421901234567', email: 'resident@example.test', consent: true } as ReportFormValues;
+    const data = buildReportFormData(minimal, [], 'sk', 7, submissionAttemptId);
+
+    expect(data.has('properties[detail_decription]')).toBe(false);
+    expect(data.has('properties[typ_poruchy]')).toBe(false);
+    expect(data.has('properties[iny_druh_poruchy]')).toBe(false);
+    expect(data.get('lightPointId')).toBe('7');
+  });
+
+  it.each([0, -3, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
+    'refuses to build a report without a valid selected lamp id (%s)',
+    (lightPointId) => {
+      expect(() => buildReportFormData(validValues, [], 'sk', lightPointId, submissionAttemptId))
+        .toThrow('A report needs a selected lamp.');
+    }
+  );
+
   it('preserves international phone bytes and never infers a Slovak prefix', () => {
     const data = buildReportFormData({ ...validValues, phone: '0901234567' }, [], 'en', 1, submissionAttemptId);
     expect(data.get('properties[tel_cislo]')).toBe('0901234567');
