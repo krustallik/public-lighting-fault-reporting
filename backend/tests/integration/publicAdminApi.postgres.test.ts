@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AUTH_COOKIE, authConfig } from '../../src/config/auth.js';
 import { createApp } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
-import { createReportAddressProof } from '../../src/services/reportAddressProof.js';
 
 const enabled = process.env.PRODUCTION_FOUNDATION_POSTGRES === 'true';
 const seededUsers: string[] = [];
@@ -119,14 +118,14 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     seededInventory.push(inventoryNumber);
     const createPoint = await fetch(`${baseUrl}/api/admin/street-lights`, {
       method: 'POST', headers: { Cookie: adminCookies, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inventory_number: inventoryNumber, latitude: 48.7164, longitude: 21.2611, address: 'Synthetic report street' }),
+      body: JSON.stringify({ inventory_number: inventoryNumber, latitude: 48.7164, longitude: 21.2611 }),
     });
     expect(createPoint.status).toBe(201);
     const point = await createPoint.json() as { data: { id: number } };
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, fault_type_code, target_kind, light_point_id, target_geom)
-       SELECT clock_timestamp() - interval '1 day', 2, 'Spam', 'Q10', 'light-point', id, geom
+         (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
+       SELECT clock_timestamp() - interval '1 day', 2, 'Q10', 'light-point', id, geom
          FROM light_points WHERE id = $1`, [point.data.id]
     );
 
@@ -135,14 +134,13 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     const privateAttachmentText = `PRIVATE-SYNTHETIC-ATTACHMENT-${randomUUID()}`;
     const submission = new FormData();
     submission.set('properties[vyber_sluzby]', '2');
-    submission.set('properties[ulica_miesto_poruchy_lokalita]', 'Spam');
+    submission.set('lightPointId', String(point.data.id));
     submission.set('properties[tel_cislo]', '+421900000000');
     submission.set('email', 'resident@example.test');
     submission.set('locale', 'sk');
     submission.set('submissionAttemptId', randomUUID());
     submission.set('properties[detail_decription]', privateDescription);
     submission.set('properties[typ_poruchy]', 'Q10');
-    submission.set('reportTarget', JSON.stringify({ kind: 'light-point', lightPointId: point.data.id }));
     const submissionAttemptId = randomUUID();
     seededSubmissionAttemptIds.push(submissionAttemptId);
     submission.set('submissionAttemptId', submissionAttemptId);
@@ -199,7 +197,6 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect(historyBody).toContain(`"light_point_id":${point.data.id}`);
     expect(historyBody).toContain('"service_code":2');
     expect(historyBody).toContain('"fault_type_code":"Q10"');
-    expect(historyBody).toContain('"target_kind":"light-point"');
     expect(historyBody).toContain('"automatic_notes":["');
     expect(historyBody).toContain('"Posledné predchádzajúce hlásenie na evidovanom svietidle #');
     for (const privateValue of [privateDescription, privateAttachmentName, privateAttachmentText, 'resident@example.test', '+421900000000']) {
@@ -215,64 +212,88 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       expect(persisted.rows[0]?.row).not.toContain(privateValue);
     }
 
-    const customDescription = `PRIVATE-CUSTOM-REPORT-${randomUUID()}`;
+    // The stored history row carries no locality or location block any more.
+    const nulls = await pool.query<{ locality: string | null; location_block_code: string | null }>(
+      `SELECT history.locality, history.location_block_code
+         FROM report_submission_attempts attempt
+         JOIN fault_report_history history ON history.id = attempt.history_id
+        WHERE attempt.attempt_id = $1`, [submissionAttemptId]
+    );
+    expect(nulls.rows[0]).toEqual({ locality: null, location_block_code: null });
+
+    // A resident cannot point a report at an arbitrary map position any more.
     const customAttemptId = randomUUID();
     seededSubmissionAttemptIds.push(customAttemptId);
-    const trustedAddress = 'Synthetic custom street, Košice';
     const customSubmission = new FormData();
     customSubmission.set('properties[vyber_sluzby]', '2');
-    customSubmission.set('properties[ulica_miesto_poruchy_lokalita]', 'Spam');
+    customSubmission.set('lightPointId', String(point.data.id));
     customSubmission.set('properties[tel_cislo]', '+421900000000');
     customSubmission.set('email', 'resident@example.test');
     customSubmission.set('locale', 'sk');
     customSubmission.set('submissionAttemptId', customAttemptId);
-    customSubmission.set('properties[detail_decription]', customDescription);
-    customSubmission.set('properties[typ_poruchy]', 'Q10');
     customSubmission.set('reportTarget', JSON.stringify({ kind: 'custom', latitude: 48.7164, longitude: 21.2611 }));
-    customSubmission.set('automaticAddress', trustedAddress);
-    customSubmission.set('automaticAddressProof', createReportAddressProof(
-      trustedAddress, 'custom', 48.7164, 21.2611, authConfig.jwtSecret
-    ));
     const customResponse = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: customSubmission });
-    expect(customResponse.status).toBe(200);
-    const customPersisted = await pool.query<{ row: string }>(
-      `SELECT to_jsonb(history)::text AS row
-         FROM report_submission_attempts attempt
-         JOIN fault_report_history history ON history.id = attempt.history_id
-        WHERE attempt.attempt_id = $1`, [customAttemptId]
+    expect(customResponse.status).toBe(400);
+    const customPersistence = await pool.query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id = $1', [customAttemptId]
     );
-    expect(customPersisted.rows[0]?.row).toContain('"automatic_notes": []');
-    expect(customPersisted.rows[0]?.row).not.toContain(trustedAddress);
-    expect(customPersisted.rows[0]?.row).not.toContain(customDescription);
-
-    const forgedAttemptId = randomUUID();
-    seededSubmissionAttemptIds.push(forgedAttemptId);
-    const forgedSubmission = new FormData();
-    for (const [key, value] of customSubmission.entries()) forgedSubmission.append(key, value);
-    forgedSubmission.set('submissionAttemptId', forgedAttemptId);
-    forgedSubmission.set('automaticAddress', 'resident@example.test');
-    const forgedResponse = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: forgedSubmission });
-    expect(forgedResponse.status).toBe(400);
-    const forgedPersistence = await pool.query<{ count: string }>(
-      `SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id = $1`, [forgedAttemptId]
-    );
-    expect(forgedPersistence.rows[0]?.count).toBe('0');
+    expect(customPersistence.rows[0]?.count).toBe('0');
   });
 
-  it('rejects a direct final local submission outside the committed Košice polygon before persistence', async () => {
+  it('answers 404 and records nothing when the selected lamp was deleted before the report arrived', async () => {
+    await startApi(true);
+    const attemptId = randomUUID();
+    seededSubmissionAttemptIds.push(attemptId);
+    const inventoryNumber = `COV-GONE-${randomUUID()}`;
+    seededInventory.push(inventoryNumber);
+    const inserted = await pool.query<{ id: number }>(
+      `INSERT INTO light_points (inventory_number, geom)
+       VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326)) RETURNING id`, [inventoryNumber]
+    );
+    const lampId = inserted.rows[0]!.id;
+    await pool.query('DELETE FROM light_points WHERE id = $1', [lampId]);
+
+    const submission = new FormData();
+    submission.set('properties[vyber_sluzby]', '2');
+    submission.set('lightPointId', String(lampId));
+    submission.set('properties[tel_cislo]', '+421900000000');
+    submission.set('email', 'resident@example.test');
+    submission.set('locale', 'sk');
+    submission.set('submissionAttemptId', attemptId);
+
+    const response = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: submission });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ success: false, error: { code: 'LOCAL_TEST_INVALID_REPORT_LOCATION' } });
+    const attempt = await pool.query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id = $1', [attemptId]
+    );
+    const history = await pool.query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM fault_report_history WHERE light_point_id = $1', [lampId]
+    );
+    expect(attempt.rows[0]?.count).toBe('0');
+    expect(history.rows[0]?.count).toBe('0');
+  });
+
+  it('rejects a report for a lamp outside the committed Košice polygon before persistence', async () => {
     await startApi(true, true);
     const attemptId = randomUUID();
     seededSubmissionAttemptIds.push(attemptId);
+    const inventoryNumber = `COV-OUTSIDE-${randomUUID()}`;
+    seededInventory.push(inventoryNumber);
+    const inserted = await pool.query<{ id: number }>(
+      `INSERT INTO light_points (inventory_number, geom)
+       VALUES ($1, ST_SetSRID(ST_MakePoint(0, 0), 4326)) RETURNING id`, [inventoryNumber]
+    );
+    const lampId = inserted.rows[0]!.id;
     const submission = new FormData();
     submission.set('properties[vyber_sluzby]', '2');
-    submission.set('properties[ulica_miesto_poruchy_lokalita]', 'Spam');
+    submission.set('lightPointId', String(lampId));
     submission.set('properties[tel_cislo]', '+421900000000');
     submission.set('email', 'resident@example.test');
     submission.set('locale', 'sk');
     submission.set('submissionAttemptId', attemptId);
     submission.set('properties[detail_decription]', 'Synthetic outside-location report');
     submission.set('properties[typ_poruchy]', 'Q10');
-    submission.set('reportTarget', JSON.stringify({ kind: 'custom', latitude: 0, longitude: 0 }));
 
     const response = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: submission });
     expect(response.status).toBe(422);
@@ -285,8 +306,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       'SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id = $1', [attemptId]
     );
     const history = await pool.query<{ count: string }>(
-      `SELECT COUNT(*)::text AS count FROM fault_report_history
-        WHERE target_kind = 'custom' AND ST_X(target_geom) = 0 AND ST_Y(target_geom) = 0`
+      'SELECT COUNT(*)::text AS count FROM fault_report_history WHERE light_point_id = $1', [lampId]
     );
     expect(attempt.rows[0]?.count).toBe('0');
     expect(history.rows[0]?.count).toBe('0');
@@ -389,7 +409,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     seededInventory.push(inventoryNumber);
     const createdResponse = await fetch(`${baseUrl}/api/admin/street-lights`, {
       method: 'POST', headers,
-      body: JSON.stringify({ inventory_number: inventoryNumber, latitude: 48.7164, longitude: 21.2611, address: 'Synthetic API street', district: 'Synthetic district', lamp_type: 'LED' }),
+      body: JSON.stringify({ inventory_number: inventoryNumber, latitude: 48.7164, longitude: 21.2611 }),
     });
     expect(createdResponse.status).toBe(201);
     const created = await createdResponse.json() as { data: { id: number; inventory_number: string } };
@@ -398,8 +418,8 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
 
     await pool.query(
       `INSERT INTO fault_report_history
-         (submitted_at, service_code, locality, fault_type_code, target_kind, light_point_id, target_geom, automatic_notes)
-       SELECT clock_timestamp(), 2, 'Spam', 'Q10', 'light-point', id, geom, ARRAY['Synthetic operator recurrence note.']::text[]
+         (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom, automatic_notes)
+       SELECT clock_timestamp(), 2, 'Q10', 'light-point', id, geom, ARRAY['Synthetic operator recurrence note.']::text[]
          FROM light_points WHERE id = $1`, [created.data.id]
     );
     const reportHistory = await fetch(`${baseUrl}/api/admin/reports/history?limit=10&offset=0`, { headers });
@@ -423,15 +443,20 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect(await listed.json()).toMatchObject({ success: true, data: { items: [{ id: created.data.id, inventory_number: inventoryNumber }] } });
     const filtered = await fetch(`${baseUrl}/api/admin/street-lights?page=0&limit=0&status=active&district=Synthetic&sortBy=address&sortOrder=desc`, { headers });
     expect(await filtered.json()).toMatchObject({ success: true, data: { pagination: { page: 1, limit: 20 } } });
-    const byLampType = await fetch(`${baseUrl}/api/admin/street-lights?search=LED&sortBy=district&sortOrder=desc`, { headers });
-    expect(await byLampType.json()).toMatchObject({ success: true, data: { items: expect.arrayContaining([expect.objectContaining({ id: created.data.id, lamp_type: 'LED' })]) } });
+    const sortedById = await fetch(`${baseUrl}/api/admin/street-lights?search=${encodeURIComponent(inventoryNumber)}&sortBy=inventory_number&sortOrder=desc`, { headers });
+    const sortedBody = await sortedById.json() as { data: { items: Array<Record<string, unknown>> } };
+    expect(sortedBody.data.items).toEqual([expect.objectContaining({ id: created.data.id, inventory_number: inventoryNumber })]);
+    expect(Object.keys(sortedBody.data.items[0]).sort()).toEqual(['created_at', 'id', 'inventory_number', 'latitude', 'longitude', 'updated_at']);
     expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=lamp_type&sortOrder=asc`, { headers })).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=untrusted-column&sortOrder=sideways`, { headers })).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/admin/street-lights/${created.data.id}`, { headers })).status).toBe(200);
     const updated = await fetch(`${baseUrl}/api/admin/street-lights/${created.data.id}`, {
-      method: 'PUT', headers, body: JSON.stringify({ inventoryNumber, address: 'Updated synthetic street', status: 'maintenance' }),
+      method: 'PUT', headers, body: JSON.stringify({ inventoryNumber, latitude: 48.7166, address: 'ignored', status: 'maintenance' }),
     });
-    expect(await updated.json()).toMatchObject({ success: true, data: { address: 'Updated synthetic street', status: 'maintenance' } });
+    const updatedBody = await updated.json() as { success: boolean; data: Record<string, unknown> };
+    expect(updatedBody).toMatchObject({ success: true, data: { inventory_number: inventoryNumber, latitude: '48.71660000' } });
+    expect(updatedBody.data).not.toHaveProperty('address');
+    expect(updatedBody.data).not.toHaveProperty('status');
 
     const exportResponse = await fetch(`${baseUrl}/api/admin/street-lights/export?format=json&search=${encodeURIComponent(inventoryNumber)}`, { headers });
     expect(exportResponse.status).toBe(200);
@@ -444,7 +469,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     seededInventory.push(camelCaseInventory);
     const aliasCreated = await fetch(`${baseUrl}/api/admin/street-lights`, {
       method: 'POST', headers,
-      body: JSON.stringify({ inventoryNumber: camelCaseInventory, external_id: `EXT-${randomUUID()}`, latitude: 48.7165, longitude: 21.2612, address: 'Alias street' }),
+      body: JSON.stringify({ inventoryNumber: camelCaseInventory, latitude: 48.7165, longitude: 21.2612 }),
     });
     expect(aliasCreated.status).toBe(201);
     expect(await aliasCreated.json()).toMatchObject({ success: true, data: { inventory_number: camelCaseInventory } });
@@ -453,7 +478,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     seededImportFiles.push(importFilename);
     const importBody = new FormData();
     importBody.append('file', new Blob([JSON.stringify([
-      { inventory_number: `IMPORT-${randomUUID()}`, latitude: 48.718, longitude: 21.263, address: 'Synthetic imported address' },
+      { inventory_number: `IMPORT-${randomUUID()}`, latitude: 48.718, longitude: 21.263, address: 'extra columns are ignored' },
       { inventory_number: '', latitude: 48.719, longitude: 21.264 },
     ])], { type: 'application/json' }), importFilename);
     const previewResponse = await fetch(`${baseUrl}/api/admin/street-lights/import/preview`, {

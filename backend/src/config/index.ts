@@ -1,7 +1,6 @@
 import dotenv from 'dotenv';
 import { readFileSync } from 'node:fs';
 import { loadRuntimeDotenv } from './dotenvPolicy.js';
-import { createAddressIpLimiterConfig, createAddressProviderConfig } from './addressProvider.js';
 import { parseTrustedProxyCidrs } from '../security/clientAddress.js';
 
 loadRuntimeDotenv(process.env, () => dotenv.config());
@@ -24,15 +23,6 @@ export interface RuntimeConfig {
   jwtSecret: string;
   db: { host: string; port: number; database: string; user: string; password: string };
   aussemio: { baseUrl: string; apiKey: string; testMode: boolean; locale: string };
-  geocoding: {
-    autoGeocode: boolean;
-    nominatimBaseUrl: string;
-    userAgent: string;
-    acceptLanguage: string;
-    minIntervalMs: number;
-  };
-  addressProvider: ReturnType<typeof createAddressProviderConfig>;
-  addressIpLimiter: ReturnType<typeof createAddressIpLimiterConfig>;
   emailVerification: {
     enabled: boolean;
     resendApiKey: string;
@@ -108,7 +98,6 @@ function assertProductionEnvironment(
   values: {
     jwtSecret: string;
     dbPassword: string;
-    providerKey: string;
     trustProxyCidrs: string;
     emailVerificationEnabled: boolean;
   }
@@ -142,10 +131,6 @@ function assertProductionEnvironment(
   }
   assertJwtSecret(values.jwtSecret);
 
-  if (env.GEOAPIFY_ENABLED !== 'true') {
-    throw new Error('GEOAPIFY_ENABLED must be true for public report-address suggestions.');
-  }
-  if (!values.providerKey.trim()) throw new Error('GEOAPIFY_API_KEY is required in production.');
   if (env.NOMINATIM_AUTO_GEOCODE !== 'false') {
     throw new Error('NOMINATIM_AUTO_GEOCODE must remain false in production.');
   }
@@ -198,7 +183,6 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
   }
   const jwtSecret = secret(env, 'JWT_SECRET') || DEFAULT_JWT_SECRET;
   const dbPassword = secret(env, 'DB_PASSWORD') || 'postgres';
-  const providerKey = secret(env, 'GEOAPIFY_API_KEY') || '';
   const emailVerificationFlag = env.EMAIL_VERIFICATION_ENABLED;
   if (emailVerificationFlag !== undefined && emailVerificationFlag !== 'true' && emailVerificationFlag !== 'false') {
     throw new Error('EMAIL_VERIFICATION_ENABLED must be exactly true or false.');
@@ -213,7 +197,6 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       throw new Error('RESEND_FROM_EMAIL must be a valid sender email when email verification is enabled.');
     }
   }
-  const normalizedEnv = { ...env, GEOAPIFY_API_KEY: providerKey };
   const trustProxyCidrs = env.TRUST_PROXY_CIDRS || '';
 
   if (production) {
@@ -246,15 +229,6 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       testMode: env.AUSEMIO_TEST_MODE !== 'false',
       locale: env.AUSEMIO_LOCALE || 'sk',
     },
-    geocoding: {
-      autoGeocode: !production && env.NOMINATIM_AUTO_GEOCODE === 'true',
-      nominatimBaseUrl: env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org',
-      userAgent: env.NOMINATIM_USER_AGENT || 'PublicLightingFaultReporting/1.0',
-      acceptLanguage: env.NOMINATIM_ACCEPT_LANGUAGE || 'sk',
-      minIntervalMs: integer(env, 'NOMINATIM_MIN_INTERVAL_MS', 1100),
-    },
-    addressProvider,
-    addressIpLimiter,
     emailVerification: {
       enabled: emailVerificationEnabled,
       resendApiKey,

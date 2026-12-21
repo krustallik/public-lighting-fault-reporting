@@ -44,7 +44,7 @@ async function prepare(): Promise<void> {
     'SELECT version FROM schema_migrations ORDER BY version'
   );
   const versions = migrations.rows.map(({ version }) => version);
-  if (!postgis.rows[0]?.version || versions.join(',') !== '0001,0002,0003,0004,0005,0006,0007') {
+  if (!postgis.rows[0]?.version || versions.join(',') !== '0001,0002,0003,0004,0005,0006,0007,0008') {
     throw new Error(`P5 E2E requires the canonical PostGIS migration chain; found ${versions.join(',') || 'none'}.`);
   }
 
@@ -56,9 +56,8 @@ async function prepare(): Promise<void> {
     [passwordHash]
   );
   await applicationPool.query(
-    `INSERT INTO light_points (inventory_number, geom, address, district, lamp_type, status)
-     VALUES ('P5-E2E-SEED-1', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326),
-             'Synthetic test street', 'Synthetic district', 'LED', 'active')`
+    `INSERT INTO light_points (inventory_number, geom)
+     VALUES ('P5-E2E-SEED-1', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))`
   );
   console.log(`P5_E2E_DISPOSABLE_POSTGIS_READY database=${databaseName} migrations=${versions.join(',')} postgis=true synthetic_admin=true synthetic_inventory=true`);
 }

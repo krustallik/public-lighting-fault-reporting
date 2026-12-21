@@ -32,7 +32,7 @@ try {
   }
   try {
     $status = Invoke-RestMethod -Method Get -Uri 'http://localhost:8097/api/dev/local-uat/status' -TimeoutSec 3
-    Write-Host ("Application status: mode={0}; email={1}; address={2}; submission={3}" -f $status.mode,$status.email.delivery,$status.address.provider,$status.submission)
+    Write-Host ("Application status: mode={0}; email={1}; submission={2}" -f $status.mode,$status.email.delivery,$status.submission)
   } catch {
     Write-Host 'Application status: not reachable on loopback port 8097.'
   }

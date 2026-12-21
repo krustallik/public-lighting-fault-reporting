@@ -6,17 +6,13 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import healthRoutes from './routes/health.routes.js';
 import lightPointsRoutes from './routes/lightPoints.routes.js';
 import adminRoutes from './routes/admin.routes.js';
-import { createReportAddressSuggestionRouter } from './routes/reportAddressSuggestion.routes.js';
 import {
   reportAddressSuggestionService,
   type ReportAddressSuggestionService,
 } from './services/reportAddressSuggestion.service.js';
 import { mountLocalTestSubmitRoutes } from './routes/ausemioTest.routes.js';
 import { createProxyTrustPredicate, parseTrustedProxyCidrs } from './security/clientAddress.js';
-import { addressIpLimiter, reportTargetValidationIpLimiter } from './security/addressIpLimiter.js';
 import { kosiceServiceAreaClassifier } from './domain/serviceArea.js';
-import type { LightPointCoordinateRepository } from './domain/reportTarget.js';
-import type { LightPointAddressRepository } from './services/lightPointAddressRepository.js';
 import { createAdminCsrfGuard, createHostBoundary } from './middleware/productionRequestBoundary.js';
 import { pool } from './db/pool.js';
 import { createEmailVerificationRouter } from './routes/emailVerification.routes.js';
@@ -29,15 +25,7 @@ import { PostgresEmailVerificationStore } from './services/emailVerificationStor
 import { PostgresFaultHistoryStore, type FaultHistoryStore } from './services/faultReportHistory.service.js';
 
 export interface AppOptions {
-  /** Test seam for fake transport; the production default intentionally has no provider. */
-  reportAddressSuggestionService?: ReportAddressSuggestionService;
-  addressIpLimiter?: Pick<typeof addressIpLimiter, 'consume'>;
-  reportTargetValidationIpLimiter?: Pick<typeof reportTargetValidationIpLimiter, 'consume'>;
   serviceAreaClassifier?: typeof kosiceServiceAreaClassifier;
-  /** Test seam for selected-inventory-point address lookup. */
-  reportTargetCoordinateRepository?: LightPointCoordinateRepository;
-  /** Test seam for selected-inventory-point address persistence. */
-  reportTargetAddressRepository?: LightPointAddressRepository;
   /** Test-only seam. Production uses the configured Resend adapter. */
   emailVerificationProvider?: EmailVerificationProvider;
   /** Test seam for isolated persistence tests. Production uses the runtime PostgreSQL pool. */
@@ -89,8 +77,7 @@ export function createApp(
   const emailVerificationEnabled = runtimeConfig.emailVerification.enabled;
   const faultHistoryStore = options.faultHistoryStore ?? new PostgresFaultHistoryStore(
     pool,
-    options.serviceAreaClassifier ?? kosiceServiceAreaClassifier,
-    runtimeConfig.jwtSecret
+    options.serviceAreaClassifier ?? kosiceServiceAreaClassifier
   );
   const emailVerificationService = emailVerificationEnabled
     ? new EmailVerificationService(

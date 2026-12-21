@@ -18,19 +18,6 @@ function productionEnv(overrides: Record<string, string | undefined> = {}): Reco
     DB_USER: 'lighting_runtime',
     DB_PASSWORD: 'synthetic-runtime-password-for-tests',
     JWT_SECRET: strongJwt,
-    GEOAPIFY_ENABLED: 'true',
-    GEOAPIFY_BASE_URL: 'https://api-eu.geoapify.com',
-    GEOAPIFY_API_KEY: 'synthetic-provider-key',
-    GEOAPIFY_TIMEOUT_MS: '3000',
-    GEOAPIFY_MAX_ACTIVE: '1',
-    GEOAPIFY_MAX_PENDING: '1',
-    GEOAPIFY_START_INTERVAL_MS: '250',
-    GEOAPIFY_QUEUE_EXPIRY_MS: '4000',
-    GEOAPIFY_DAILY_BUDGET: '2700',
-    ADDRESS_IP_BUCKET_BURST: '10',
-    ADDRESS_IP_REFILL_PER_MINUTE: '30',
-    ADDRESS_IP_MAX_KEYS: '8192',
-    ADDRESS_IP_IDLE_TTL_MS: '120000',
     NOMINATIM_AUTO_GEOCODE: 'false',
     LOCAL_TEST_SUBMIT_ENABLED: 'false',
     REPORT_SUBMISSION_MODE: 'disabled',
@@ -43,8 +30,9 @@ describe('production runtime configuration boundary', () => {
     const config = createRuntimeConfig(productionEnv());
     expect(config.nodeEnv).toBe('production');
     expect(config.db.user).toBe('lighting_runtime');
-    expect(config.addressProvider.enabled).toBe(true);
-    expect(config.geocoding.autoGeocode).toBe(false);
+    expect('geocoding' in config).toBe(false);
+    expect('addressProvider' in config).toBe(false);
+    expect('addressIpLimiter' in config).toBe(false);
   });
 
   it.each([
@@ -56,9 +44,6 @@ describe('production runtime configuration boundary', () => {
     ['unexpected database port', { DB_PORT: '15432' }],
     ['default database user', { DB_USER: 'postgres' }],
     ['default database password', { DB_PASSWORD: 'postgres' }],
-    ['missing provider key', { GEOAPIFY_API_KEY: '' }],
-    ['implicit provider origin', { GEOAPIFY_BASE_URL: undefined }],
-    ['provider disabled', { GEOAPIFY_ENABLED: 'false' }],
     ['legacy inventory geocoding', { NOMINATIM_AUTO_GEOCODE: 'true' }],
     ['implicit inventory geocoding setting', { NOMINATIM_AUTO_GEOCODE: undefined }],
     ['local test sink', { LOCAL_TEST_SUBMIT_ENABLED: 'true' }],
@@ -170,12 +155,13 @@ describe('production runtime configuration boundary', () => {
     })).toThrow(/container local UAT/);
   });
 
-  it('requires every provider admission and IP limiter bound to be explicit and within limits', () => {
-    expect(() => createRuntimeConfig(productionEnv({ GEOAPIFY_QUEUE_EXPIRY_MS: undefined })))
-      .toThrow(/GEOAPIFY_QUEUE_EXPIRY_MS/);
-    expect(() => createRuntimeConfig(productionEnv({ GEOAPIFY_MAX_PENDING: '1000000' })))
-      .toThrow(/GEOAPIFY_MAX_PENDING/);
-    expect(() => createRuntimeConfig(productionEnv({ ADDRESS_IP_MAX_KEYS: undefined })))
-      .toThrow(/ADDRESS_IP_MAX_KEYS/);
+  it('no longer needs or reads any address-provider or address-limiter setting in production', () => {
+    const env = productionEnv();
+    for (const key of Object.keys(env)) {
+      expect(key).not.toMatch(/^(GEOAPIFY_|ADDRESS_IP_)/);
+    }
+    expect(() => createRuntimeConfig({
+      ...env, GEOAPIFY_ENABLED: 'false', GEOAPIFY_API_KEY: '', ADDRESS_IP_MAX_KEYS: 'not-a-number',
+    })).not.toThrow();
   });
 });

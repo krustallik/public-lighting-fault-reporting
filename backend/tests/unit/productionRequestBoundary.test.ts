@@ -48,10 +48,6 @@ const productionEnv: Record<string, string> = {
   DB_HOST: 'db', DB_PORT: '5432', DB_NAME: 'synthetic_test',
   DB_USER: 'lighting_runtime', DB_PASSWORD: 'synthetic-runtime-password',
   JWT_SECRET: Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url'),
-  GEOAPIFY_ENABLED: 'true', GEOAPIFY_BASE_URL: 'https://api-eu.geoapify.com', GEOAPIFY_API_KEY: 'synthetic-key',
-  GEOAPIFY_TIMEOUT_MS: '3000', GEOAPIFY_MAX_ACTIVE: '1', GEOAPIFY_MAX_PENDING: '1',
-  GEOAPIFY_START_INTERVAL_MS: '250', GEOAPIFY_QUEUE_EXPIRY_MS: '4000', GEOAPIFY_DAILY_BUDGET: '2700',
-  ADDRESS_IP_BUCKET_BURST: '10', ADDRESS_IP_REFILL_PER_MINUTE: '30', ADDRESS_IP_MAX_KEYS: '8192', ADDRESS_IP_IDLE_TTL_MS: '120000',
   NOMINATIM_AUTO_GEOCODE: 'false', LOCAL_TEST_SUBMIT_ENABLED: 'false', REPORT_SUBMISSION_MODE: 'disabled',
 };
 

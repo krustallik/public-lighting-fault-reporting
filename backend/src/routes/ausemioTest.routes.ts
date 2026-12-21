@@ -4,6 +4,7 @@ import { AUSEMIO_FIELDS } from '../config/ausemioMapping.js';
 import {
   mapLocalVoFieldsToDraft,
   type VoAttachmentMetadata,
+  LIGHT_POINT_ID_FIELD,
 } from '../integrations/ausemio/voSubmissionBoundary.js';
 import type { EmailVerificationService } from '../services/emailVerification.service.js';
 import {
@@ -14,7 +15,7 @@ import { ReportTargetError } from '../domain/reportTarget.js';
 
 export const DEFAULT_LOCAL_TEST_UPLOAD_LIMITS = {
   maxFileBytes: 10485760,
-  maxFiles: 3,
+  maxFiles: 5,
   maxTotalUploadBytes: 20971520,
 } as const;
 
@@ -70,6 +71,7 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
 
     const fail = (error: Error) => {
       if (settled) return;
+    const retained: Buffer[] = [];
       settled = true;
       file.stream.resume();
       callback(error);
@@ -114,11 +116,8 @@ class MetadataOnlyUploadStorage implements multer.StorageEngine, LocalTestUpload
 
 const FIELD = {
   service: AUSEMIO_FIELDS.service,
-  locality: AUSEMIO_FIELDS.location,
+  lightPointId: LIGHT_POINT_ID_FIELD,
   detailDescription: AUSEMIO_FIELDS.detailDescription,
-  automaticAddress: 'automaticAddress',
-  automaticAddressProof: 'automaticAddressProof',
-  locationBlock: AUSEMIO_FIELDS.locationBlock,
   faultType: AUSEMIO_FIELDS.faultType,
   otherFault: AUSEMIO_FIELDS.otherFault,
   phone: AUSEMIO_FIELDS.phone,
@@ -126,24 +125,19 @@ const FIELD = {
   locale: AUSEMIO_FIELDS.locale,
   verificationIntent: 'emailVerificationIntentId',
   verificationToken: 'emailVerificationToken',
-  reportTarget: 'reportTarget',
   submissionAttemptId: 'submissionAttemptId',
   files: AUSEMIO_FIELDS.files,
 } as const;
 
 const ALLOWED_FIELDS = new Set<string>([
   FIELD.service,
-  FIELD.locality,
+  FIELD.lightPointId,
   FIELD.detailDescription,
-  FIELD.automaticAddress,
-  FIELD.automaticAddressProof,
-  FIELD.locationBlock,
   FIELD.faultType,
   FIELD.otherFault,
   FIELD.phone,
   FIELD.email,
   FIELD.locale,
-  FIELD.reportTarget,
   FIELD.submissionAttemptId,
 ]);
 type FlatFields = Record<string, unknown>;
@@ -318,14 +312,6 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
-        let reportTarget: unknown;
-        try {
-          reportTarget = JSON.parse(fields[FIELD.reportTarget] ?? 'null');
-        } catch {
-          sendError(response, 400, 'LOCAL_TEST_INVALID_PAYLOAD', 'The report location is invalid.');
-          return;
-        }
-
         if (!faultHistory) {
           sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');
           return;
@@ -333,11 +319,8 @@ export function mountLocalTestSubmitRoutes(
 
         const historyResult = await faultHistory.recordSubmission({
           submissionAttemptId: fields[FIELD.submissionAttemptId],
-          locality: mapping.draft.locality,
+          lightPointId: mapping.draft.lightPointId,
           detailDescription: mapping.draft.detailDescription,
-          automaticAddress: fields[FIELD.automaticAddress],
-          automaticAddressProof: fields[FIELD.automaticAddressProof],
-          locationBlockCode: mapping.draft.locationBlock,
           faultTypeCode: mapping.draft.faultType,
           reportTarget,
         }, emailVerification ? async (client) => {
@@ -374,7 +357,7 @@ export function mountLocalTestSubmitRoutes(
       } catch (error) {
         if (error instanceof FaultHistoryInputError || error instanceof ReportTargetError) {
           const status = error instanceof ReportTargetError ? error.status : 400;
-          sendError(response, status, 'LOCAL_TEST_INVALID_REPORT_LOCATION', 'The report location or category is invalid.');
+          sendError(response, status, 'LOCAL_TEST_INVALID_REPORT_LOCATION', 'The selected lamp or the fault category is invalid.');
           return;
         }
         sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');

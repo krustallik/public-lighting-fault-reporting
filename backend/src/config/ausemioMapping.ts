@@ -1,5 +1,3 @@
-import type { IntegrationLogTechnicalPayload } from '../types/integration.js';
-
 /**
  * Literal field keys used by the repository form and local test sink. The public client's
  * semantic property names are observed, but exact external multipart serialization and
@@ -7,9 +5,7 @@ import type { IntegrationLogTechnicalPayload } from '../types/integration.js';
  */
 export const AUSEMIO_FIELDS = {
   service: 'properties[vyber_sluzby]',
-  location: 'properties[ulica_miesto_poruchy_lokalita]',
   detailDescription: 'properties[detail_decription]',
-  locationBlock: 'properties[lokalizacia_blok]',
   faultType: 'properties[typ_poruchy]',
   otherFault: 'properties[iny_druh_poruchy]',
   phone: 'properties[tel_cislo]',
@@ -28,26 +24,4 @@ export const AUSEMIO_DEFAULT_SUBMIT_LOCALE: AusemioSubmitLocale = 'sk';
 
 export function isValidSubmitLocale(value: string): value is AusemioSubmitLocale {
   return (AUSEMIO_SUBMIT_LOCALES as readonly string[]).includes(value);
-}
-
-/** Technical metadata only — safe for integration_logs (no PII). */
-export function mapReportToTechnicalLog(
-  fields: Record<string, string>,
-  fileCount: number,
-  referenceCode: string,
-  timestamp: string,
-  lightPointId?: number | null
-): IntegrationLogTechnicalPayload {
-  return {
-    service: fields[AUSEMIO_FIELDS.service] ?? '2',
-    faultType: fields[AUSEMIO_FIELDS.faultType] ?? '',
-    locationBlock: fields[AUSEMIO_FIELDS.locationBlock] ?? '',
-    fileCount,
-    locale: fields[AUSEMIO_FIELDS.locale] ?? AUSEMIO_DEFAULT_SUBMIT_LOCALE,
-    testMode: true,
-    referenceCode,
-    timestamp,
-    simulatedStatus: 201,
-    ...(lightPointId != null ? { lightPointId } : {}),
-  };
 }

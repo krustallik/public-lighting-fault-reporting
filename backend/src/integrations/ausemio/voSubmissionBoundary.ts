@@ -6,14 +6,13 @@ import {
 import {
   AUSEMIO_FAULT_TYPE_OTHER,
   AUSEMIO_FAULT_TYPE_VALUES,
-  AUSEMIO_LOCATION_BLOCK_VALUES,
   isValidFaultType,
-  isValidLocationBlock,
 } from '../../config/ausemioFormOptions.js';
-import { AUSEMIO_VO_LOCALITIES } from '../../config/data/ausemioVoLocalities.generated.js';
 
 export type VoFaultType = (typeof AUSEMIO_FAULT_TYPE_VALUES)[number];
-export type VoLocationBlock = (typeof AUSEMIO_LOCATION_BLOCK_VALUES)[number];
+
+/** Field that carries the selected lamp. It is ours, not an AUSEMIO field: AUSEMIO never receives it. */
+export const LIGHT_POINT_ID_FIELD = 'lightPointId';
 
 /** Metadata only. This type contains neither file bytes nor an assumed upstream part name. */
 export interface VoAttachmentMetadata {
@@ -24,13 +23,12 @@ export interface VoAttachmentMetadata {
 
 /**
  * Internal VO form semantics. This is not an AUSEMIO wire DTO and does not imply acceptance.
- * Inventory/map target identity is not present in the current local multipart contract.
+ * The report points at one inventory lamp; locality and location block do not exist any more.
  */
 export interface CanonicalVoReportDraft {
   service: typeof AUSEMIO_SERVICE_VO;
-  locality: string;
+  lightPointId: number;
   detailDescription?: string;
-  locationBlock?: VoLocationBlock;
   faultType?: VoFaultType;
   otherFaultText?: string;
   telephone: string;
@@ -42,8 +40,6 @@ export interface CanonicalVoReportDraft {
 export type VoDraftMappingResult =
   | { ok: true; draft: CanonicalVoReportDraft }
   | { ok: false; message: string };
-
-const validLocalities = new Set<string>(AUSEMIO_VO_LOCALITIES.map(({ value }) => value));
 
 /**
  * Validates and maps the already-flattened local form fields into internal VO semantics.
@@ -59,9 +55,12 @@ export function mapLocalVoFieldsToDraft(
     return { ok: false, message: 'Only service 2 / VO is accepted by the local test endpoint.' };
   }
 
-  const locality = fields[AUSEMIO_FIELDS.location];
-  if (!locality || !validLocalities.has(locality)) {
-    return { ok: false, message: 'Select a locality from the approved VO locality list.' };
+  const rawLightPointId = fields[LIGHT_POINT_ID_FIELD];
+  const lightPointId = rawLightPointId !== undefined && /^[1-9][0-9]{0,15}$/.test(rawLightPointId)
+    ? Number(rawLightPointId)
+    : NaN;
+  if (!Number.isSafeInteger(lightPointId)) {
+    return { ok: false, message: 'Select a lamp on the map.' };
   }
 
   const telephone = fields[AUSEMIO_FIELDS.phone];
@@ -77,11 +76,6 @@ export function mapLocalVoFieldsToDraft(
   const locale = fields[AUSEMIO_FIELDS.locale];
   if (!locale || !isValidSubmitLocale(locale)) {
     return { ok: false, message: 'Select a supported form locale.' };
-  }
-
-  const rawLocationBlock = fields[AUSEMIO_FIELDS.locationBlock];
-  if (rawLocationBlock && !isValidLocationBlock(rawLocationBlock)) {
-    return { ok: false, message: 'Select a valid VO location block code.' };
   }
 
   const rawFaultType = fields[AUSEMIO_FIELDS.faultType];
@@ -104,7 +98,7 @@ export function mapLocalVoFieldsToDraft(
 
   const draft: CanonicalVoReportDraft = {
     service: AUSEMIO_SERVICE_VO,
-    locality,
+    lightPointId,
     telephone,
     email: rawEmail.trim(),
     locale,
@@ -112,7 +106,6 @@ export function mapLocalVoFieldsToDraft(
   };
   const detailDescription = fields[AUSEMIO_FIELDS.detailDescription];
   if (detailDescription) draft.detailDescription = detailDescription;
-  if (rawLocationBlock) draft.locationBlock = rawLocationBlock as VoLocationBlock;
   if (rawFaultType) draft.faultType = rawFaultType as VoFaultType;
   if (rawOtherFault) draft.otherFaultText = rawOtherFault;
   return { ok: true, draft };

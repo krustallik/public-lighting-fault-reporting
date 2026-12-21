@@ -2,7 +2,7 @@ import { createServer, request as httpRequest, type Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEmailInboxServer, createLocalUatTools } from '../local-uat/http.js';
 import { assertLocalUatEnvironment, assertLocalUatWorkingDirectory } from '../local-uat/environment.js';
-import { LocalUatAddressProvider, LocalUatEmailProvider } from '../local-uat/fakes.js';
+import { LocalUatEmailProvider } from '../local-uat/fakes.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -125,30 +125,21 @@ describe('local UAT admission and HTTP controls', () => {
     }
   });
 
-  it('rejects unapproved Host values and validates scenario updates', async () => {
-    const address = new LocalUatAddressProvider();
+  it('rejects unapproved Host values and no longer exposes an address-scenario endpoint', async () => {
     const email = new LocalUatEmailProvider();
     const backendPort = await reservePort();
-    const port = await listen(createServer(createLocalUatTools(address, email, { port: backendPort })), backendPort);
+    const port = await listen(createServer(createLocalUatTools(email, { port: backendPort })), backendPort);
     const base = `http://127.0.0.1:${port}`;
 
     expect(await requestStatusWithHost(`${base}/api/dev/local-uat/status`, 'untrusted.example')).toBe(403);
 
-    const invalid = await fetch(`${base}/api/dev/local-uat/address-scenario`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ scenario: 'unknown', extra: true }),
-    });
-    expect(invalid.status).toBe(400);
-    expect(await invalid.json()).toMatchObject({ code: 'LOCAL_UAT_INVALID_SCENARIO' });
-    expect(address.scenario()).toBe('success');
-
-    const accepted = await fetch(`${base}/api/dev/local-uat/address-scenario`, {
+    const removed = await fetch(`${base}/api/dev/local-uat/address-scenario`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ scenario: 'no-result' }),
     });
-    expect(accepted.status).toBe(200);
-    expect(await accepted.json()).toEqual({ success: true, scenario: 'no-result' });
-    expect(address.scenario()).toBe('no-result');
+    expect(removed.status).toBe(404);
+    const status = await (await fetch(`${base}/api/dev/local-uat/status`)).json() as Record<string, unknown>;
+    expect(status).not.toHaveProperty('address');
   });
 
   it('serves the fake inbox only over the fixed loopback Host and supports GET and HEAD', async () => {
