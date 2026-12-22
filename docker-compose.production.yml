@@ -100,6 +100,34 @@ services:
       timeout: 3s
       retries: 12
 
+  # A copy of the database every day; the release script makes one more before each update.
+  backup:
+    <<: *restricted
+    image: ${COMPOSE_PROJECT_NAME:-lighting}-db
+    restart: unless-stopped
+    init: true
+    entrypoint: ["/production-sql/backup.sh"]
+    command: ["daily"]
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${DB_ADMIN_PASSWORD:?}
+      PGDATABASE: ${DB_NAME:?}
+      BACKUP_DAYS: ${BACKUP_DAYS:-30}
+      APP_VERSION: ${APP_VERSION:-unknown}
+    volumes:
+      - ./database/production:/production-sql:ro
+      - ${BACKUP_DIR:-../backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'daily-*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      start_period: 5m
+
   # Run by the release script, not kept running.
   migrations:
     <<: *restricted

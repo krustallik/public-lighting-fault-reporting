@@ -3,20 +3,23 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 name=lighting-smoke
-env_file="$(mktemp)"
+work="$(mktemp -d)"
+if command -v cygpath >/dev/null; then work="$(cygpath -m "$work")"; fi
+env_file="$work/.env"
 compose() { docker compose --env-file "$env_file" -f docker-compose.production.yml "$@"; }
 cleanup() {
   status=$?
   if [[ $status -ne 0 ]]; then compose logs --tail 60 || true; fi
+  compose run --rm -T --entrypoint sh backup -c 'rm -f /backups/*' >/dev/null 2>&1 || true
   compose --profile tools down -v >/dev/null 2>&1 || true
   docker network rm "$name-proxy" >/dev/null 2>&1 || true
-  rm -f "$env_file"
+  rm -rf "$work"
 }
 trap cleanup EXIT
 
 secret() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'; }
 sed -e "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$name/" -e "s/^PROXY_NETWORK=.*/PROXY_NETWORK=$name-proxy/" \
-  -e 's/172\.30\.0\./172.30.199./' .env.production.example | while IFS= read -r line; do
+  -e 's/172\.30\.0\./172.30.199./' -e "s|^BACKUP_DIR=.*|BACKUP_DIR=$work/backups|" .env.production.example | while IFS= read -r line; do
   case "$line" in
     DB_*PASSWORD=|JWT_SECRET=) echo "$line$(secret)" ;;
     *) echo "$line" ;;
@@ -41,6 +44,17 @@ expect 200 "$ADMIN_HOST" /login
 expect 401 "$ADMIN_HOST" /api/admin/street-lights
 expect 403 "$ADMIN_HOST" /api/light-points
 expect 404 unknown.example /
+
+echo "A deleted lamp comes back from the copy made before an update."
+sql() { compose exec -T db psql -v ON_ERROR_STOP=1 -qAt -U postgres -d "$DB_NAME" -c "$1"; }
+sql "INSERT INTO light_points (inventory_number, geom) VALUES ('SMOKE-1', ST_SetSRID(ST_MakePoint(21.26, 48.72), 4326))"
+copy="$(scripts/deploy/release.sh "$env_file" | sed -n 's/^Copy of the database: //p')"
+sql "DELETE FROM light_points"
+ENV_FILE="$env_file" scripts/deploy/restore.sh "$copy" < /dev/null
+[[ "$(sql "SELECT string_agg(inventory_number, ',') FROM light_points")" == SMOKE-1 ]]
+expect 200 "$PUBLIC_HOST" /api/light-points
+copies="$(ENV_FILE="$env_file" scripts/deploy/restore.sh)"
+for reason in daily before-update before-restore; do grep -q " $reason-.*\.dump" <<< "$copies"; done
 
 echo "Closed: only a browser that opened the link gets in."
 ENV_FILE="$env_file" scripts/deploy/access-link.sh on >/dev/null
