@@ -175,6 +175,40 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     expect('expiresInSeconds' in verified ? verified.expiresInSeconds : 0).toBeGreaterThan(EMAIL_OTP_TTL_SECONDS - 30);
   });
 
+  it('gives a new code ten minutes, by the database clock', async () => {
+    const { challenge } = newChallenge('ten-minutes@example.test');
+    await store.createChallenge(challenge);
+    const { rows } = await testPool!.query<{ seconds: number }>(
+      'SELECT EXTRACT(EPOCH FROM expires_at - clock_timestamp())::float8 AS seconds FROM email_verification_challenges',
+    );
+    expect(rows[0].seconds).toBeGreaterThan(590);
+    expect(rows[0].seconds).toBeLessThanOrEqual(600);
+  });
+
+  it('lets an address ask again once its hour is over, and starts counting anew', async () => {
+    const { challenge } = newChallenge('next-hour@example.test');
+    await testPool!.query(
+      `INSERT INTO email_verification_rate_limits (scope, key_digest, attempt_count, window_started_at)
+       VALUES ('send_email', $1, 3, clock_timestamp() - interval '61 minutes')`, [challenge.emailDigest],
+    );
+    expect(await store.createChallenge(challenge)).toBe('created');
+    const { rows } = await testPool!.query(
+      `SELECT attempt_count, window_started_at > clock_timestamp() - interval '1 minute' AS fresh
+         FROM email_verification_rate_limits WHERE scope = 'send_email'`,
+    );
+    expect(rows).toEqual([{ attempt_count: 1, fresh: true }]);
+  });
+
+  it('confirms only the request whose code was entered, not another one for the same address', async () => {
+    const [entered, waiting] = [newChallenge('twice@example.test'), newChallenge('twice@example.test')];
+    for (const { challenge } of [entered, waiting]) await store.createChallenge(challenge);
+    expect((await store.verifyChallenge(verifyInput(entered.challenge, entered.email, entered.code))).status).toBe('verified');
+    const { rows } = await testPool!.query(
+      'SELECT intent_id, attempt_count FROM email_verification_challenges WHERE verified_at IS NULL',
+    );
+    expect(rows).toEqual([{ intent_id: waiting.challenge.intentId, attempt_count: 0 }]);
+  });
+
   it('counts a resend towards the hourly limit of the address', async () => {
     const [first, second, third] = [1, 2, 3].map(() => newChallenge('busy@example.test'));
     for (const { challenge } of [first, second, third]) expect(await store.createChallenge(challenge)).toBe('created');
@@ -396,7 +430,7 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     expect(counter?.rows[0]?.window_started_at.getTime()).toBe(windowStartedAt.getTime());
   });
 
-  it('persists the admin email-verification switch in app_settings and survives a service restart', async () => {
+  it('stores both admin switches separately and keeps them after a restart', async () => {
     await testPool!.query(readFileSync(new URL('../../src/db/migrations/0009_app_settings.sql', import.meta.url), 'utf8'));
     const first = createAppSettingsService({ query: testPool!.query.bind(testPool!) as never, defaultEmailVerificationEnabled: false });
     expect(await first.getEmailVerificationEnabled()).toBe(false);
@@ -405,8 +439,14 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
 
     const afterRestart = createAppSettingsService({ query: testPool!.query.bind(testPool!) as never, defaultEmailVerificationEnabled: false });
     expect(await afterRestart.getEmailVerificationEnabled()).toBe(true);
+    expect(await afterRestart.getAusemioForwardingEnabled()).toBe(false);
+    await afterRestart.setAusemioForwardingEnabled(true, { allowed: true });
+    expect(await afterRestart.getAusemioForwardingEnabled()).toBe(true);
     await afterRestart.setEmailVerificationEnabled(false, { resendConfigured: false });
-    const rows = await testPool!.query('SELECT key, value FROM app_settings');
-    expect(rows.rows).toEqual([{ key: 'email_verification_enabled', value: false }]);
+    expect(await afterRestart.getAusemioForwardingEnabled()).toBe(true);
+    const rows = await testPool!.query('SELECT key, value FROM app_settings ORDER BY key');
+    expect(rows.rows).toEqual([
+      { key: 'ausemio_forwarding_enabled', value: true }, { key: 'email_verification_enabled', value: false },
+    ]);
   });
 });

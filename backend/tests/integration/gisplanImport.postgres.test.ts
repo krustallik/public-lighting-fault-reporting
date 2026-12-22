@@ -61,6 +61,24 @@ describe.skipIf(!enabled)('GISPLAN import against PostGIS', () => {
     }
   });
 
+  it('moves only the lamp whose position changed in the source', async () => {
+    const pool = await createMigratedDatabase();
+    const client = await pool.connect();
+    try {
+      await importGisplanLamps(client, lamps, { apply: true, replace: false });
+      const moved = [{ ...lamps[0], latitude: lamps[0].latitude + 0.01 }, lamps[1]];
+      expect(await importGisplanLamps(client, moved, { apply: true, replace: false }))
+        .toEqual({ created: 0, unchanged: 1, updated: 1, removed: 0 });
+      expect(await importGisplanLamps(client, moved, { apply: false, replace: false }))
+        .toEqual({ created: 0, unchanged: 2, updated: 0, removed: 0 });
+      const { rows } = await pool.query("SELECT inventory_number_snapshot AS lamp FROM inventory_audit_events WHERE action = 'update'");
+      expect(rows).toEqual([{ lamp: lamps[0].inventoryNumber }]);
+    } finally {
+      client.release();
+      await pool.end();
+    }
+  });
+
   it('dry run leaves the table untouched; replace needs a backup and removes lamps not in the input', async () => {
     const pool = await createMigratedDatabase();
     const client = await pool.connect();

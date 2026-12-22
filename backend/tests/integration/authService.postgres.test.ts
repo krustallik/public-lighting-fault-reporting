@@ -137,6 +137,27 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
       .resolves.toMatchObject({ id: admin.id });
   });
 
+  it('ends every session of the administrator who logs out, and nobody else\'s', async () => {
+    const [leaving, staying] = [await createAdmin(), await createAdmin()];
+    const sessions = await Promise.all([leaving, leaving, staying].map(async ({ username }) => {
+      const recorder = responseRecorder();
+      await authService.login({ username, password: 'synthetic-auth-password' }, recorder.response);
+      return recorder.cookies.get(AUTH_COOKIE.refresh)!;
+    }));
+    await authService.logout(sessions[0], responseRecorder().response, leaving.id);
+    const results = await Promise.allSettled(sessions.map((token) => authService.refreshTokens(token, responseRecorder().response)));
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected', 'fulfilled']);
+  });
+
+  it('refuses a refresh token that does not match the stored hash of its session', async () => {
+    const admin = await createAdmin();
+    const recorder = responseRecorder();
+    await authService.login({ username: admin.username, password: 'synthetic-auth-password' }, recorder.response);
+    await pool.query("UPDATE admin_refresh_sessions SET token_hash = 'other' WHERE admin_id = $1", [admin.id]);
+    await expect(authService.refreshTokens(recorder.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
+      .rejects.toMatchObject({ status: 401 });
+  });
+
   it('rejects a disabled admin after token issuance for both refresh and access lookup', async () => {
     const admin = await createAdmin();
     const recorder = responseRecorder();
