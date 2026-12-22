@@ -107,7 +107,10 @@ export function useEmailVerification({
   }, [expired, token, expiredMessage, onLost]);
 
   /** Runs one request to the server; whatever arrives after a newer request or another e-mail is dropped. */
-  const run = async (kind: 'requesting' | 'verifying', request: (email: string) => Promise<() => void>) => {
+  const run = async (
+    kind: 'requesting' | 'verifying',
+    request: (email: string) => Promise<(receivedAt: number) => void>,
+  ) => {
     const email = normalize(getValues('email'));
     const sequence = latestRequest.current + 1;
     latestRequest.current = sequence;
@@ -116,16 +119,12 @@ export function useEmailVerification({
     try {
       const applyResult = await request(email);
       if (latestRequest.current !== sequence || normalize(getValues('email')) !== email) return;
-      refresh();
-      applyResult();
+      applyResult(refresh());
     } catch (failure) {
       if (latestRequest.current !== sequence) return;
       if (failure instanceof EmailVerificationApiError) {
         if (endsVerification(kind, failure.code)) reset();
-        else if (failure.retryAfterSeconds) {
-          refresh();
-          setRetryAt(Date.now() + failure.retryAfterSeconds * 1000);
-        }
+        else if (failure.retryAfterSeconds) setRetryAt(refresh() + failure.retryAfterSeconds * 1000);
       }
       setError(verificationErrorMessage(failure, messages));
     } finally {
@@ -138,8 +137,7 @@ export function useEmailVerification({
     const intentId = verification && !expired ? verification.intentId : undefined;
     await run('requesting', async (email) => {
       const result = await api.requestEmailVerificationCode(email, locale, intentId);
-      return () => {
-        const receivedAt = Date.now();
+      return (receivedAt) => {
         setVerification({
           intentId: result.intentId,
           email,
@@ -161,11 +159,11 @@ export function useEmailVerification({
     const { intentId } = verification;
     await run('verifying', async (email) => {
       const result = await api.verifyEmailCode(intentId, email, code);
-      return () => {
+      return (receivedAt) => {
         setVerification({
           intentId,
           email,
-          expiresAt: Date.now() + result.expiresInSeconds * 1000,
+          expiresAt: receivedAt + result.expiresInSeconds * 1000,
           verificationToken: result.verificationToken,
         });
         onVerified();

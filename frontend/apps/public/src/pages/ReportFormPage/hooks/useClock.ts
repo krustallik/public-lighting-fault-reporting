@@ -3,10 +3,15 @@ import { useCallback, useEffect, useState } from 'react';
 /**
  * Current time that keeps a countdown on the page up to date. It is read again when the page comes
  * back to the front, because timers stop while a phone is asleep. `null` turns the ticking off.
+ * `refresh` returns the time it set: a countdown has to start from the same moment.
  */
-export function useClock(everyMs: number | null): { now: number; refresh: () => void } {
+export function useClock(everyMs: number | null): { now: number; refresh: () => number } {
   const [now, setNow] = useState(() => Date.now());
-  const refresh = useCallback(() => setNow(Date.now()), []);
+  const refresh = useCallback(() => {
+    const time = Date.now();
+    setNow(time);
+    return time;
+  }, []);
 
   useEffect(() => {
     if (everyMs === null) return;

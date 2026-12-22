@@ -188,10 +188,14 @@ describe('report form: e-mail verification', () => {
     await user.type(screen.getByLabelText('E-mail *'), 'resident@example.test');
 
     const requestButton = screen.getByRole('button', { name: 'Poslať kód' });
+    // Time passes between any two readings of the clock; the countdown must still begin at 60.
+    let clock = Date.now();
+    const dateNow = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1));
     await user.click(requestButton);
 
     const countdown = await screen.findByRole('timer');
     expect(countdown.textContent).toContain('Kód si môžete vyžiadať o 60 s.');
+    dateNow.mockRestore();
     expect(countdown.getAttribute('aria-live')).toBe('off');
     expect(requestButton.hasAttribute('disabled')).toBe(true);
     expect(requestCodeMock).toHaveBeenCalledTimes(1);
