@@ -312,6 +312,7 @@ test('lamp → bilingual form → local simulated result stays on the local sink
   const responsePromise = page.waitForResponse((response) =>
     response.url() === 'http://127.0.0.1:5000/api/dev/ausemio-test-submit' && response.request().method() === 'POST'
   );
+  await page.getByRole('button', { name: 'Continue to review' }).click();
   await page.getByRole('button', { name: 'Send to local test endpoint' }).click();
   const response = await responsePromise;
   expect(response.status()).toBe(200);

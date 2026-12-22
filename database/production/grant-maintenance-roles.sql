@@ -121,7 +121,7 @@ BEGIN
     'schema_migrations', 'light_points', 'admins', 'admin_refresh_sessions',
     'integration_logs', 'import_batches', 'admin_activity_logs',
     'import_batch_rows', 'inventory_audit_events', 'fault_report_history',
-    'report_submission_attempts',
+    'report_submission_attempts', 'report_deliveries',
     'email_verification_challenges', 'email_verification_rate_limits',
     'app_settings'
   ] LOOP
@@ -210,6 +210,7 @@ GRANT SELECT ON TABLE
   public.email_verification_rate_limits,
   public.fault_report_history,
   public.report_submission_attempts,
+  public.report_deliveries,
   public.app_settings
 TO lighting_backup;
 

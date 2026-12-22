@@ -592,7 +592,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
 
   it('runs canonical migrations and proves the three roles have distinct, restricted PostgreSQL identities', async () => {
     const ledger = await pools!.runtime.query('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
-    expect(ledger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']);
+    expect(ledger.rows.map((row) => row.version)).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010']);
 
     const roleIdentities = await Promise.all([
       pools!.migration.query<{ current_user: string }>('SELECT current_user'),
@@ -638,6 +638,18 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
     expect((await pools!.runtime.query(
       'SELECT attempt_id FROM public.report_submission_attempts WHERE attempt_id = $1', [attemptId]
     )).rows).toHaveLength(0);
+
+    // The whole forwarding path has to work without the right to change or delete history.
+    const lamp = await pools!.runtime.query<{ id: number }>(
+      `INSERT INTO public.light_points (inventory_number, geom)
+       VALUES ('RUNTIME-DELIVERY', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326)) RETURNING id`
+    );
+    const runtimeStore = new PostgresFaultHistoryStore(pools!.runtime, () => 'inside');
+    const forwarded = { submissionAttemptId: randomUUID(), lightPointId: lamp.rows[0]!.id };
+    expect(await runtimeStore.recordSubmission(forwarded, undefined, async () => 'refused')).toMatchObject({ undelivered: true });
+    expect(await runtimeStore.recordSubmission(forwarded, undefined, async () => 'unknown')).toMatchObject({ delivery: 'unconfirmed' });
+    await runtimeStore.recordInterruptedDeliveries();
+    await pools!.runtime.query('DELETE FROM public.light_points WHERE id = $1', [lamp.rows[0]!.id]);
 
     await expect(pools!.runtime.query('CREATE TABLE public.runtime_must_not_ddl (id integer)'))
       .rejects.toMatchObject({ code: '42501' });
@@ -1061,7 +1073,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       'integration_logs', 'import_batches', 'admin_activity_logs',
       'import_batch_rows', 'inventory_audit_events',
       'email_verification_challenges', 'email_verification_rate_limits', 'fault_report_history',
-      'report_submission_attempts',
+      'report_submission_attempts', 'report_deliveries',
     ];
     for (const table of tables) {
       const result = await pools!.backup.query(`SELECT * FROM public.${table} LIMIT 1`);

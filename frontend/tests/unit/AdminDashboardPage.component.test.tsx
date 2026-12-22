@@ -41,7 +41,7 @@ describe('AdminDashboardPage', () => {
     const row = (overrides: Partial<FaultReportHistoryRow>): FaultReportHistoryRow => ({
       id: crypto.randomUUID(), submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
       fault_type_code: 'Q1',
-      light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
+      light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], delivery_status: null, delivery_code: null, ...overrides,
     });
     getDashboardOverview.mockResolvedValueOnce({
       inventoryTotal: 3, reports24h: 1, reports7d: 2, reports30d: 3,

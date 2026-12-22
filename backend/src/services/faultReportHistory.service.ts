@@ -1,9 +1,11 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { AUSEMIO_FAULT_TYPE_VALUES } from '../config/ausemioFormOptions.js';
 import {
   resolveReportLamp,
   type ResolvedReportLamp,
 } from '../domain/reportTarget.js';
+import type { DeliveryOutcome } from '../integrations/ausemio/ausemioSubmitter.js';
 import { kosiceServiceAreaClassifier, type ServiceAreaClassification } from '../domain/serviceArea.js';
 
 export const FAULT_RECURRENCE_THRESHOLDS = {
@@ -13,6 +15,9 @@ export const FAULT_RECURRENCE_THRESHOLDS = {
   recurringMinimum: 5,
   previousDays: 7,
 } as const;
+
+/** How long a report without an answer from the city must wait before it may be sent again. */
+export const DELIVERY_RETRY_SECONDS = 600;
 
 export const FAULT_HISTORY_SUMMARY_SQL = `SELECT
              COUNT(*) FILTER (WHERE submitted_at >= $2::timestamptz - interval '72 hours')::text AS recent_count,
@@ -45,14 +50,20 @@ export interface OperatorReportPayload {
   /** Resolved server-side; the AUSEMIO text carries its ID and coordinates. */
   lamp: ResolvedReportLamp;
   additionalInfo: string;
+  /** Set only when the report goes to the city; the same for every repeat of it. */
+  deliveryCode?: string;
 }
 
 export interface FaultHistoryRecordResult {
   authorized: boolean;
   /** True when this opaque client attempt already has an anonymous history receipt. */
   duplicate?: boolean;
-  /** `deliver` refused the report; nothing was recorded. */
+  /** The city refused the report. Nothing new was recorded, so the resident may send it again. */
   undelivered?: boolean;
+  /** Absent for a report that was not forwarded. */
+  delivery?: 'sent' | 'unconfirmed';
+  /** With `unconfirmed`: when the same attempt may be sent again. */
+  retryAfterSeconds?: number;
   id?: string;
   receiptId?: string;
   submittedAt?: string;
@@ -65,8 +76,11 @@ export interface FaultHistoryStore {
   recordSubmission(
     input: FaultHistorySubmissionInput,
     authorize?: (client: PoolClient) => Promise<boolean>,
-    /** Hands a new report on before it is committed. On `false` nothing stays recorded, so a retry starts afresh. */
-    deliver?: (payload: OperatorReportPayload) => Promise<boolean>
+    /**
+     * Sends the report to the city. A trace is stored before the call. When refused, nothing stays recorded;
+     * without a clear answer the report is recorded as unconfirmed and is not sent again for a while.
+     */
+    deliver?: (payload: OperatorReportPayload) => Promise<DeliveryOutcome>
   ): Promise<FaultHistoryRecordResult>;
   listHistory(input: { limit: number; offset: number }): Promise<{
     items: FaultHistoryAdminRow[];
@@ -85,6 +99,9 @@ export interface FaultHistoryAdminRow {
   latitude: number | null;
   longitude: number | null;
   automatic_notes: string[];
+  /** Null when the report was not forwarded to the city. */
+  delivery_status: 'sent' | 'unconfirmed' | null;
+  delivery_code: string | null;
 }
 
 export class FaultHistoryInputError extends Error {
@@ -162,6 +179,26 @@ export function buildOperatorAdditionalInfo(
 
 type HistoryTarget = { kind: 'light-point'; lightPointId: number; inventoryNumber?: string };
 
+interface EarlierDelivery {
+  code: string;
+  status: 'sent' | 'unconfirmed';
+  history_id: string | null;
+  light_point_id: number;
+  /** As text: a JavaScript date would lose the microseconds. */
+  attempted_at: string;
+  wait_seconds: number;
+}
+
+const EARLIER_DELIVERY_SQL = `SELECT code, status, history_id::text, light_point_id, attempted_at::text,
+         GREATEST(0, CEIL($2 - EXTRACT(EPOCH FROM clock_timestamp() - attempted_at)))::int AS wait_seconds
+    FROM report_deliveries WHERE attempt_id = $1`;
+
+/** Short enough to read aloud, e.g. `7F3A-21`. */
+function createDeliveryCode(): string {
+  const hex = randomBytes(3).toString('hex').toUpperCase();
+  return `${hex.slice(0, 4)}-${hex.slice(4)}`;
+}
+
 export class PostgresFaultHistoryStore implements FaultHistoryStore {
   constructor(
     private readonly pool: Pick<Pool, 'connect' | 'query'>,
@@ -171,7 +208,7 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
   async recordSubmission(
     input: FaultHistorySubmissionInput,
     authorize?: (client: PoolClient) => Promise<boolean>,
-    deliver?: (payload: OperatorReportPayload) => Promise<boolean>
+    deliver?: (payload: OperatorReportPayload) => Promise<DeliveryOutcome>
   ): Promise<FaultHistoryRecordResult> {
     validateSubmission(input);
     // PostgreSQL UUID input is case-insensitive. Canonicalize before deriving
@@ -179,6 +216,7 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     const attemptId = input.submissionAttemptId?.toLowerCase();
     const client = await this.pool.connect();
     let transactionOpen = false;
+    let earlier: EarlierDelivery | undefined;
     try {
       await client.query('BEGIN');
       transactionOpen = true;
@@ -186,7 +224,22 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         // Serialize retries of one opaque client draft, including the interval
         // between a successful commit and a lost HTTP response.
         await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [194733, attemptId]);
-        const existing = await client.query<{ id: string; submitted_at: string }>(
+        earlier = (await client.query<EarlierDelivery>(EARLIER_DELIVERY_SQL, [attemptId, DELIVERY_RETRY_SECONDS])).rows[0];
+        const waiting = earlier?.status === 'unconfirmed' && deliver !== undefined && earlier.wait_seconds > 0;
+        if (earlier && (waiting || (earlier.history_id && (earlier.status === 'sent' || !deliver)))) {
+          await client.query('COMMIT');
+          transactionOpen = false;
+          return {
+            authorized: true,
+            duplicate: true,
+            ...(earlier.history_id ? { id: earlier.history_id } : {}),
+            receiptId: attemptId,
+            automaticNotes: [],
+            ...(earlier.status === 'sent' ? { delivery: 'sent' as const } : {}),
+            ...(waiting ? { delivery: 'unconfirmed' as const, retryAfterSeconds: earlier.wait_seconds } : {}),
+          };
+        }
+        const existing = earlier ? { rows: [] } : await client.query<{ id: string; submitted_at: string }>(
           `SELECT history.id::text,
                   to_char(history.submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS submitted_at
              FROM report_submission_attempts attempt
@@ -212,7 +265,7 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         );
       }
       // A lamp deleted since the resident selected it is a 404 here: nothing is inserted.
-      const lamp = await resolveReportLamp(input.lightPointId, {
+      const lamp = await resolveReportLamp(earlier?.light_point_id ?? input.lightPointId, {
         async findLamp(id) {
           const result = await client.query<{ inventory_number: string; latitude: string; longitude: string }>(
             `SELECT inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude
@@ -225,7 +278,9 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         },
       }, this.classifyArea);
 
-      if (authorize && !await authorize(client)) {
+      // A repeat of a recorded report was authorized the first time.
+      const recordedId = earlier?.history_id ?? undefined;
+      if (!recordedId && authorize && !await authorize(client)) {
         await client.query('ROLLBACK');
         transactionOpen = false;
         return { authorized: false };
@@ -260,15 +315,17 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         summary, submittedAtDate, { kind: 'light-point', lightPointId: lamp.lightPointId, inventoryNumber: lamp.inventoryNumber }
       );
 
+      const deliveryCode = deliver ? earlier?.code ?? createDeliveryCode() : undefined;
       const operatorPayload: OperatorReportPayload = {
         serviceCode: 2,
         ...(input.faultTypeCode ? { faultTypeCode: input.faultTypeCode } : {}),
         lamp,
         additionalInfo: buildOperatorAdditionalInfo(input.detailDescription, automaticNotes),
+        ...(deliveryCode ? { deliveryCode } : {}),
       };
 
       // Reports carry no locality or location block any more; those columns stay NULL.
-      const inserted = await client.query<{ id: string; submitted_at: string }>(
+      const inserted = recordedId ? undefined : await client.query<{ id: string; submitted_at: string }>(
         `INSERT INTO fault_report_history
            (submitted_at, service_code, locality, location_block_code, fault_type_code,
             target_kind, light_point_id, target_geom, automatic_notes)
@@ -280,26 +337,49 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         [submittedAt, input.faultTypeCode ?? null, lamp.lightPointId,
           lamp.latitude, lamp.longitude, automaticNotes]
       );
-      if (attemptId) {
+      const historyId = recordedId ?? inserted?.rows[0]?.id;
+      if (attemptId && inserted) {
         await client.query(
           'INSERT INTO report_submission_attempts (attempt_id, history_id) VALUES ($1, $2)',
-          [attemptId, inserted.rows[0]?.id]
+          [attemptId, historyId]
         );
       }
-      if (deliver && !await deliver(operatorPayload)) {
-        await client.query('ROLLBACK');
-        transactionOpen = false;
-        return { authorized: true, undelivered: true };
+      let outcome: DeliveryOutcome | undefined;
+      const deliveryId = attemptId ?? randomUUID();
+      if (deliver) {
+        // On its own connection: this must survive whatever happens to the open transaction.
+        await this.pool.query(
+          `INSERT INTO report_deliveries (attempt_id, code, light_point_id, fault_type_code) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (attempt_id) DO UPDATE SET attempted_at = clock_timestamp()`,
+          [deliveryId, deliveryCode, lamp.lightPointId, input.faultTypeCode ?? null]
+        );
+        outcome = await deliver(operatorPayload);
+        if (outcome === 'refused') {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          // The refusal concerns this try only; an earlier one without an answer may still have arrived.
+          if (earlier) await client.query('UPDATE report_deliveries SET attempted_at = $2 WHERE attempt_id = $1', [deliveryId, earlier.attempted_at]);
+          else await client.query('DELETE FROM report_deliveries WHERE attempt_id = $1', [deliveryId]);
+          return { authorized: true, undelivered: true };
+        }
+      }
+      if (deliver || earlier) {
+        await client.query(
+          `UPDATE report_deliveries SET history_id = $2, status = $3 WHERE attempt_id = $1`,
+          [deliveryId, historyId, outcome === 'accepted' ? 'sent' : 'unconfirmed']
+        );
       }
       await client.query('COMMIT');
       transactionOpen = false;
       return {
         authorized: true,
-        id: inserted.rows[0]?.id,
+        id: historyId,
         ...(attemptId ? { receiptId: attemptId } : {}),
-        submittedAt: inserted.rows[0]?.submitted_at,
+        submittedAt: inserted?.rows[0]?.submitted_at,
         automaticNotes,
         operatorPayload,
+        ...(outcome === 'accepted' ? { delivery: 'sent' as const } : {}),
+        ...(outcome === 'unknown' ? { delivery: 'unconfirmed' as const, retryAfterSeconds: DELIVERY_RETRY_SECONDS } : {}),
       };
     } catch (error) {
       if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
@@ -331,6 +411,31 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     return result.rowCount ?? 0;
   }
 
+  /**
+   * A delivery cut short by a crash has no report in the history. After a while it is recorded as unconfirmed,
+   * so that the administrator sees it even if the resident never comes back.
+   */
+  async recordInterruptedDeliveries(): Promise<void> {
+    await this.pool.query(
+      `WITH interrupted AS (
+         SELECT attempt_id, attempted_at, light_point_id, fault_type_code
+           FROM report_deliveries
+          WHERE history_id IS NULL AND attempted_at < clock_timestamp() - interval '5 minutes'
+          ORDER BY attempted_at LIMIT 100
+          FOR UPDATE SKIP LOCKED
+       ), recorded AS (
+         INSERT INTO fault_report_history (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
+         SELECT interrupted.attempted_at, 2, interrupted.fault_type_code, 'light-point', lamp.id, lamp.geom
+           FROM interrupted JOIN light_points lamp ON lamp.id = interrupted.light_point_id
+         RETURNING id, submitted_at, light_point_id
+       )
+       UPDATE report_deliveries delivery SET history_id = recorded.id
+         FROM interrupted JOIN recorded
+           ON recorded.submitted_at = interrupted.attempted_at AND recorded.light_point_id = interrupted.light_point_id
+        WHERE delivery.attempt_id = interrupted.attempt_id`
+    );
+  }
+
   async listHistory(input: { limit: number; offset: number }): Promise<{ items: FaultHistoryAdminRow[]; total: number }> {
     const client = await this.pool.connect();
     try {
@@ -339,9 +444,10 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         `SELECT history.id::text, history.submitted_at, history.service_code,
                 history.fault_type_code, history.light_point_id, lamp.inventory_number,
                 ST_Y(history.target_geom)::float8 AS latitude, ST_X(history.target_geom)::float8 AS longitude,
-                history.automatic_notes
+                history.automatic_notes, delivery.status AS delivery_status, delivery.code AS delivery_code
            FROM fault_report_history history
            LEFT JOIN light_points lamp ON lamp.id = history.light_point_id
+           LEFT JOIN report_deliveries delivery ON delivery.history_id = history.id
           ORDER BY history.submitted_at DESC, history.id DESC
           LIMIT $1 OFFSET $2`, [input.limit, input.offset]
       );

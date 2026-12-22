@@ -26,8 +26,10 @@ async function start(): Promise<void> {
     emailVerificationCleanup.unref();
     const faultHistoryStore = new PostgresFaultHistoryStore(pool);
     await faultHistoryStore.cleanupExpiredSubmissionAttempts();
+    await faultHistoryStore.recordInterruptedDeliveries();
     submissionAttemptCleanup = setInterval(() => {
       void faultHistoryStore.cleanupExpiredSubmissionAttempts().catch(() => console.error('Submission attempt cleanup failed'));
+      void faultHistoryStore.recordInterruptedDeliveries().catch(() => console.error('Recording interrupted deliveries failed'));
     }, 15 * 60 * 1000);
     submissionAttemptCleanup.unref();
     await startImportQueueWorker();

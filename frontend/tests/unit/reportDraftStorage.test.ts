@@ -67,7 +67,7 @@ describe('report draft browser persistence', () => {
     expect(saveReportDraft(draftId, draft, 1000)).toBe(true);
     expect(readReportDraft(draftId, 1001)).toEqual({
       ...draft, submissionPending: false, submissionPendingSince: null,
-      submissionRetryBlocked: false, preparedSubmission: null, updatedAt: 1000,
+      submissionRetryBlocked: false, submissionRetryNotBefore: null, preparedSubmission: null, updatedAt: 1000,
     });
     const serialized = localStorage.getItem(`plfr:public-report-draft:v1:${draftId}`) ?? '';
     expect(serialized).toContain('User supplied detail');

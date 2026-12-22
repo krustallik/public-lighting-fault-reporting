@@ -28,13 +28,14 @@ export function buildVoMultipart(input: {
   draft: VoDraftForMultipart;
   lamp: ReportLamp;
   files: readonly VoMultipartFile[];
+  code?: string;
 }): Array<[string, string | Blob]> {
-  const { draft, lamp, files } = input;
+  const { draft, lamp, files, code } = input;
   if (files.length > MAX_VO_FILES) throw new Error(`At most ${MAX_VO_FILES} files can be attached.`);
 
   const entries: Array<[string, string | Blob]> = [
     [AUSEMIO_FIELDS.service, AUSEMIO_SERVICE_VO],
-    [AUSEMIO_FIELDS.detailDescription, composeCityReportDescription(draft.detailDescription, lamp)],
+    [AUSEMIO_FIELDS.detailDescription, composeCityReportDescription(draft.detailDescription, lamp, code)],
   ];
   if (draft.faultType) {
     entries.push([AUSEMIO_FIELDS.faultType, draft.faultType]);

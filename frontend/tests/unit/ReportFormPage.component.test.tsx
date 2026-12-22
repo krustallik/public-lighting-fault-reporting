@@ -120,6 +120,16 @@ async function advanceToContactStep(user: ReturnType<typeof userEvent.setup>) {
   expect(screen.getByText(/^(Krok 2 z [23]|Step 2 of [23])$/)).not.toBeNull();
 }
 
+/** Without e-mail verification the summary opens first; with it, or for a repeat, the button sends directly. */
+async function reviewAndSend(user: ReturnType<typeof userEvent.setup>, sendLabel = 'Odoslať na lokálny testovací endpoint') {
+  const review = screen.queryByRole('button', { name: /^(Pokračovať na kontrolu|Continue to review)$/ });
+  if (review) {
+    await user.click(review);
+    await screen.findByRole('dialog');
+  }
+  await user.click(screen.getByRole('button', { name: sendLabel }));
+}
+
 async function submitValidReport(user: ReturnType<typeof userEvent.setup>, email = 'reporter@example.test') {
   await waitFor(() => {
     expect((screen.getByRole('button', { name: /^(Ďalej|Next)$/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -130,7 +140,7 @@ async function submitValidReport(user: ReturnType<typeof userEvent.setup>, email
   await user.click(screen.getByRole('button', { name: 'Ďalej' }));
   await user.type(screen.getByLabelText(/E-mail/), email);
   await user.click(screen.getByRole('checkbox'));
-  await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+  await reviewAndSend(user);
 }
 
 beforeEach(() => {
@@ -204,7 +214,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(screen.getByText('Krok 3 z 3')).toBeTruthy();
     expect(screen.getByText('Overený e-mail')).toBeTruthy();
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
     await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Overenie e-mailu je dočasne nedostupné.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' })).toBeTruthy();
@@ -242,11 +252,11 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     });
     const user = userEvent.setup();
     render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
-    await screen.findByText('Skontrolujte hlásenie');
+    await screen.findByText('Zhrnutie hlásenia');
     const consent = screen.getByRole('checkbox') as HTMLInputElement;
     if (!consent.checked) await user.click(consent);
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
-    await waitFor(() => expect(screen.queryByText('Skontrolujte hlásenie')).toBeNull());
+    await reviewAndSend(user);
+    await waitFor(() => expect(screen.queryByText('Zhrnutie hlásenia')).toBeNull());
     expect(screen.queryByText('Overenie e-mailu je dočasne nedostupné.')).toBeNull();
     expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
   });
@@ -411,7 +421,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Overiť e-mail' }));
     await screen.findByText('Krok 3 z 3');
 
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     expect(await screen.findByText('Krok 2 z 3')).toBeTruthy();
     expect((screen.getByLabelText('E-mail *') as HTMLInputElement).value).toBe('resident@example.test');
@@ -436,7 +446,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     const removeAttachments = vi.spyOn(reportDraftStorage, 'removeReportAttachments')
       .mockReturnValueOnce(cleanupPending.promise);
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
     await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(removeAttachments).toHaveBeenCalledOnce());
     expect(screen.queryByText('LOCAL TEST / SIMULATED')).toBeNull();
@@ -463,7 +473,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     const removeAttachments = vi.spyOn(reportDraftStorage, 'removeReportAttachments')
       .mockRejectedValueOnce(new Error('Synthetic IndexedDB failure'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('Aplikácia sa ich pokúsi odstrániť pri ďalšom otvorení.');
@@ -500,7 +510,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     });
     vi.spyOn(reportDraftStorage, 'removeReportAttachments').mockRejectedValueOnce(new Error('Synthetic IndexedDB failure'));
 
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('Prehliadač nepotvrdil odstránenie príloh ani uloženie požiadavky na opakovanie.');
@@ -574,7 +584,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     await user.type(screen.getByLabelText(/E-mail/), 'not-an-email');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
     expect(await screen.findByText('Neplatný e-mail')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Target B' }));
@@ -681,7 +691,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.type(screen.getByLabelText(/E-mail/), 'reporter@example.test');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
     const submitted = sendLocalTestMock.mock.calls[0][0];
@@ -741,7 +751,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.type(screen.getByLabelText(/E-mail/), 'synthetic@example.test');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
     expect(sendLocalTestMock.mock.calls[0][0].get('lightPointId')).toBe('1');
@@ -802,7 +812,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
 
-    const submit = screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }) as HTMLButtonElement;
+    const submit = screen.getByRole('button', { name: 'Pokračovať na kontrolu' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     const attachment = new File(['synthetic'], 'back-next.txt', { type: 'text/plain' });
     await user.upload(screen.getByLabelText('Prílohy'), attachment);
@@ -813,9 +823,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     expect(screen.getByText('Krok 2 z 2')).not.toBeNull();
     expect(screen.getByText(/back-next\.txt/)).not.toBeNull();
-    const submitAfterNext = screen.getByRole('button', {
-      name: 'Odoslať na lokálny testovací endpoint',
-    }) as HTMLButtonElement;
+    const submitAfterNext = screen.getByRole('button', { name: 'Pokračovať na kontrolu' }) as HTMLButtonElement;
     expect(submitAfterNext.disabled).toBe(true);
 
     sendLocalTestMock.mockResolvedValue({
@@ -825,7 +833,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     });
     await user.type(screen.getByLabelText(/E-mail/), 'synthetic@example.test');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(submitAfterNext);
+    await reviewAndSend(user);
     await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
     const formData = sendLocalTestMock.mock.calls[0][0];
     expect((formData.get('files[]') as File).name).toBe('back-next.txt');
@@ -841,7 +849,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.type(screen.getByLabelText(/E-mail/), 'bad-address');
 
-    const submit = screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }) as HTMLButtonElement;
+    const submit = screen.getByRole('button', { name: 'Pokračovať na kontrolu' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     await user.click(screen.getByRole('checkbox'));
     expect(submit.disabled).toBe(false);
@@ -881,7 +889,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     const attachment = new File(['synthetic'], 'synthetic.txt', { type: 'text/plain' });
     await user.upload(screen.getByLabelText('Attachments'), attachment);
-    await user.click(screen.getByRole('button', { name: 'Send to local test endpoint' }));
+    await reviewAndSend(user, 'Send to local test endpoint');
 
     const submitting = await screen.findByRole('button', { name: 'Submitting…' }) as HTMLButtonElement;
     expect(submitting.disabled).toBe(true);
@@ -960,8 +968,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.type(screen.getByLabelText(/E-mail/), 'rapid-activation@example.test');
     await user.click(screen.getByRole('checkbox'));
 
-    const submit = screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' });
-    await user.dblClick(submit);
+    await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
+    await user.dblClick(await screen.findByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
 
     const submitting = await screen.findByRole('button', { name: 'Odosiela sa…' }) as HTMLButtonElement;
     expect(submitting.disabled).toBe(true);
@@ -989,7 +997,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.type(screen.getByLabelText(/E-mail/), 'reporter@example.test');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
     expect(screen.queryByText('LOCAL_TEST_TRANSPORT_UNAVAILABLE')).toBeNull();
@@ -1042,7 +1050,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const user = userEvent.setup();
     render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=2`} />);
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
 
     expect(await screen.findByText('Krok 1 z 2')).not.toBeNull();
     expect(screen.getByText('Vyberte typ poruchy')).not.toBeNull();
@@ -1110,7 +1118,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.type(screen.getByLabelText(/E-mail/), 'reporter@example.test');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await reviewAndSend(user);
 
     expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
     const firstFormData = sendLocalTestMock.mock.calls[0][0];
@@ -1330,12 +1338,12 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
 
-    expect(await screen.findByText('Skontrolujte hlásenie')).not.toBeNull();
+    expect(await screen.findByText('Zhrnutie hlásenia')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Späť' }));
     expect(screen.getByText('Krok 2 z 3')).not.toBeNull();
     expect(screen.getByText('E-mail je overený.')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
-    expect(screen.getByText('Skontrolujte hlásenie')).not.toBeNull();
+    expect(screen.getByText('Zhrnutie hlásenia')).not.toBeNull();
   });
 
   it.each([
@@ -1362,7 +1370,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     expect(await screen.findByLabelText('E-mail *')).toHaveProperty('value', 'resident@example.test');
     await waitFor(() => expect(screen.getByText('Krok 2 z 3')).not.toBeNull());
-    expect(screen.queryByText('Skontrolujte hlásenie')).toBeNull();
+    expect(screen.queryByText('Zhrnutie hlásenia')).toBeNull();
   });
 
   describe('while reports go to the city system', () => {
@@ -1374,7 +1382,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       await advanceToContactStep(user);
       await user.type(screen.getByLabelText(/E-mail/), 'reporter@example.test');
       await user.click(screen.getByRole('checkbox'));
-      await user.click(screen.getByRole('button', { name: 'Odoslať hlásenie' }));
+      await reviewAndSend(user, 'Odoslať hlásenie');
     }
 
     beforeEach(() => {
@@ -1407,7 +1415,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       render(<ReportFormTestRouter />);
       await fillAndSend(user);
       expect(await screen.findByText(/Systém mesta hlásenie neprijal/)).not.toBeNull();
-      await user.click(screen.getByRole('button', { name: 'Odoslať hlásenie' }));
+      await reviewAndSend(user, 'Odoslať hlásenie');
       expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
     });
 
@@ -1421,9 +1429,97 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       expect(sendLocalTestMock.mock.calls[0][0].has('forwardingConsent')).toBe(false);
       await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false));
       await user.click(screen.getByRole('checkbox'));
-      await user.click(screen.getByRole('button', { name: 'Odoslať hlásenie' }));
+      await reviewAndSend(user, 'Odoslať hlásenie');
       expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
       expect(sendLocalTestMock.mock.calls[1][0].get('forwardingConsent')).toBe('true');
+    });
+
+    describe('when the city does not answer', () => {
+      const unanswered: LocalTestSubmitResponse = { ...receipt, forwarded: false, unconfirmed: true, retryAfterSeconds: 600 };
+      const retryButton = () => screen.getByRole('button', { name: /^Odoslať znova/ }) as HTMLButtonElement;
+
+      it('sends the resident to the mailbox and holds the repeat back for ten minutes', async () => {
+        sendLocalTestMock.mockResolvedValue(unanswered);
+        const user = userEvent.setup();
+        render(<ReportFormTestRouter />);
+        await fillAndSend(user);
+        expect(await screen.findByRole('heading', { name: 'Čakáme na potvrdenie od mesta' })).not.toBeNull();
+        expect(screen.getByText(/Skontrolujte poštu reporter@example\.test.*Ak do 10 minút/)).not.toBeNull();
+        expect(retryButton().textContent).toMatch(/^Odoslať znova o (10:00|9:5\d)$/);
+        expect(retryButton().disabled).toBe(true);
+        expect(document.body.textContent).not.toMatch(/bolo odoslané|neprijal/);
+      });
+
+      it('repeats the same report with its consent, also after the page was opened again', async () => {
+        sendLocalTestMock.mockResolvedValueOnce({ ...unanswered, retryAfterSeconds: 2 }).mockResolvedValueOnce(receipt);
+        const user = userEvent.setup();
+        const view = render(<ReportFormTestRouter />);
+        await fillAndSend(user);
+        await screen.findByRole('heading', { name: 'Čakáme na potvrdenie od mesta' });
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        view.unmount();
+        render(<ReportDraftReloadRouter search={search} />);
+        expect(retryButton().disabled).toBe(true);
+        await waitFor(() => expect(retryButton().disabled).toBe(false), { timeout: 4000 });
+        expect(retryButton().textContent).toBe('Odoslať znova');
+        await waitFor(() => expect(screen.getByText(/Súhlasím s odoslaním|Ak potvrdenie/)).not.toBeNull());
+        await user.click(retryButton());
+        expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
+        const [first, second] = sendLocalTestMock.mock.calls.map(([data]) => data);
+        expect(second.get('forwardingConsent')).toBe('true');
+        expect(second.get('submissionAttemptId')).toBe(first.get('submissionAttemptId'));
+      });
+
+      it('closes the report when the resident got the confirmation', async () => {
+        sendLocalTestMock.mockResolvedValue(unanswered);
+        const user = userEvent.setup();
+        render(<ReportFormTestRouter />);
+        await fillAndSend(user);
+        await user.click(await screen.findByRole('button', { name: 'Potvrdenie mi prišlo' }));
+        expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
+        expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+        expect(Object.keys(localStorage).filter((key) => key.includes('report-draft'))).toEqual([]);
+      });
+    });
+  });
+
+  describe('the summary before sending', () => {
+    async function openSummary(user: ReturnType<typeof userEvent.setup>) {
+      await user.type(screen.getByLabelText(/Bližší popis/), 'Lampa bliká');
+      await user.click(screen.getByRole('radio', { name: 'Iný druh poruchy' }));
+      await user.type(screen.getByRole('textbox', { name: 'Iný druh poruchy' }), 'Bzučí');
+      await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
+      await user.click(screen.getByRole('button', { name: 'Ďalej' }));
+      await user.upload(screen.getByLabelText('Prílohy'), new File(['x'], 'lampa.jpg', { type: 'image/jpeg' }));
+      await user.type(screen.getByLabelText(/E-mail/), 'reporter@exmaple.test');
+      await user.click(screen.getByRole('checkbox'));
+      await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
+      return screen.findByRole('dialog', { name: 'Zhrnutie hlásenia' });
+    }
+    const rows = (summary: HTMLElement) => Object.fromEntries(Array.from(summary.querySelectorAll('dl > div'))
+      .map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent]));
+
+    it('shows everything that was filled in and sends nothing until it is confirmed', async () => {
+      getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+      sendLocalTestMock.mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 1, receiptId: persistedDraftId });
+      const user = userEvent.setup();
+      render(<ReportFormTestRouter />);
+      await waitForLamp('LP-1');
+      const summary = await openSummary(user);
+      expect(rows(summary)).toEqual({
+        'Svetelný bod': 'LP-1', 'Typ poruchy': 'Iný druh poruchy: Bzučí', 'Popis poruchy': 'Lampa bliká',
+        'Prílohy': 'lampa.jpg', 'E-mail': 'reporter@exmaple.test', 'Telefón': '+421901234567',
+      });
+      expect(sendLocalTestMock).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Späť upraviť' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const email = screen.getByLabelText(/E-mail/);
+      await user.clear(email);
+      await user.type(email, 'reporter@example.test');
+      await reviewAndSend(user);
+      await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
+      expect(sendLocalTestMock.mock.calls[0][0].get('email')).toBe('reporter@example.test');
     });
   });
 });

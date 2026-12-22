@@ -271,9 +271,8 @@ describe('guarded AUSEMIO submitter wiring', () => {
   const productionEnv = { NODE_ENV: 'production', LOCAL_TEST_SUBMIT_ENABLED: 'false', REPORT_SUBMISSION_MODE: 'ausemio-dry-run' };
   const lamp = { lightPointId: 77, inventoryNumber: 'SOL 001, Aténska', latitude: 48.743176, longitude: 21.26789 };
   const historyWithLamp = (duplicate = false): FaultHistoryStore => ({
-    async recordSubmission(_input, _authorize, deliver) {
+    async recordSubmission() {
       const operatorPayload = { serviceCode: 2 as const, lamp, additionalInfo: 'unused' };
-      if (!duplicate && deliver && !await deliver(operatorPayload)) return { authorized: true, undelivered: true };
       return { authorized: true, duplicate, automaticNotes: [], operatorPayload };
     },
     async listHistory() { return { items: [], total: 0 }; },
@@ -281,7 +280,7 @@ describe('guarded AUSEMIO submitter wiring', () => {
 
   it('is mounted in production for the AUSEMIO modes and hands the built multipart to the submitter', async () => {
     await stopServer();
-    const submit = vi.fn(async (_parts: Array<[string, string | Blob]>) => ({ ok: true, status: null, dryRun: true }));
+    const submit = vi.fn(async (_parts: Array<[string, string | Blob]>) => ({ outcome: 'accepted' as const, status: null, dryRun: true }));
     await startServer(productionEnv, undefined, historyWithLamp(), async () => false, { submit });
 
     const response = await postHostedForm(createForm(
@@ -307,19 +306,12 @@ describe('guarded AUSEMIO submitter wiring', () => {
     expect(JSON.stringify(parts.map(([key]) => key))).not.toMatch(/lightPointId|submissionAttemptId/);
   });
 
-  it('does not resend a duplicate attempt, and does not expose an upstream failure detail', async () => {
+  it('does not log a duplicate attempt again', async () => {
     await stopServer();
-    const submit = vi.fn(async () => ({ ok: true, status: null, dryRun: true }));
+    const submit = vi.fn(async () => ({ outcome: 'accepted' as const, status: null, dryRun: true }));
     await startServer(productionEnv, undefined, historyWithLamp(true), async () => false, { submit });
     expect((await postHostedForm(createForm())).status).toBe(200);
     expect(submit).not.toHaveBeenCalled();
-
-    await stopServer();
-    const failing = vi.fn(async () => ({ ok: false, status: 503, dryRun: false }));
-    await startServer(productionEnv, undefined, historyWithLamp(), async () => false, { submit: failing });
-    const failed = await postHostedForm(createForm());
-    expect(failed.status).toBe(502);
-    expect(JSON.stringify(await failed.json())).not.toContain('503');
   });
 
   it('keeps file bytes out of memory when no submitter is configured', async () => {

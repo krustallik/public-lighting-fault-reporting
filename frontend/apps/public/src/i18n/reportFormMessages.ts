@@ -71,6 +71,19 @@ export interface ReportFormMessages {
     reviewLocation: string;
     reviewPhone: string;
     reviewFinalHint: string;
+    reviewFaultType: string;
+    reviewDescription: string;
+    reviewAttachments: string;
+    reviewEmpty: string;
+    reviewNoAttachments: string;
+    reviewCheckHint: string;
+    reviewEdit: string;
+    unconfirmedTitle: string;
+    unconfirmedWaiting: (email: string) => string;
+    unconfirmedRepeat: (email: string) => string;
+    unconfirmedRetryIn: (time: string) => string;
+    unconfirmedRetry: string;
+    unconfirmedArrived: string;
     consentCheckbox: string;
     consentPrivacyLink: string;
     consentDataNoticeBefore: string;
@@ -213,10 +226,23 @@ const sk: ReportFormMessages = {
     emailVerificationCodeInvalid: 'Kód je nesprávny alebo už použitý. Skontrolujte ho a skúste znova.',
     emailVerificationRateLimited: 'Príliš veľa požiadaviek. Počkajte a skúste neskôr.',
     emailVerificationGenericError: 'Overenie e-mailu je dočasne nedostupné.',
-    reviewTitle: 'Skontrolujte hlásenie',
+    reviewTitle: 'Zhrnutie hlásenia',
     reviewEmail: 'Overený e-mail',
     reviewLocation: 'Svetelný bod',
     reviewPhone: 'Telefón',
+    reviewFaultType: 'Typ poruchy',
+    reviewDescription: 'Popis poruchy',
+    reviewAttachments: 'Prílohy',
+    reviewEmpty: 'Nevyplnené',
+    reviewNoAttachments: 'Žiadne',
+    reviewCheckHint: 'Prečítajte si údaje ešte raz, najmä e-mail a telefón. Po odoslaní ich už nezmeníte.',
+    reviewEdit: 'Späť upraviť',
+    unconfirmedTitle: 'Čakáme na potvrdenie od mesta',
+    unconfirmedWaiting: (email) => `Hlásenie sme odoslali, ale systém mesta nám jeho prijatie zatiaľ nepotvrdil. Skontrolujte poštu ${email} aj priečinok so spamom. Ak do 10 minút nič nepríde, odošlite hlásenie znova.`,
+    unconfirmedRepeat: (email) => `Ak na ${email} stále neprišlo potvrdenie od mesta, odošlite hlásenie znova. Vyplnené údaje zostali uložené.`,
+    unconfirmedRetryIn: (time) => `Odoslať znova o ${time}`,
+    unconfirmedRetry: 'Odoslať znova',
+    unconfirmedArrived: 'Potvrdenie mi prišlo',
     reviewFinalHint: 'V lokálnej histórii sa uchová iba čas, typ a poloha poruchy. Váš popis, telefón a prílohy sa do tejto histórie neukladajú. Pri zapnutom overení e-mailu server dočasne uchováva chránené technické odtlačky na overenie a obmedzenie požiadaviek. Hlásenie sa do AUSEMIO neodosiela.',
     consentCheckbox: 'Rozumiem spracovaniu údajov iba na účely lokálneho testu.',
     consentPrivacyLink: 'Podmienky ochrany osobných údajov',
@@ -230,7 +256,7 @@ const sk: ReportFormMessages = {
     submit: 'Odoslať na lokálny testovací endpoint',
     submitting: 'Odosiela sa…',
     submitFailed: 'Odoslanie zlyhalo',
-    forwardingFailed: 'Systém mesta hlásenie neprijal. Nič sa neuložilo, skúste ho odoslať znova o chvíľu.',
+    forwardingFailed: 'Systém mesta hlásenie neprijal. Vyplnené údaje zostali, skúste ho odoslať znova o chvíľu.',
     forwardingConsentNeeded: 'Hlásenia sa odteraz odosielajú do systému mesta. Prečítajte si upravené upozornenie a potvrďte súhlas znova.',
     submissionRetryPending: 'Výsledok predchádzajúceho pokusu nie je potvrdený. Údaje zostávajú uzamknuté; zopakujte odoslanie toho istého hlásenia.',
     submissionRetryUnavailable: 'Toto hlásenie nemožno bezpečne zopakovať, pretože uložený pokus vypršal alebo sa nedá obnoviť. Pred vytvorením nového hlásenia si overte, či predchádzajúce už nebolo prijaté.',
@@ -381,10 +407,23 @@ const en: ReportFormMessages = {
     emailVerificationCodeInvalid: 'The code is invalid or already used. Check it and try again.',
     emailVerificationRateLimited: 'Too many requests. Wait and try again later.',
     emailVerificationGenericError: 'Email verification is temporarily unavailable.',
-    reviewTitle: 'Review your report',
+    reviewTitle: 'Report summary',
     reviewEmail: 'Verified email',
     reviewLocation: 'Street light',
     reviewPhone: 'Phone',
+    reviewFaultType: 'Fault type',
+    reviewDescription: 'Fault description',
+    reviewAttachments: 'Attachments',
+    reviewEmpty: 'Not filled in',
+    reviewNoAttachments: 'None',
+    reviewCheckHint: 'Read everything once more, above all the email and the phone number. You cannot change them after sending.',
+    reviewEdit: 'Back to edit',
+    unconfirmedTitle: 'Waiting for the city to confirm',
+    unconfirmedWaiting: (email) => `We sent the report, but the city system has not confirmed it yet. Check the mailbox ${email}, including the spam folder. If nothing arrives within 10 minutes, send the report again.`,
+    unconfirmedRepeat: (email) => `If the city has still not sent a confirmation to ${email}, send the report again. Everything you filled in is still here.`,
+    unconfirmedRetryIn: (time) => `Send again in ${time}`,
+    unconfirmedRetry: 'Send again',
+    unconfirmedArrived: 'I got the confirmation',
     reviewFinalHint: 'Local fault history retains only the fault time, type and location. Your description, phone number and attachments are not stored in that history. When email verification is enabled, the server temporarily keeps protected technical digests for verification and rate limiting. No report is sent to AUSEMIO.',
     consentCheckbox: 'I understand the data is processed only for this local test.',
     consentPrivacyLink: 'Privacy policy',
@@ -398,7 +437,7 @@ const en: ReportFormMessages = {
     submit: 'Send to local test endpoint',
     submitting: 'Submitting…',
     submitFailed: 'Submission failed',
-    forwardingFailed: 'The city system did not accept the report. Nothing was stored; please try again in a moment.',
+    forwardingFailed: 'The city system did not accept the report. Everything you filled in is still here; please try again in a moment.',
     forwardingConsentNeeded: 'Reports are now sent to the city system. Please read the updated notice and confirm your consent again.',
     submissionRetryPending: 'The previous attempt has no confirmed result. Your report stays locked; retry this same report to resolve it.',
     submissionRetryUnavailable: 'This report cannot be retried safely because its saved attempt expired or could not be restored. Check whether the previous report was accepted before creating a new one.',

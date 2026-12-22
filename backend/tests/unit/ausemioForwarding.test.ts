@@ -6,7 +6,7 @@ import { createApp } from '../../src/app.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { createAdminSettingsRouter } from '../../src/routes/adminSettings.routes.js';
 import { mountLocalTestSubmitRoutes, type ReportForwarding } from '../../src/routes/ausemioTest.routes.js';
-import { createAusemioSubmitter, type IntegrationLogEntry } from '../../src/integrations/ausemio/ausemioSubmitter.js';
+import { createAusemioSubmitter, type AusemioParts, type DeliveryOutcome, type IntegrationLogEntry } from '../../src/integrations/ausemio/ausemioSubmitter.js';
 import { createAppSettingsService } from '../../src/services/appSettings.service.js';
 import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
 
@@ -93,18 +93,23 @@ describe('submitting a report while forwarding', () => {
   function history() {
     const store = {
       recordSubmission: vi.fn<FaultHistoryStore['recordSubmission']>(async (_input, _authorize, deliver) => {
-        const operatorPayload = { serviceCode: 2 as const, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.74, longitude: 21.26 }, additionalInfo: '' };
-        if (deliver && !await deliver(operatorPayload)) return { authorized: true, undelivered: true };
-        return { authorized: true, id: '31', automaticNotes: [], operatorPayload };
+        const operatorPayload = { serviceCode: 2 as const, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.74, longitude: 21.26 }, additionalInfo: '', deliveryCode: '7F3A-21' };
+        const outcome = await deliver?.(operatorPayload);
+        if (outcome === 'refused') return { authorized: true, undelivered: true };
+        return {
+          authorized: true, id: '31', automaticNotes: [], operatorPayload,
+          ...(outcome === 'accepted' ? { delivery: 'sent' as const } : {}),
+          ...(outcome === 'unknown' ? { delivery: 'unconfirmed' as const, retryAfterSeconds: 600 } : {}),
+        };
       }),
       listHistory: vi.fn(async () => ({ items: [], total: 0 })),
     };
     return store satisfies FaultHistoryStore;
   }
 
-  async function start(enabled: boolean, ok = true) {
+  async function start(enabled: boolean, outcome: DeliveryOutcome = 'accepted') {
     const store = history();
-    const submit = vi.fn(async () => ({ ok, status: ok ? 201 : 422, dryRun: false }));
+    const submit = vi.fn(async (_parts: AusemioParts) => ({ outcome, status: { accepted: 201, refused: 422, unknown: 503 }[outcome], dryRun: false }));
     const forwarding: ReportForwarding = { isEnabled: async () => enabled, submitter: { submit } };
     const app = express();
     mountLocalTestSubmitRoutes(app, env, undefined, store, undefined, undefined, forwarding);
@@ -144,17 +149,34 @@ describe('submitting a report while forwarding', () => {
   });
 
   it('reports a refusal by the city as a failure', async () => {
-    const { send } = await start(true, false);
+    const { send } = await start(true, 'refused');
     const response = await send('true');
     expect(response.status).toBe(502);
-    expect((await response.json() as { error: { code: string } }).error.code).toBe('REPORT_FORWARDING_FAILED');
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ error: { code: 'REPORT_FORWARDING_FAILED' } });
+    expect(body).not.toContain('422');
+  });
+
+  it('does not call a report without an answer sent or refused, and says when to repeat it', async () => {
+    const { submit, send } = await start(true, 'unknown');
+    const response = await send('true');
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({ success: true, forwarded: false, unconfirmed: true, retryAfterSeconds: 600 });
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the code of the report into the text for the city', async () => {
+    const { submit, send } = await start(true);
+    await send('true');
+    const description = submit.mock.calls[0][0].find(([key]) => key === 'properties[detail_decription]')?.[1];
+    expect(description).toContain('\nKód hlásenia: 7F3A-21');
   });
 
   it('holds only a few database transactions open while the city is slow', async () => {
     const { submit, send } = await start(true);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    submit.mockImplementation(async () => { await gate; return { ok: true, status: 201, dryRun: false }; });
+    submit.mockImplementation(async () => { await gate; return { outcome: 'accepted', status: 201, dryRun: false }; });
     const waiting = Array.from({ length: 4 }, () => send('true'));
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(4));
     expect((await send('true')).status).toBe(502);
@@ -173,12 +195,12 @@ describe('the whole application with the switch in every position', () => {
   ])('%s', async (_case, permission, switchedOn, sends) => {
     const settings = memorySettings();
     await settings.setAusemioForwardingEnabled(switchedOn, { allowed: true });
-    const submit = vi.fn(async () => ({ ok: true, status: 201, dryRun: false }));
+    const submit = vi.fn(async () => ({ outcome: 'accepted' as const, status: 201, dryRun: false }));
     const store: FaultHistoryStore = {
       recordSubmission: async (_input, _authorize, deliver) => {
         const operatorPayload = { serviceCode: 2 as const, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.74, longitude: 21.26 }, additionalInfo: '' };
-        await deliver?.(operatorPayload);
-        return { authorized: true, id: '31', automaticNotes: [], operatorPayload };
+        const sent = await deliver?.(operatorPayload) === 'accepted';
+        return { authorized: true, id: '31', automaticNotes: [], operatorPayload, ...(sent ? { delivery: 'sent' as const } : {}) };
       },
       listHistory: async () => ({ items: [], total: 0 }),
     };
@@ -213,7 +235,7 @@ describe('the request to AUSEMIO', () => {
   it('returns the XSRF cookie of the site the way its own page does', async () => {
     const page = new Response('', { status: 200, headers: [['set-cookie', 'XSRF-TOKEN=a%3Db; Path=/'], ['set-cookie', '_session=s1; HttpOnly']] });
     const { result, calls } = await sendWith([page, new Response('{}', { status: 201 })]);
-    expect(result).toEqual({ ok: true, status: 201, dryRun: false });
+    expect(result).toEqual({ outcome: 'accepted', status: 201, dryRun: false });
     expect(calls[0][0]).toBe('https://city.invalid/');
     expect(calls[1][1].redirect).toBe('manual');
     expect(calls[1][1].headers).toEqual({ Accept: 'application/json', Cookie: 'XSRF-TOKEN=a%3Db; _session=s1', 'X-XSRF-TOKEN': 'a=b' });
@@ -222,13 +244,35 @@ describe('the request to AUSEMIO', () => {
   it('sends without a token when the site gives none or cannot be asked', async () => {
     const fetchImpl = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Response('', { status: 200 }));
     const result = await createAusemioSubmitter('ausemio-live', config, fetchImpl as never).submit([['email', 'r@x.test']]);
-    expect(result.ok).toBe(true);
+    expect(result.outcome).toBe('accepted');
     expect(fetchImpl.mock.calls[1][1].headers).toEqual({ Accept: 'application/json' });
   });
 
-  it('treats a redirect as not accepted', async () => {
+  it('treats a redirect as no clear answer', async () => {
     const { result } = await sendWith([new Response(''), new Response(null, { status: 302 })]);
-    expect(result).toEqual({ ok: false, status: 302, dryRun: false });
+    expect(result).toEqual({ outcome: 'unknown', status: 302, dryRun: false });
+  });
+
+  const failure = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+
+  it.each([
+    [new Response('', { status: 422 }), 'refused', 'failed'],
+    [new Response('', { status: 403 }), 'refused', 'failed'],
+    [new Response('', { status: 408 }), 'unknown', 'unconfirmed'],
+    [new Response('', { status: 500 }), 'unknown', 'unconfirmed'],
+    [failure('ENOTFOUND'), 'refused', 'failed'],
+    [failure('ECONNREFUSED'), 'refused', 'failed'],
+    [failure('UND_ERR_CONNECT_TIMEOUT'), 'refused', 'failed'],
+    [failure('ECONNRESET'), 'unknown', 'unconfirmed'],
+    [new DOMException('timed out', 'TimeoutError'), 'unknown', 'unconfirmed'],
+  ])('calls a report refused only when the city cannot have it (case %#)', async (answer, outcome, status) => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(new Response(''));
+    if (answer instanceof Response) fetchImpl.mockResolvedValueOnce(answer); else fetchImpl.mockRejectedValueOnce(answer);
+    const entries: IntegrationLogEntry[] = [];
+    const result = await createAusemioSubmitter('ausemio-live', config, fetchImpl as never, async (entry) => { entries.push(entry); })
+      .submit([['email', 'r@x.test']]);
+    expect(result.outcome).toBe(outcome);
+    expect(entries[0].status).toBe(status);
   });
 
   it('logs which fields were refused, never their values', async () => {

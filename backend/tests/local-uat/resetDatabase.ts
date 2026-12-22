@@ -23,6 +23,7 @@ async function reset(): Promise<void> {
         email_verification_challenges,
         email_verification_rate_limits,
         report_submission_attempts,
+        report_deliveries,
         inventory_audit_events,
         import_batch_rows,
         import_batches,

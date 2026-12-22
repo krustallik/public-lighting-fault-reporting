@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pool } from '../../src/db/pool.js';
 import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
 import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
@@ -43,19 +43,129 @@ const recordSubmission: (...args: Parameters<PostgresFaultHistoryStore['recordSu
 };
 
 suite('privacy-safe fault history PostgreSQL integration', () => {
-  it('keeps nothing of a report that could not be delivered, and delivers it on the next try only', async () => {
-    const input = { submissionAttemptId: randomUUID(), lightPointId: pointIds[7], faultTypeCode: 'Q1' };
-    const stored = async () => Number((await pool.query<{ count: string }>(
+  describe('forwarding to the city', () => {
+    const delivery = async (attemptId: string) => (await pool.query<{ code: string; status: string; history_id: string | null }>(
+      'SELECT code, status, history_id::text FROM report_deliveries WHERE attempt_id = $1', [attemptId])).rows[0];
+    const reports = async () => Number((await pool.query<{ count: string }>(
       'SELECT count(*) FROM fault_report_history WHERE light_point_id = $1', [pointIds[7]])).rows[0].count);
-    const before = await stored();
-    expect(await recordSubmission(input, undefined, async () => false)).toEqual({ authorized: true, undelivered: true });
-    expect(await stored()).toBe(before);
-    let delivered = 0;
-    const deliver = async () => { delivered += 1; return true; };
-    expect((await recordSubmission(input, undefined, deliver)).duplicate).toBeUndefined();
-    expect((await recordSubmission(input, undefined, deliver)).duplicate).toBe(true);
-    expect(delivered).toBe(1);
-    expect(await stored()).toBe(before + 1);
+    const letTimePass = (attemptId: string, minutes: number) => pool.query(
+      "UPDATE report_deliveries SET attempted_at = attempted_at - $2 * interval '1 minute' WHERE attempt_id = $1", [attemptId, minutes]);
+    const newReport = () => ({ submissionAttemptId: randomUUID(), lightPointId: pointIds[7], faultTypeCode: 'Q1' });
+
+    it('keeps nothing of a refused report, and sends an accepted one only once', async () => {
+      const input = newReport();
+      const before = await reports();
+      expect(await recordSubmission(input, undefined, async () => 'refused')).toEqual({ authorized: true, undelivered: true });
+      expect(await reports()).toBe(before);
+      expect(await delivery(input.submissionAttemptId)).toBeUndefined();
+
+      const deliver = vi.fn(async () => 'accepted' as const);
+      const first = await recordSubmission(input, undefined, deliver);
+      expect(first).toMatchObject({ delivery: 'sent' });
+      expect(first.duplicate).toBeUndefined();
+      expect(await recordSubmission(input, undefined, deliver)).toMatchObject({ duplicate: true, delivery: 'sent', id: first.id });
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(await reports()).toBe(before + 1);
+      expect(await delivery(input.submissionAttemptId)).toMatchObject({ status: 'sent', history_id: first.id });
+    });
+
+    it('leaves a trace outside the open transaction before anything is sent', async () => {
+      const input = newReport();
+      let during: Awaited<ReturnType<typeof delivery>> | undefined;
+      let code: string | undefined;
+      await recordSubmission(input, undefined, async (payload) => {
+        during = await delivery(input.submissionAttemptId);
+        code = payload.deliveryCode;
+        return 'accepted';
+      });
+      expect(during).toMatchObject({ status: 'unconfirmed', history_id: null });
+      expect(code).toMatch(/^[0-9A-F]{4}-[0-9A-F]{2}$/);
+      expect(during?.code).toBe(code);
+    });
+
+    it('does not send an unanswered report again for ten minutes, then sends the same one under the same code', async () => {
+      const input = newReport();
+      const before = await reports();
+      const codes: Array<string | undefined> = [];
+      const answers = ['unknown', 'unknown', 'accepted'] as const;
+      const deliver = vi.fn(async (payload: { deliveryCode?: string }) => { codes.push(payload.deliveryCode); return answers[codes.length - 1]; });
+      const authorize = vi.fn(async () => true);
+
+      const first = await recordSubmission(input, authorize, deliver);
+      expect(first).toMatchObject({ delivery: 'unconfirmed', retryAfterSeconds: 600 });
+      await letTimePass(input.submissionAttemptId, 9);
+      const early = await recordSubmission(input, authorize, deliver);
+      expect(early).toMatchObject({ duplicate: true, delivery: 'unconfirmed', id: first.id });
+      expect(early.retryAfterSeconds).toBeGreaterThan(50);
+      expect(early.retryAfterSeconds).toBeLessThanOrEqual(60);
+      expect(deliver).toHaveBeenCalledTimes(1);
+
+      await letTimePass(input.submissionAttemptId, 1);
+      expect(await recordSubmission(input, authorize, deliver)).toMatchObject({ delivery: 'unconfirmed', retryAfterSeconds: 600, id: first.id });
+      await letTimePass(input.submissionAttemptId, 10);
+      expect(await recordSubmission(input, authorize, deliver)).toMatchObject({ delivery: 'sent', id: first.id });
+      expect(deliver).toHaveBeenCalledTimes(3);
+      expect(new Set(codes).size).toBe(1);
+      expect(authorize).toHaveBeenCalledTimes(1);
+      expect(await reports()).toBe(before + 1);
+    });
+
+    it('keeps the unanswered report when its repeat is refused, and lets the resident repeat at once', async () => {
+      const input = newReport();
+      const first = await recordSubmission(input, undefined, async () => 'unknown');
+      await letTimePass(input.submissionAttemptId, 11);
+      expect(await recordSubmission(input, undefined, async () => 'refused')).toEqual({ authorized: true, undelivered: true });
+      expect(await delivery(input.submissionAttemptId)).toMatchObject({ status: 'unconfirmed', history_id: first.id });
+      expect(await recordSubmission(input, undefined, async () => 'accepted')).toMatchObject({ delivery: 'sent', id: first.id });
+    });
+
+    it('treats a delivery that failed with an exception as unanswered', async () => {
+      const input = newReport();
+      await expect(recordSubmission(input, undefined, async () => { throw new Error('process lost'); })).rejects.toThrow('process lost');
+      const deliver = vi.fn(async () => 'accepted' as const);
+      expect(await recordSubmission(input, undefined, deliver)).toMatchObject({ delivery: 'unconfirmed' });
+      expect(deliver).not.toHaveBeenCalled();
+    });
+
+    it('sends once when the same report arrives twice at the same time', async () => {
+      const input = newReport();
+      const deliver = vi.fn(async () => 'unknown' as const);
+      const both = await Promise.all([recordSubmission(input, undefined, deliver), recordSubmission(input, undefined, deliver)]);
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(both.map((result) => result.delivery)).toEqual(['unconfirmed', 'unconfirmed']);
+    });
+
+    it('shows an interrupted delivery to the administrator after a while, once', async () => {
+      const input = newReport();
+      await expect(recordSubmission(input, undefined, async () => { throw new Error('process lost'); })).rejects.toThrow();
+      await service.recordInterruptedDeliveries();
+      expect(await delivery(input.submissionAttemptId)).toMatchObject({ history_id: null });
+      await letTimePass(input.submissionAttemptId, 6);
+      const before = await reports();
+      await service.recordInterruptedDeliveries();
+      await service.recordInterruptedDeliveries();
+      expect(await reports()).toBe(before + 1);
+      const row = await delivery(input.submissionAttemptId);
+      const listed = (await service.listHistory({ limit: 100, offset: 0 })).items.find((item) => item.id === row.history_id);
+      expect(listed).toMatchObject({ delivery_status: 'unconfirmed', delivery_code: row.code, fault_type_code: 'Q1', light_point_id: pointIds[7] });
+    });
+
+    it('gives back the e-mail confirmation of a refused report', async () => {
+      const intentId = crypto.createIntentId();
+      const emailDigest = crypto.emailDigest('synthetic-owner@example.test');
+      const tokenDigest = crypto.verificationTokenDigest(intentId, emailDigest, crypto.createVerificationToken());
+      await pool.query(
+        `INSERT INTO email_verification_challenges
+           (intent_id, email_digest, otp_digest, verification_token_digest, verified_at, expires_at)
+         VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp() + interval '5 minutes')`,
+        [intentId, emailDigest, randomBytes(32), tokenDigest]
+      );
+      const authorize = (client: Parameters<typeof verificationStore.consumeVerification>[3]) =>
+        verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client);
+      const input = newReport();
+      expect(await recordSubmission(input, authorize, async () => 'refused')).toMatchObject({ undelivered: true });
+      expect(await recordSubmission(input, authorize, async () => 'accepted')).toMatchObject({ authorized: true, delivery: 'sent' });
+    });
   });
 
   beforeAll(async () => {
@@ -80,6 +190,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
         crypto.emailDigest('synthetic-owner@example.test'),
       ]);
       if (pointIds.length) {
+        await pool.query('DELETE FROM report_deliveries WHERE light_point_id = ANY($1::integer[])', [pointIds]);
         await pool.query('DELETE FROM fault_report_history WHERE light_point_id = ANY($1::integer[])', [pointIds]);
         await pool.query('DELETE FROM light_points WHERE id = ANY($1::integer[])', [pointIds]);
       }

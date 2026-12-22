@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ReportSummary, ReportSummaryDialog } from '@/components/ReportSummary/ReportSummary';
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
 import { AUSEMIO_INFO_URL, KOSICE_PRIVACY_POLICY_URL } from '@/config/externalLinks';
 import { REPORT_FAULT_TYPE_CODES } from '@/config/reportFormOptions';
@@ -51,6 +52,10 @@ import {
 } from '@/utils/reportDraftStorage';
 import styles from './ReportFormPage.module.css';
 
+function formatWait(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export function ReportFormPage() {
   return <ReportFormPageContent />;
 }
@@ -88,6 +93,15 @@ function ReportFormPageContent() {
   const [preparedSubmission, setPreparedSubmission] = useState<PreparedReportSubmission | null>(
     () => storedDraft?.preparedSubmission ?? null
   );
+  // Not null while the city has not confirmed the report: until then the resident waits for its e-mail.
+  const [retryNotBefore, setRetryNotBefore] = useState<number | null>(
+    () => storedDraft?.submissionRetryNotBefore ?? null
+  );
+  const retryWaitSeconds = retryNotBefore === null
+    ? 0
+    : Math.max(0, Math.ceil((retryNotBefore - submissionRetryClockNow) / 1000));
+  const awaitingCity = submissionPending && retryNotBefore !== null;
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
@@ -165,7 +179,6 @@ function ReportFormPageContent() {
   const watchedFormValuesJson = JSON.stringify(watchedFormValues);
   const faultType = watchedFormValues.faultType;
   const consent = watchedFormValues.consent;
-  const phoneValue = watchedFormValues.phone ?? '';
   const currentEmail = watchedFormValues.email ?? '';
   const normalizedCurrentEmail = currentEmail.trim().toLowerCase();
   const verificationExpiresIn = verificationExpiresAt === null
@@ -296,6 +309,8 @@ function ReportFormPageContent() {
     setSubmissionPending(false);
     setSubmissionPendingSince(null);
     setPreparedSubmission(null);
+    setRetryNotBefore(null);
+    setSummaryOpen(false);
     clearErrors();
     resetEmailVerification();
     localSubmissionStarted.current = false;
@@ -335,6 +350,13 @@ function ReportFormPageContent() {
       document.removeEventListener('visibilitychange', refreshClock);
     };
   }, [submissionPending, submissionPendingSince]);
+
+  const countingDown = awaitingCity && retryWaitSeconds > 0;
+  useEffect(() => {
+    if (!countingDown) return;
+    const timer = window.setInterval(() => setSubmissionRetryClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [countingDown]);
 
   useEffect(() => {
     if (!hasValidReportTarget || routeDraftId) return;
@@ -702,7 +724,8 @@ function ReportFormPageContent() {
     pending: boolean,
     formValues: ReportFormValues,
     draftStep: 1 | 2 | 3,
-    prepared: PreparedReportSubmission | null = preparedSubmission
+    prepared: PreparedReportSubmission | null = preparedSubmission,
+    notBefore: number | null = null
   ): boolean => {
     if (!routeDraftId || !reportTarget) return false;
     const pendingSince = pending ? submissionPendingSince ?? Date.now() : null;
@@ -714,11 +737,39 @@ function ReportFormPageContent() {
       submissionPending: pending,
       submissionPendingSince: pendingSince,
       submissionRetryBlocked: pending && submissionRetryBlocked,
+      submissionRetryNotBefore: notBefore,
       preparedSubmission: pending ? prepared : null
     });
     setDraftStorageFailed(!saved);
     if (saved) setSubmissionPendingSince(pendingSince);
+    if (!pending) setRetryNotBefore(null);
     return saved;
+  };
+
+  /** Removes everything this browser kept about the report. */
+  const discardDraft = async (draftId: string): Promise<'retryable' | 'manual' | undefined> => {
+    const cleanupMarkerPersisted = markReportAttachmentCleanupPending(draftId);
+    let attachmentCleanupPending = false;
+    try {
+      await removeReportAttachments(draftId);
+      clearReportAttachmentCleanupPending(draftId);
+    } catch {
+      attachmentCleanupPending = true;
+    }
+    const reportDraftRemoved = removeReportDraft(draftId);
+    removeReportVerification(draftId);
+    if (!attachmentCleanupPending) return undefined;
+    return cleanupMarkerPersisted || reportDraftRemoved ? 'retryable' : 'manual';
+  };
+
+  /** The city's e-mail arrived, so the report it did not confirm to us is settled. */
+  const finishConfirmedReport = async () => {
+    if (!routeDraftId) return;
+    const attachmentCleanup = await discardDraft(routeDraftId);
+    navigate('/result', {
+      replace: true,
+      state: { success: true, forwarded: 'sent', attachmentCleanup, locale: preparedSubmission?.locale ?? locale },
+    });
   };
 
   const onSubmit = async (values: ReportFormValues) => {
@@ -734,6 +785,7 @@ function ReportFormPageContent() {
       setSubmissionRetryClockNow(retryNow);
       return;
     }
+    if (submissionPending && retryNotBefore !== null && retryNow < retryNotBefore) return;
     const restoredPreparedSubmission = submissionPending
       ? preparedSubmission ?? readReportDraft(routeDraftId)?.preparedSubmission ?? null
       : null;
@@ -779,13 +831,14 @@ function ReportFormPageContent() {
       ...submittedValues,
       detailDescription: submittedValues.detailDescription?.trim() ?? '',
     };
+    const agreedToForwarding = restoredPreparedSubmission?.forwardingConsent ?? (forwarding && forwardingConsent);
     const formData = buildReportFormData(
       preparedValues,
       filesCheck.data,
       submissionLocale,
       selectedLightPointId!,
       routeDraftId,
-      forwarding && forwardingConsent
+      agreedToForwarding
     );
     if (emailVerificationEnabled && verificationIntentId && verificationToken) {
       formData.set('emailVerificationIntentId', verificationIntentId);
@@ -795,6 +848,7 @@ function ReportFormPageContent() {
     const preparedForRetry: PreparedReportSubmission = {
       formValues: preparedValues,
       locale: submissionLocale,
+      ...(agreedToForwarding ? { forwardingConsent: true } : {}),
     };
     if (!persistSubmissionPending(true, submittedValues, step, preparedForRetry)) {
       localSubmissionStarted.current = false;
@@ -806,19 +860,16 @@ function ReportFormPageContent() {
 
     try {
       const result = await api.sendLocalTestSubmission(formData);
-      const cleanupMarkerPersisted = markReportAttachmentCleanupPending(routeDraftId);
-      let attachmentCleanupPending = false;
-      try {
-        await removeReportAttachments(routeDraftId);
-        clearReportAttachmentCleanupPending(routeDraftId);
-      } catch {
-        attachmentCleanupPending = true;
+      if (result.unconfirmed) {
+        const now = Date.now();
+        const notBefore = now + (result.retryAfterSeconds ?? 0) * 1000;
+        persistSubmissionPending(true, submittedValues, step, preparedForRetry, notBefore);
+        setSubmissionRetryClockNow(now);
+        setRetryNotBefore(notBefore);
+        localSubmissionStarted.current = false;
+        return;
       }
-      const reportDraftRemoved = removeReportDraft(routeDraftId);
-      removeReportVerification(routeDraftId);
-      const attachmentCleanup = attachmentCleanupPending
-        ? cleanupMarkerPersisted || reportDraftRemoved ? 'retryable' : 'manual'
-        : undefined;
+      const attachmentCleanup = await discardDraft(routeDraftId);
       navigate('/result', {
         replace: true,
         state: {
@@ -826,7 +877,7 @@ function ReportFormPageContent() {
           message: result.forwarded
             ? 'The report was sent to AUSEMIO.'
             : 'Local metadata history was updated; nothing was sent to AUSEMIO.',
-          forwarded: result.forwarded ? 'sent' : forwarding && result.duplicate ? 'repeat' : undefined,
+          forwarded: result.forwarded ? 'sent' : (forwarding || awaitingCity) && result.duplicate ? 'repeat' : undefined,
           status: result.status,
           alreadyRecorded: result.duplicate === true,
           attachmentCleanup,
@@ -896,6 +947,13 @@ function ReportFormPageContent() {
     }
   };
 
+  /** Without e-mail verification there is no third step, so the summary opens over the form. */
+  const reviewOrSubmit = (values: ReportFormValues) => {
+    if (submissionPending || step !== 2 || emailVerificationEnabled !== false) return onSubmit(values);
+    setSubmitError(null);
+    setSummaryOpen(true);
+  };
+
   /** Step 2 can be opened by its address; the fields that are missing are then on step 1. */
   const showStepWithErrors = (invalid: FieldErrors<ReportFormValues>) => {
     const firstMissing = (['faultType', 'otherFaultText', 'phone'] as const).find((field) => invalid[field]);
@@ -908,6 +966,12 @@ function ReportFormPageContent() {
     return null;
   }
 
+  const summary = {
+    messages,
+    values: watchedFormValues,
+    lamp: lamp?.inventoryNumber ?? `#${selectedLightPointId}`,
+    fileNames: selectedFiles.map((file) => file.name),
+  };
   const detailRegistration = register('detailDescription');
   const faultTypeRegistration = register('faultType');
   const phoneRegistration = register('phone');
@@ -926,7 +990,7 @@ function ReportFormPageContent() {
         </p>
       </header>
 
-      <form className={styles.form} onSubmit={handleSubmit(onSubmit, showStepWithErrors)} noValidate>
+      <form className={styles.form} onSubmit={handleSubmit(reviewOrSubmit, showStepWithErrors)} noValidate>
         <fieldset className={styles.submissionFields} disabled={isSubmitting || submissionPending}>
         {hasValidationErrors && (
           <p className={styles.errorSummary} role="alert" aria-live="assertive" aria-atomic="true">
@@ -1217,7 +1281,14 @@ function ReportFormPageContent() {
         )}
         </fieldset>
 
-        {submissionPending && !isSubmitting && (
+        {awaitingCity && !isSubmitting && (
+          <section className={styles.awaitingCity} role="status">
+            <h2>{t.unconfirmedTitle}</h2>
+            <p>{(retryWaitSeconds > 0 ? t.unconfirmedWaiting : t.unconfirmedRepeat)(preparedSubmission?.formValues.email ?? currentEmail)}</p>
+          </section>
+        )}
+
+        {submissionPending && !awaitingCity && !isSubmitting && (
           <p className={styles.error} role="alert">
             {submissionRetryUnavailable ? t.submissionRetryUnavailable : t.submissionRetryPending}
           </p>
@@ -1232,11 +1303,7 @@ function ReportFormPageContent() {
         {step === 3 && emailVerificationEnabled === true && (
           <fieldset className={styles.fieldset}>
             <legend>{t.reviewTitle}</legend>
-            <dl className={styles.reviewList}>
-              <div><dt>{t.reviewEmail}</dt><dd>{submissionPending ? currentEmail : verificationEmail}</dd></div>
-              <div><dt>{t.reviewLocation}</dt><dd>{lamp?.inventoryNumber ?? `#${selectedLightPointId}`}</dd></div>
-              <div><dt>{t.reviewPhone}</dt><dd>{phoneValue}</dd></div>
-            </dl>
+            <ReportSummary {...summary} emailLabel={t.reviewEmail} />
             <p className={styles.hint}>{t.reviewFinalHint}</p>
             {verificationExpiresIn === 0 && (
               <p className={styles.error} role="alert">{t.emailVerificationExpired}</p>
@@ -1292,7 +1359,7 @@ function ReportFormPageContent() {
                 className={styles.button}
                 disabled={isSubmitting || !consent || !attachmentsReady || attachmentRestoreFailed}
               >
-                {isSubmitting ? t.submitting : t.submit}
+                {isSubmitting ? t.submitting : t.emailVerificationContinue}
               </button>
             )}
             {!submissionPending && step === 3 && emailVerificationEnabled === true && (
@@ -1304,17 +1371,38 @@ function ReportFormPageContent() {
                 {isSubmitting ? t.submitting : t.submit}
               </button>
             )}
+            {awaitingCity && (
+              <button
+                type="button"
+                className={styles.buttonSecondary}
+                onClick={() => void finishConfirmedReport()}
+                disabled={isSubmitting}
+              >
+                {t.unconfirmedArrived}
+              </button>
+            )}
             {submissionPending && (
               <button
                 type="submit"
                 className={styles.button}
-                disabled={isSubmitting || submissionRetryUnavailable || !consent || !attachmentsReady || attachmentRestoreFailed}
+                disabled={isSubmitting || countingDown || submissionRetryUnavailable || !consent || !attachmentsReady || attachmentRestoreFailed}
               >
-                {isSubmitting ? t.submitting : t.retrySubmission}
+                {isSubmitting ? t.submitting : countingDown ? t.unconfirmedRetryIn(formatWait(retryWaitSeconds)) : awaitingCity ? t.unconfirmedRetry : t.retrySubmission}
               </button>
             )}
           </div>
         </div>
+        {summaryOpen && (
+          <ReportSummaryDialog
+            {...summary}
+            emailLabel={t.emailLabel}
+            onEdit={() => setSummaryOpen(false)}
+            onSend={() => {
+              setSummaryOpen(false);
+              void handleSubmit(onSubmit, showStepWithErrors)();
+            }}
+          />
+        )}
       </form>
     </section>
   );
