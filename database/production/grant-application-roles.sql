@@ -100,9 +100,13 @@ BEGIN
   END IF;
   IF to_regclass('public.admins') IS NOT NULL THEN
     REVOKE SELECT (id, username, password_hash, full_name, is_active) ON TABLE public.admins FROM lighting_runtime;
+    REVOKE INSERT (username, password_hash, full_name, is_active) ON TABLE public.admins FROM lighting_runtime;
     REVOKE SELECT (id) ON TABLE public.admins FROM lighting_bootstrap;
     REVOKE INSERT (username, password_hash, full_name) ON TABLE public.admins FROM lighting_bootstrap;
     GRANT SELECT (id, username, password_hash, full_name, is_active) ON TABLE public.admins TO lighting_runtime;
+    -- A signed-in administrator may add another one; changing and removing accounts stays forbidden.
+    GRANT INSERT (username, password_hash, full_name, is_active) ON TABLE public.admins TO lighting_runtime;
+    GRANT USAGE ON SEQUENCE public.admins_id_seq TO lighting_runtime;
     GRANT SELECT (id) ON TABLE public.admins TO lighting_bootstrap;
     GRANT INSERT (username, password_hash, full_name) ON TABLE public.admins TO lighting_bootstrap;
     GRANT USAGE ON SEQUENCE public.admins_id_seq TO lighting_bootstrap;
