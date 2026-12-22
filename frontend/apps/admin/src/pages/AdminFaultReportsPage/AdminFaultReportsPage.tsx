@@ -4,18 +4,11 @@ import { adminApi } from '@admin/services/adminApi';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
 import { AdminPagination } from '@admin/components/AdminPagination/AdminPagination';
-import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
-import { faultTypeLabel } from '@admin/utils/faultTypeLabels';
+import { ReportsTable } from '@admin/components/ReportsTable/ReportsTable';
 import { ReportsByLampPanel } from '@admin/components/ReportsByLampPanel/ReportsByLampPanel';
 import { normalizePageParam, readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
-
-function targetLabel(row: FaultReportHistoryRow): string {
-  if (row.light_point_id !== null) return `Svietidlo #${row.light_point_id}`;
-  if (row.latitude !== null && row.longitude !== null) return `${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}`;
-  return 'Miesto zadané ručne';
-}
 
 export function AdminFaultReportsPage() {
   const [items, setItems] = useState<FaultReportHistoryRow[]>([]);
@@ -49,30 +42,16 @@ export function AdminFaultReportsPage() {
 
   return (
     <section className={styles.page}>
-      <header className={styles.header}><h1 className={styles.heading}>Hlásenia porúch</h1></header>
-      <p className={styles.muted}>
-        História obsahuje prevádzkové údaje a automatické poznámky pre operátora. Kontaktné údaje a pôvodný opis sa neukladajú.
-      </p>
+      <header className={styles.header}><div>
+        <h1 className={styles.heading}>Hlásenia porúch</h1>
+        <p className={styles.muted}>Kontaktné údaje a opis od obyvateľa sa neukladajú.</p>
+      </div></header>
       <ReportsByLampPanel />
       <h2 className={styles.sectionTitle}>Všetky hlásenia</h2>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {busy && <p role="status">Načítavam hlásenia…</p>}
-      {!busy && !error && items.length === 0 && <p>Nie sú evidované žiadne hlásenia.</p>}
-      {!busy && !error && items.length > 0 && (
-        <div className={styles.tableWrap}>
-          <table className={`${styles.table} ${styles.stackTable}`}>
-            <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámka pre operátora</th></tr></thead>
-            <tbody>{items.map((row) => (
-              <tr key={row.id}>
-                <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
-                <td data-label="Miesto">{targetLabel(row)}</td>
-                <td data-label="Typ">{faultTypeLabel(row.fault_type_code)}</td>
-                <td data-label="Poznámka pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      )}
+      {!busy && !error && items.length === 0 && <p className={styles.emptyState}>Nie sú evidované žiadne hlásenia.</p>}
+      {!busy && !error && items.length > 0 && <ReportsTable rows={items} />}
       <AdminPagination
         page={page}
         totalPages={totalPages}

@@ -30,16 +30,18 @@ export function SortableColumnHeader({
   };
 
   return (
-    <div className={styles.header}>
-      <button type="button" className={styles.label} onClick={handleLabelClick} disabled={disabled} aria-pressed={isActive} aria-label={`Zoradiť podľa ${label}${isActive ? sortOrder === 'asc' ? ', aktuálne vzostupne' : ', aktuálne zostupne' : ''}`}>
-        {label}
-      </button>
-      <button type="button" className={isActive ? styles.sortButtonActive : styles.sortButton}
-        onClick={handleLabelClick} disabled={disabled} aria-pressed={isActive}
-        aria-label={isActive ? `Zmeniť zoradenie ${label} na ${sortOrder === 'asc' ? 'zostupné' : 'vzostupné'}` : `Zoradiť podľa ${label}, vzostupne`}
-        title={isActive ? (sortOrder === 'asc' ? 'Vzostupne' : 'Zostupne') : 'Bez zoradenia'}>
+    <button
+      type="button"
+      className={styles.label}
+      onClick={handleLabelClick}
+      disabled={disabled}
+      aria-pressed={isActive}
+      aria-label={isActive ? `Zmeniť zoradenie ${label} na ${sortOrder === 'asc' ? 'zostupné' : 'vzostupné'}` : `Zoradiť podľa ${label}, vzostupne`}
+    >
+      {label}
+      <span aria-hidden="true" className={isActive ? styles.arrowActive : styles.arrow}>
         {isActive ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-      </button>
-    </div>
+      </span>
+    </button>
   );
 }

@@ -8,17 +8,21 @@
 }
 
 .metric {
-  min-height: 8rem;
+  min-height: 6.5rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-top: 3px solid var(--color-primary);
   border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
 }
+.metric:hover { background: var(--color-hover-bg); }
+.metric:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
 .metricLabel { color: var(--color-muted); font-size: 0.9rem; }
 .metric strong { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: 650; line-height: 1; }
@@ -48,7 +52,7 @@
 
 @media (max-width: 34rem) {
   .metrics { grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
-  .metric { min-height: 7rem; padding: var(--space-md); }
+  .metric { min-height: 6rem; padding: var(--space-md); }
   .metric strong { font-size: 1.65rem; }
   .activityHeader { align-items: start; flex-direction: column; }
 }

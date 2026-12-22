@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AdminLogsPage } from '@admin/pages/AdminLogsPage/AdminLogsPage';
 
 const { api } = vi.hoisted(() => ({ api: {
-  getActivityLogs: vi.fn(), getInventoryAuditLogs: vi.fn(), getImportBatches: vi.fn(),
+  getActivityLogs: vi.fn(), getInventoryAuditLogs: vi.fn(), getImportBatches: vi.fn(), getIntegrationLogs: vi.fn(),
   getImportRows: vi.fn(), createAdminAccount: vi.fn(),
 } }));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
@@ -24,6 +24,7 @@ beforeEach(() => {
     api.getInventoryAuditLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
     api.getImportBatches.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
     api.getImportRows.mockResolvedValue({ items: [], nextCursor: null });
+    api.getIntegrationLogs.mockResolvedValue([]);
     api.createAdminAccount.mockResolvedValue({ id: 9, username: 'newadmin', fullName: null });
   });
 
@@ -72,18 +73,37 @@ beforeEach(() => {
     await waitFor(() => expect(api.getImportRows).toHaveBeenCalledWith(48, { limit: 25, cursor: 25 }));
   });
 
+  it('shows which reports the city took and why others failed', async () => {
+    const entry = { reference_code: null, integration_type: 'ausemio-live', created_at: '2026-10-30T10:00:00Z' };
+    api.getIntegrationLogs.mockResolvedValue([
+      { ...entry, id: 2, status: 'failed', error_message: 'HTTP 422' }, { ...entry, id: 1, status: 'sent', error_message: null },
+    ]);
+    renderLogs('/panel-svietidla/logs?tab=forwarding');
+    expect((await screen.findByText('Neodoslané')).closest('tr')?.textContent).toContain('HTTP 422');
+    expect(screen.getByText('Odoslané')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Stránkovanie' })).toBeNull();
+  });
+
+  it('narrows the rows of an import to one outcome, from the first page', async () => {
+    api.getImportRows.mockResolvedValue({ items: [{ source_row_number: 9, inventory_number: 'LP-9', outcome: 'failed', entity_id: null, reason_code: null, safe_reason: 'Chýba šírka' }], nextCursor: null });
+    renderLogs('/panel-svietidla/logs?tab=imports&batch=48&batchCursor=25');
+    await screen.findByText('Chýba šírka');
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Zobraziť' }), 'failed');
+    await waitFor(() => expect(api.getImportRows).toHaveBeenLastCalledWith(48, { limit: 25, cursor: 0, outcome: 'failed' }));
+  });
+
   it('moves the selected tab with arrow and Home/End keyboard controls', async () => {
     renderLogs();
     const activityTab = screen.getByRole('tab', { name: 'Admin aktivity' });
     fireEvent.keyDown(activityTab, { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'Zmeny inventára' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Zmeny inventára' }), { key: 'End' });
-    expect(screen.getByRole('tab', { name: 'Importy' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Importy' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Odoslané do AUSEMIO' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Odoslané do AUSEMIO' }), { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'Admin aktivity' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Admin aktivity' }), { key: 'ArrowLeft' });
-    expect(screen.getByRole('tab', { name: 'Importy' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Importy' }), { key: 'Home' });
+    expect(screen.getByRole('tab', { name: 'Odoslané do AUSEMIO' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Odoslané do AUSEMIO' }), { key: 'Home' });
     expect(screen.getByRole('tab', { name: 'Admin aktivity' }).getAttribute('aria-selected')).toBe('true');
   });
 

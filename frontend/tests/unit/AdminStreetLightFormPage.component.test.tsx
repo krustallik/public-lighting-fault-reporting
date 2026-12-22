@@ -37,7 +37,7 @@ function renderForm(path = '/panel-svietidla/street-lights/new') {
 }
 
 async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText('Inventárne číslo *'), 'SYN-NEW-1');
+  await user.type(screen.getByLabelText('Číslo stožiara *'), 'SYN-NEW-1');
   await user.clear(screen.getByLabelText('Zemepisná šírka *'));
   await user.type(screen.getByLabelText('Zemepisná šírka *'), '48.7164');
   await user.clear(screen.getByLabelText('Zemepisná dĺžka *'));
@@ -55,7 +55,7 @@ describe('AdminStreetLightFormPage', () => {
     const user = userEvent.setup();
     renderForm();
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
-    expect(await screen.findByText('Inventárne číslo je povinné')).toBeTruthy();
+    expect(await screen.findByText('Zadajte číslo stožiara')).toBeTruthy();
     expect(screen.getAllByText('Zadajte platnú zemepisnú šírku').length).toBe(1);
     expect(screen.getAllByText('Zadajte platnú zemepisnú dĺžku').length).toBe(1);
     expect(api.createStreetLight).not.toHaveBeenCalled();
@@ -76,7 +76,7 @@ describe('AdminStreetLightFormPage', () => {
 
   it('offers only the lamp ID and the two coordinates', async () => {
     renderForm();
-    expect(screen.getByLabelText('Inventárne číslo *')).toBeTruthy();
+    expect(screen.getByLabelText('Číslo stožiara *')).toBeTruthy();
     expect(screen.getByLabelText('Zemepisná šírka *')).toBeTruthy();
     expect(screen.getByLabelText('Zemepisná dĺžka *')).toBeTruthy();
     for (const removed of ['Externé ID (nepovinné)', 'Adresa / ulica', 'Okres / lokalita', 'Typ svietidla', 'Technický stav']) {
@@ -88,10 +88,10 @@ describe('AdminStreetLightFormPage', () => {
   it('loads an inventory record and saves edits', async () => {
     const user = userEvent.setup();
     renderForm('/panel-svietidla/street-lights/19/edit');
-    expect((await screen.findByLabelText('Inventárne číslo *') as HTMLInputElement).value).toBe('SYN-LP-19');
+    expect((await screen.findByLabelText('Číslo stožiara *') as HTMLInputElement).value).toBe('SYN-LP-19');
     expect((screen.getByLabelText('Zemepisná šírka *') as HTMLInputElement).value).toBe('48.7164');
-    await user.clear(screen.getByLabelText('Inventárne číslo *'));
-    await user.type(screen.getByLabelText('Inventárne číslo *'), 'SYN-LP-19-EDIT');
+    await user.clear(screen.getByLabelText('Číslo stožiara *'));
+    await user.type(screen.getByLabelText('Číslo stožiara *'), 'SYN-LP-19-EDIT');
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
     await waitFor(() => expect(api.updateStreetLight).toHaveBeenCalledWith(19, {
@@ -121,7 +121,7 @@ describe('AdminStreetLightFormPage', () => {
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
     expect(await screen.findByText(message)).toBeTruthy();
-    expect(screen.getByLabelText('Inventárne číslo *')).toBeTruthy();
+    expect(screen.getByLabelText('Číslo stožiara *')).toBeTruthy();
     expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/panel-svietidla/street-lights/new');
   });
 });

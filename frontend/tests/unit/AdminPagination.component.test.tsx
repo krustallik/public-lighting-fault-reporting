@@ -28,6 +28,6 @@ describe('AdminPagination', () => {
     expect(screen.getByText('Strana 1 z 1 · 0 záznamov')).toBeTruthy();
 
     rerender(<AdminPagination page={1} totalPages={1} totalRecords={1} onPageChange={vi.fn()} />);
-    expect(screen.getByText('Strana 1 z 1 · 1 záznamov')).toBeTruthy();
+    expect(screen.getByText('Strana 1 z 1 · 1 záznam')).toBeTruthy();
   });
 });

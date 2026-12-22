@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { adminPath } from '@admin/config/adminRoutes';
 import { useAdminAuth } from '@admin/context/AdminAuthContext';
 import { useAusemioForwarding } from '@admin/hooks/useAusemioForwarding';
@@ -10,7 +10,7 @@ const links = [
   { to: adminPath(), label: 'Prehľad', end: true },
   { to: adminPath('street-lights'), label: 'Svetelné body' },
   { to: adminPath('reports'), label: 'Hlásenia porúch', end: true },
-  { to: adminPath('logs'), label: 'Logy', end: true },
+  { to: adminPath('logs'), label: 'Záznamy', end: true },
 ];
 
 export function AdminLayout() {
@@ -18,11 +18,15 @@ export function AdminLayout() {
   const [theme, chooseTheme] = useAdminTheme();
   const { setting: forwarding } = useAusemioForwarding();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname, search } = useLocation();
 
   const handleLogout = async () => {
     await logout();
     window.location.assign(adminPath('login'));
   };
+
+  // Without its last slash the start page would not be marked in the navigation.
+  if (`${pathname}/` === adminPath()) return <Navigate to={`${adminPath()}${search}`} replace />;
 
   return (
     <div className={styles.wrapper}>
@@ -35,7 +39,7 @@ export function AdminLayout() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {menuOpen ? 'Zavrieť menu' : 'Menu'}
+            {menuOpen ? 'Zavrieť' : 'Menu'}
           </button>
           <nav id="admin-primary-navigation" className={`${styles.nav} ${menuOpen ? styles.navOpen : ''}`} aria-label="Hlavná navigácia">
           {links.map(({ to, label, end }) => (

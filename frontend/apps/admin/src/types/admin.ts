@@ -201,6 +201,8 @@ export interface FaultReportHistoryRow {
   service_code: 2;
   fault_type_code: string | null;
   light_point_id: number | null;
+  /** Null once the lamp is deleted. */
+  inventory_number: string | null;
   latitude: number | null;
   longitude: number | null;
   automatic_notes: string[];

@@ -16,6 +16,7 @@ export function AdminStreetLightFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(!isEdit);
 
   const {
     register,
@@ -42,6 +43,7 @@ export function AdminStreetLightFormPage() {
           latitude: Number(row.latitude),
           longitude: Number(row.longitude),
         });
+        setLoaded(true);
       })
       .catch((err) =>
         setLoadError(err instanceof Error ? err.message : 'Načítanie zlyhalo')
@@ -65,8 +67,14 @@ export function AdminStreetLightFormPage() {
   };
 
   if (loadError) {
-    return <p className={styles.error}>{loadError}</p>;
+    return (
+      <section className={styles.page}>
+        <p className={styles.error} role="alert">{loadError}</p>
+        <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>Späť na zoznam</Link>
+      </section>
+    );
   }
+  if (!loaded) return <p role="status">Načítavam…</p>;
 
   return (
     <section className={styles.page}>
@@ -81,26 +89,26 @@ export function AdminStreetLightFormPage() {
 
       <form className={`${styles.card} ${styles.form}`} onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className={styles.field}>
-          <label htmlFor="inventoryNumber">Inventárne číslo *</label>
-          <input id="inventoryNumber" {...register('inventoryNumber')} />
+          <label htmlFor="inventoryNumber">Číslo stožiara *</label>
+          <input id="inventoryNumber" aria-invalid={Boolean(errors.inventoryNumber)} aria-describedby={errors.inventoryNumber ? 'inventoryNumber-error' : undefined} {...register('inventoryNumber')} />
           {errors.inventoryNumber && (
-            <span className={styles.error}>{errors.inventoryNumber.message}</span>
+            <span id="inventoryNumber-error" className={styles.error}>{errors.inventoryNumber.message}</span>
           )}
         </div>
 
         <div className={styles.field}>
           <label htmlFor="latitude">Zemepisná šírka *</label>
-          <input id="latitude" type="number" step="any" {...register('latitude')} />
-          {errors.latitude && <span className={styles.error}>{errors.latitude.message}</span>}
+          <input id="latitude" type="number" step="any" aria-invalid={Boolean(errors.latitude)} aria-describedby={errors.latitude ? 'latitude-error' : undefined} {...register('latitude')} />
+          {errors.latitude && <span id="latitude-error" className={styles.error}>{errors.latitude.message}</span>}
         </div>
 
         <div className={styles.field}>
           <label htmlFor="longitude">Zemepisná dĺžka *</label>
-          <input id="longitude" type="number" step="any" {...register('longitude')} />
-          {errors.longitude && <span className={styles.error}>{errors.longitude.message}</span>}
+          <input id="longitude" type="number" step="any" aria-invalid={Boolean(errors.longitude)} aria-describedby={errors.longitude ? 'longitude-error' : undefined} {...register('longitude')} />
+          {errors.longitude && <span id="longitude-error" className={styles.error}>{errors.longitude.message}</span>}
         </div>
 
-        {errors.root && <p className={styles.error}>{errors.root.message}</p>}
+        {errors.root && <p className={styles.error} role="alert">{errors.root.message}</p>}
 
         <button type="submit" className={styles.button} disabled={isSubmitting}>
           {isSubmitting ? 'Ukladám…' : 'Uložiť'}

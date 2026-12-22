@@ -24,10 +24,10 @@ describe('AdminDashboardPage', () => {
     render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
 
     expect(screen.getByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Svetelné body' }).getAttribute('href')).toBe('/panel-svietidla/street-lights');
+    expect((await screen.findByRole('link', { name: /^Svetelné body/ })).getAttribute('href')).toBe('/panel-svietidla/street-lights');
     expect(screen.queryByRole('link', { name: 'Import údajov' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Štatistiky hlásení' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Hlásenia porúch' }).getAttribute('href')).toBe('/panel-svietidla/reports');
+    expect(screen.getByRole('link', { name: /^Hlásenia za 24 hodín/ }).getAttribute('href')).toBe('/panel-svietidla/reports');
     await waitFor(() => expect(screen.getByText('255')).toBeTruthy());
     expect(screen.getByText('Zatiaľ bez hlásení')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Export/ })).toBeTruthy();
@@ -39,12 +39,13 @@ describe('AdminDashboardPage', () => {
     const row = (overrides: Partial<FaultReportHistoryRow>): FaultReportHistoryRow => ({
       id: crypto.randomUUID(), submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
       fault_type_code: 'Q1',
-      light_point_id: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
+      light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
     });
     getDashboardOverview.mockResolvedValueOnce({
       inventoryTotal: 3, reports24h: 1, reports7d: 2, reports30d: 3,
       recent: [
-        row({ id: 'history-light', light_point_id: 269 }),
+        row({ id: 'history-light', light_point_id: 269, inventory_number: '20557' }),
+        row({ id: 'history-deleted', light_point_id: 270 }),
         row({ id: 'history-coordinates', latitude: 48.123456, longitude: 21.987654, fault_type_code: null }),
         row({ id: 'history-manual', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
       ],
@@ -52,7 +53,8 @@ describe('AdminDashboardPage', () => {
 
     render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
 
-    expect(await screen.findByText('Evidovaný bod #269')).toBeTruthy();
+    expect((await screen.findByRole('link', { name: '20557' })).getAttribute('href')).toBe('/panel-svietidla/street-lights/269');
+    expect(screen.getByText('Odstránený bod (ID 270)')).toBeTruthy();
     expect(screen.getByText('48.12346, 21.98765')).toBeTruthy();
     expect(screen.getByText('Miesto zadané ručne')).toBeTruthy();
     expect(screen.getByText('Predchádzajúce hlásenie: 1.')).toBeTruthy();

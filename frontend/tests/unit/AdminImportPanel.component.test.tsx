@@ -98,11 +98,11 @@ describe('AdminImportPanel', () => {
     const user = userEvent.setup();
     renderImport('/panel-svietidla/?preview=preview-1');
     expect(await screen.findByRole('heading', { name: 'Náhľad: points.csv' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Inventárne č., vzostupne' }));
+    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledWith('preview-1', 1, 25, 'inventoryNumber', 'asc'));
 
     api.getImportPreviewRows.mockRejectedValueOnce(new Error('preview_expired'));
-    await user.click(screen.getByRole('button', { name: 'Zmeniť zoradenie Inventárne č. na zostupné' }));
+    await user.click(screen.getByRole('button', { name: 'Zmeniť zoradenie Číslo stožiara na zostupné' }));
     expect(await screen.findByText('preview_expired')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Náhľad: points.csv' })).toBeTruthy();
   });
@@ -130,7 +130,7 @@ describe('AdminImportPanel', () => {
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'pasport.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
 
-    expect(await screen.findByText(/Nezmenené: 3/)).toBeTruthy();
+    expect((await screen.findByText('Nezmenené')).textContent?.startsWith('3')).toBeTruthy();
     expect(screen.getByText('Nezmenený')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('Nie je čo importovať');
     expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(true);
@@ -145,7 +145,7 @@ describe('AdminImportPanel', () => {
     renderImport();
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'pasport.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
-    await screen.findByText(/Na aktualizáciu: 2/);
+    expect((await screen.findByText('Na aktualizáciu')).textContent).toBe('2Na aktualizáciu');
     expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('checkbox'));
     expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(false);
@@ -155,7 +155,7 @@ describe('AdminImportPanel', () => {
     const user = userEvent.setup();
     renderImport();
     expect(screen.getByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
-    expect(screen.getByText(/inventárne číslo a dve súradnice/)).toBeTruthy();
+    expect(screen.getByText(/číslo stožiara a súradnice/)).toBeTruthy();
     expect(screen.queryByText(/cislo___04/)).toBeNull();
     expect(screen.getByText('Vyberte alebo pretiahnite súbor')).toBeTruthy();
 

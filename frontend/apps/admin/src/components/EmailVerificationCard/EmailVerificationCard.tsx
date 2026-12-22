@@ -36,7 +36,8 @@ export function EmailVerificationCard() {
   };
 
   return (
-    <section className={styles.card}>
+    <section className={`${styles.card} ${styles.settingCard}`} aria-labelledby="email-verification-heading">
+      <h2 id="email-verification-heading">Overenie e-mailu</h2>
       {verification && (
         <label
           className={styles.checkboxRow}
@@ -50,6 +51,9 @@ export function EmailVerificationCard() {
           />
           <span>Overovať e-mail jednorazovým kódom pred odoslaním hlásenia</span>
         </label>
+      )}
+      {verification && !verification.enabled && !verification.resendConfigured && (
+        <p className={styles.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
       )}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {!verification && !loadFailed && <p>Načítavam…</p>}

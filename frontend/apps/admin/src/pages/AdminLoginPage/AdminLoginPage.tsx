@@ -8,6 +8,14 @@ import { adminLoginSchema, type AdminLoginValues } from '@admin/schemas/adminSch
 import { safeAdminReturnPath } from '@admin/utils/safeAdminReturnPath';
 import styles from './AdminLoginPage.module.css';
 
+/** Only a refused password may be called one; anything else would send the operator looking for a typo. */
+function loginErrorMessage(error: unknown): string {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 429) return 'Priveľa pokusov o prihlásenie. Skúste to znova o 15 minút.';
+  if (status === undefined || status >= 500) return 'Server neodpovedá. Skúste to znova o chvíľu.';
+  return 'Neplatné prihlasovacie údaje';
+}
+
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,24 +45,22 @@ export function AdminLoginPage() {
     try {
       await login(values.username, values.password);
       navigate(from, { replace: true });
-    } catch {
-      setError('root', { message: 'Neplatné prihlasovacie údaje' });
+    } catch (error) {
+      setError('root', { message: loginErrorMessage(error) });
     }
   };
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.heading}>Admin prihlásenie</h2>
-      <p className={styles.note}>
-        Autentifikácia cez HTTP-only cookies (access + refresh token).
-      </p>
+      <h1 className={styles.heading}>Admin prihlásenie</h1>
+      <p className={styles.note}>Správa verejného osvetlenia</p>
 
       <form className={styles.form} onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className={styles.field}>
           <label htmlFor="username">Používateľské meno</label>
-          <input id="username" type="text" autoComplete="username" {...register('username')} />
+          <input id="username" type="text" autoComplete="username" aria-invalid={Boolean(errors.username)} aria-describedby={errors.username ? 'username-error' : undefined} {...register('username')} />
           {errors.username && (
-            <span className={styles.error}>{errors.username.message}</span>
+            <span id="username-error" className={styles.error}>{errors.username.message}</span>
           )}
         </div>
 
@@ -64,14 +70,16 @@ export function AdminLoginPage() {
             id="password"
             type="password"
             autoComplete="current-password"
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? 'password-error' : undefined}
             {...register('password')}
           />
           {errors.password && (
-            <span className={styles.error}>{errors.password.message}</span>
+            <span id="password-error" className={styles.error}>{errors.password.message}</span>
           )}
         </div>
 
-        {errors.root && <p className={styles.error}>{errors.root.message}</p>}
+        {errors.root && <p className={styles.error} role="alert">{errors.root.message}</p>}
 
         <button type="submit" className={styles.button} disabled={isSubmitting}>
           {isSubmitting ? 'Prihlasujem…' : 'Prihlásiť sa'}

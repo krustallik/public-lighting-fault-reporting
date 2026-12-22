@@ -47,7 +47,7 @@ export function ReportsByLampPanel() {
         <div>
           <h2 id="by-lamp-heading">Svetelné body s hláseniami</h2>
           <p className={styles.muted}>
-            Najviac {LIMIT} svetelných bodov s najväčším počtom hlásení za zvolené obdobie. Všetky body nájdete v sekcii Svetelné body.
+            {LIMIT} bodov s najväčším počtom hlásení za zvolené obdobie.
           </p>
         </div>
         <label className={styles.toolbarField}>
@@ -64,13 +64,12 @@ export function ReportsByLampPanel() {
       {!error && !loading && rows.length > 0 && (
         <div className={styles.tableWrap}>
           <table className={`${styles.table} ${styles.stackTable}`}>
-            <thead><tr><th>Svetelný bod</th><th>Hlásenia</th><th>Posledné hlásenie</th><th>Detail</th></tr></thead>
+            <thead><tr><th>Svetelný bod</th><th>Hlásenia</th><th>Posledné hlásenie</th></tr></thead>
             <tbody>{rows.map((row) => (
               <tr key={row.id}>
-                <td data-label="Svetelný bod">{row.inventoryNumber}</td>
+                <td data-label="Svetelný bod"><Link to={adminPath('street-lights', row.id)}>{row.inventoryNumber}</Link></td>
                 <td data-label="Hlásenia">{row.reportCount}</td>
                 <td data-label="Posledné hlásenie">{row.lastReport ? formatOperatorDateTime(row.lastReport) : '—'}</td>
-                <td data-label="Detail"><Link to={adminPath('street-lights', row.id)}>Otvoriť</Link></td>
               </tr>
             ))}</tbody>
           </table>

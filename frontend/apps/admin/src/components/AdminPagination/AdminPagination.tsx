@@ -1,5 +1,10 @@
 import styles from '@admin/styles/adminShared.module.css';
 
+function recordCount(count: number): string {
+  const word = count === 1 ? 'záznam' : count >= 2 && count <= 4 ? 'záznamy' : 'záznamov';
+  return `${count.toLocaleString('sk-SK')} ${word}`;
+}
+
 interface AdminPaginationProps {
   page: number;
   totalPages: number;
@@ -25,7 +30,7 @@ export function AdminPagination({ page, totalPages, totalRecords, disabled = fal
       ))}
       <button type="button" className={styles.buttonSecondary} aria-label="Ďalšia strana" disabled={disabled || safePage >= safeTotalPages} onClick={() => onPageChange(safePage + 1)}>›</button>
       <button type="button" className={styles.buttonSecondary} aria-label="Posledná strana" disabled={disabled || safePage >= safeTotalPages} onClick={() => onPageChange(safeTotalPages)}>»</button>
-      <span aria-live="polite">Strana {safePage} z {safeTotalPages} · {totalRecords} záznamov</span>
+      <span aria-live="polite">Strana {safePage} z {safeTotalPages} · {recordCount(totalRecords)}</span>
     </nav>
   );
 }

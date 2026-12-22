@@ -17,7 +17,7 @@ function report(overrides: Partial<FaultReportHistoryRow> = {}): FaultReportHist
   return {
     id: 'report-default', submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
     fault_type_code: 'Q1',
-    light_point_id: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
+    light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
   };
 }
 
@@ -66,7 +66,7 @@ describe('AdminFaultReportsPage', () => {
     const lampRow = (await screen.findByText('20557')).closest('tr')!;
     expect(lampRow.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('3');
     expect(screen.queryByText('20558')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Otvoriť' }).getAttribute('href')).toContain('/street-lights/7');
+    expect(screen.getByRole('link', { name: '20557' }).getAttribute('href')).toContain('/street-lights/7');
 
     listStreetLights.mockResolvedValue({ items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie' }), '7d');
@@ -78,7 +78,7 @@ describe('AdminFaultReportsPage', () => {
     getFaultReportHistory.mockResolvedValueOnce({
       total: 4,
       items: [
-        report({ id: 'light', light_point_id: 269, latitude: 48.7164, longitude: 21.2611 }),
+        report({ id: 'light', light_point_id: 269, inventory_number: '20557', latitude: 48.7164, longitude: 21.2611 }),
         report({ id: 'legacy-manual', fault_type_code: null }),
         report({ id: 'legacy-coordinates', latitude: 48.123456, longitude: 21.987654, automatic_notes: ['Len pre tento bod.'] }),
         report({ id: 'legacy-custom', latitude: 48.5, longitude: 21.25 }),
@@ -86,7 +86,7 @@ describe('AdminFaultReportsPage', () => {
     });
     renderReports();
 
-    expect(await screen.findByText('Svietidlo #269')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '20557' })).toBeTruthy();
     expect(screen.getByText('Miesto zadané ručne')).toBeTruthy();
     expect(screen.getByText('48.12346, 21.98765')).toBeTruthy();
     expect(screen.getByText('48.50000, 21.25000')).toBeTruthy();

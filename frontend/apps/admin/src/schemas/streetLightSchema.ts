@@ -11,7 +11,7 @@ function coordinateSchema(label: string, minimum: number, maximum: number) {
 }
 
 export const streetLightSchema = z.object({
-  inventoryNumber: z.string().trim().min(1, 'Inventárne číslo je povinné'),
+  inventoryNumber: z.string().trim().min(1, 'Zadajte číslo stožiara'),
   latitude: coordinateSchema('šírku', -90, 90),
   longitude: coordinateSchema('dĺžku', -180, 180),
 });

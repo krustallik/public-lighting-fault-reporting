@@ -1,31 +1,20 @@
-.header { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.75rem;
   padding: 0;
-  border: 0;
-  background: transparent;
   color: inherit;
+  background: transparent;
+  border: 0;
   font: inherit;
   font-weight: 600;
-  cursor: pointer;
   text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .label:hover { color: var(--color-primary); }
-.sortButton {
-  display: inline-grid;
-  place-items: center;
-  width: 1.45rem;
-  height: 1.45rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-muted);
-  cursor: pointer;
-  font-family: system-ui, sans-serif;
-  font-size: 1rem;
-  line-height: 1;
-}
-.sortButton:hover { background: var(--color-hover-bg); color: var(--color-text); }
-.sortButtonActive { composes: sortButton; color: var(--color-primary); font-weight: 700; }
-.label:focus-visible, .sortButton:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
-.sortButton:disabled, .label:disabled { cursor: not-allowed; opacity: 0.55; }
+.label:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.label:disabled { cursor: not-allowed; opacity: 0.55; }
+.arrow { color: var(--color-muted); }
+.arrowActive { color: var(--color-primary); font-weight: 700; }

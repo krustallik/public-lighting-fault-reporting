@@ -80,6 +80,8 @@ export interface FaultHistoryAdminRow {
   service_code: 2;
   fault_type_code: string | null;
   light_point_id: number | null;
+  /** The number on the pole; null once the lamp is deleted. */
+  inventory_number: string | null;
   latitude: number | null;
   longitude: number | null;
   automatic_notes: string[];
@@ -126,7 +128,9 @@ export function buildAutomaticFaultNotes(
   if (target?.kind !== 'light-point') return [];
   const { recentDays, recentMinimum, recurringDays, recurringMinimum, previousDays } = FAULT_RECURRENCE_THRESHOLDS;
   const notes: string[] = [];
-  const targetLabel = `na evidovanom svietidle #${target.lightPointId}`;
+  const targetLabel = target.inventoryNumber
+    ? `na svetelnom bode ${target.inventoryNumber}`
+    : `na evidovanom svietidle #${target.lightPointId}`;
   if (summary.recurringCount >= recurringMinimum) {
     const recentClause = summary.recentCount >= recentMinimum
       ? `, z toho ${summary.recentCount} za posledné ${recentDays} dni`
@@ -159,7 +163,7 @@ export function buildOperatorAdditionalInfo(
   return [original, generated].filter(Boolean).join('\n\n');
 }
 
-type HistoryTarget = { kind: 'light-point'; lightPointId: number };
+type HistoryTarget = { kind: 'light-point'; lightPointId: number; inventoryNumber?: string };
 
 export class PostgresFaultHistoryStore implements FaultHistoryStore {
   constructor(
@@ -256,7 +260,7 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         latestPreviousWithinDays: row?.latest_previous_within_days ?? null,
       };
       const automaticNotes = buildAutomaticFaultNotes(
-        summary, submittedAtDate, { kind: 'light-point', lightPointId: lamp.lightPointId }
+        summary, submittedAtDate, { kind: 'light-point', lightPointId: lamp.lightPointId, inventoryNumber: lamp.inventoryNumber }
       );
 
       const operatorPayload: OperatorReportPayload = {
@@ -335,12 +339,13 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     try {
       const count = await client.query<{ total: string }>('SELECT COUNT(*)::text AS total FROM fault_report_history');
       const rows = await client.query<FaultHistoryAdminRow>(
-        `SELECT id::text, submitted_at, service_code,
-                fault_type_code, light_point_id,
-                ST_Y(target_geom)::float8 AS latitude, ST_X(target_geom)::float8 AS longitude,
-                automatic_notes
-           FROM fault_report_history
-          ORDER BY submitted_at DESC, id DESC
+        `SELECT history.id::text, history.submitted_at, history.service_code,
+                history.fault_type_code, history.light_point_id, lamp.inventory_number,
+                ST_Y(history.target_geom)::float8 AS latitude, ST_X(history.target_geom)::float8 AS longitude,
+                history.automatic_notes
+           FROM fault_report_history history
+           LEFT JOIN light_points lamp ON lamp.id = history.light_point_id
+          ORDER BY history.submitted_at DESC, history.id DESC
           LIMIT $1 OFFSET $2`, [input.limit, input.offset]
       );
       return { items: rows.rows, total: Number(count.rows[0]?.total ?? 0) };

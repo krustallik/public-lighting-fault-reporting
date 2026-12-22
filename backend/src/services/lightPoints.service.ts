@@ -20,6 +20,16 @@ function normalizeIdentity(value: unknown): string {
   return identity;
 }
 
+/** A number that is already taken is the operator's to fix, so it must not surface as a server error. */
+function explainTakenNumber(inventoryNumber: string) {
+  return (error: unknown): never => {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+      throw new AppError(409, `Číslo stožiara ${inventoryNumber} už v evidencii existuje`);
+    }
+    throw error;
+  };
+}
+
 function safeChangedFields(before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
   const allowed = ['inventory_number', 'longitude', 'latitude'];
   const result: Record<string, unknown> = {};
@@ -111,7 +121,7 @@ export async function createLightPoint(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1`, [id]
     );
     return result[0];
-  });
+  }).catch(explainTakenNumber(inventoryNumber));
   if (!point) throw new AppError(500, 'Failed to load created light point');
   return point;
 }
@@ -155,7 +165,7 @@ export async function updateLightPoint(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1`, [numericId]
     );
     return rows[0];
-  });
+  }).catch(explainTakenNumber(String(input.inventory_number)));
   if (!point) throw new AppError(500, 'Failed to load updated light point');
   return point;
 }

@@ -22,6 +22,7 @@ const service = new PostgresFaultHistoryStore(pool, () => 'inside');
 const crypto = new EmailVerificationCrypto(Buffer.alloc(32, 19).toString('base64url'));
 const verificationStore = new PostgresEmailVerificationStore(pool);
 const pointIds: number[] = [];
+const pointNumbers: string[] = [];
 const historyIds: string[] = [];
 
 function collectIndexConditions(value: unknown): string[] {
@@ -59,11 +60,12 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   beforeAll(async () => {
     for (let index = 0; index < 8; index += 1) {
+      pointNumbers.push(`HISTORY-TEST-${process.pid}-${index}-${randomUUID()}`);
       const result = await pool.query<{ id: number }>(
         `INSERT INTO light_points (inventory_number, geom)
          VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))
          RETURNING id`,
-        [`HISTORY-TEST-${process.pid}-${index}-${randomUUID()}`]
+        [pointNumbers[index]]
       );
       pointIds.push(result.rows[0].id);
     }
@@ -88,6 +90,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   it('derives inventory-only recurrence, composes the operator field in memory, and stores no citizen payload', async () => {
     const pointId = pointIds[0];
+    const pointNumber = pointNumbers[0];
     await pool.query(
       `INSERT INTO fault_report_history
          (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
@@ -104,10 +107,10 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     expect(result.operatorPayload?.lamp).toMatchObject({ lightPointId: pointId, latitude: 48.7164, longitude: 21.2611 });
     expect(result.operatorPayload?.lamp.inventoryNumber).toMatch(/^HISTORY-TEST-/);
     expect(result.automaticNotes).toEqual([
-      `Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
+      `Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
     ]);
     expect(result.operatorPayload?.additionalInfo).toBe(
-      `Private user description test string\n\nAutomatické poznámky pre operátora: Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`
+      `Private user description test string\n\nAutomatické poznámky pre operátora: Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`
     );
     const roundTripTimestamp = await pool.query<{ submitted_at: string }>(
       `SELECT to_char(submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS submitted_at
@@ -183,6 +186,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   it('bounds recurrence work to the indexed 30-day window and excludes older history from operator notes', async () => {
     const pointId = pointIds[6];
+    const pointNumber = pointNumbers[6];
     await pool.query(
       `INSERT INTO fault_report_history
          (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
@@ -210,7 +214,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       faultTypeCode: 'Q10',
     });
     expect(result.automaticNotes).toEqual([
-      `Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 3 za posledné 3 dni.`,
+      `Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 3 za posledné 3 dni.`,
     ]);
 
     await pool.query('BEGIN');

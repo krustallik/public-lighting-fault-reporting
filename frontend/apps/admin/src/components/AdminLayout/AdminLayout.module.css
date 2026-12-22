@@ -93,8 +93,8 @@
   margin: 0 0 var(--space-md);
   padding: var(--space-sm) var(--space-md);
   color: var(--color-text);
-  background: color-mix(in srgb, #d97706 16%, var(--color-surface));
-  border: 1px solid #d97706;
+  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+  border: 1px solid var(--color-warning);
   border-radius: var(--radius);
 }
 .liveBanner a { color: inherit; font-weight: 650; }
@@ -122,6 +122,7 @@
   .topbar { gap: var(--space-sm); padding: var(--space-sm); }
   .navOpen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .navLink { white-space: normal; }
-  .tools { flex: 1 0 100%; justify-content: space-between; }
-  .identity { max-width: 45vw; }
+  .tools { order: 1; }
+  .menuToggle { order: 2; margin-left: 0; }
+  .identity { display: none; }
 }

@@ -159,7 +159,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       filesReceived: 1,
       receiptId: submissionAttemptId,
     });
-    expect(publicBody).not.toContain('Posledné predchádzajúce hlásenie na evidovanom svietidle');
+    expect(publicBody).not.toContain('Posledné predchádzajúce hlásenie na svetelnom bode');
     for (const privateValue of [privateDescription, privateAttachmentName, privateAttachmentText, 'resident@example.test', '+421900000000']) {
       expect(publicBody).not.toContain(privateValue);
     }
@@ -200,7 +200,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect(historyBody).toContain('"service_code":2');
     expect(historyBody).toContain('"fault_type_code":"Q10"');
     expect(historyBody).toContain('"automatic_notes":["');
-    expect(historyBody).toContain('"Posledné predchádzajúce hlásenie na evidovanom svietidle #');
+    expect(historyBody).toContain('"Posledné predchádzajúce hlásenie na svetelnom bode ');
     for (const privateValue of [privateDescription, privateAttachmentName, privateAttachmentText, 'resident@example.test', '+421900000000']) {
       expect(historyBody).not.toContain(privateValue);
     }
@@ -209,7 +209,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       `SELECT to_jsonb(report)::text AS row FROM fault_report_history report
         WHERE light_point_id = $1 ORDER BY submitted_at DESC, id DESC LIMIT 1`, [point.data.id]
     );
-    expect(persisted.rows[0]?.row).toContain('Posledné predchádzajúce hlásenie na evidovanom svietidle #');
+    expect(persisted.rows[0]?.row).toContain('Posledné predchádzajúce hlásenie na svetelnom bode ');
     for (const privateValue of [privateDescription, privateAttachmentName, privateAttachmentText, 'resident@example.test', '+421900000000']) {
       expect(persisted.rows[0]?.row).not.toContain(privateValue);
     }
@@ -491,6 +491,19 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect(updatedBody).toMatchObject({ success: true, data: { inventory_number: inventoryNumber, latitude: '48.7166' } });
     expect(updatedBody.data).not.toHaveProperty('address');
     expect(updatedBody.data).not.toHaveProperty('status');
+
+    // A number already in the inventory is the operator's mistake, not a server failure.
+    const taken = { inventory_number: inventoryNumber, latitude: 48.71, longitude: 21.26 };
+    const duplicate = await fetch(`${baseUrl}/api/admin/street-lights`, { method: 'POST', headers, body: JSON.stringify(taken) });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.text()).toContain(`Číslo stožiara ${inventoryNumber} už v evidencii existuje`);
+    const otherNumber = `COV-${randomUUID()}`;
+    seededInventory.push(otherNumber);
+    const other = await (await fetch(`${baseUrl}/api/admin/street-lights`, {
+      method: 'POST', headers, body: JSON.stringify({ ...taken, inventory_number: otherNumber }),
+    })).json() as { data: { id: number } };
+    const renamed = await fetch(`${baseUrl}/api/admin/street-lights/${other.data.id}`, { method: 'PUT', headers, body: JSON.stringify(taken) });
+    expect(renamed.status).toBe(409);
 
     const exportResponse = await fetch(`${baseUrl}/api/admin/street-lights/export?format=json&search=${encodeURIComponent(inventoryNumber)}`, { headers });
     expect(exportResponse.status).toBe(200);

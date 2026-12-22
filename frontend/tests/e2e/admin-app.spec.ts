@@ -22,7 +22,7 @@ test('real admin auth protects inventory and executes import history and export 
   await page.getByRole('button', { name: 'Prihlásiť sa' }).click();
   expect((await loginResponse).status()).toBe(200);
 
-  await expect(page.getByRole('heading', { name: 'Svetelný bod #1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Svetelný bod / })).toBeVisible();
   await expect(page.getByText('P5-E2E-SEED-1')).toBeVisible();
   const sessionCookies = await page.context().cookies(ADMIN_ORIGIN);
   expect(sessionCookies.filter(({ name }) => ['access_token', 'refresh_token'].includes(name))).toEqual(
@@ -34,7 +34,7 @@ test('real admin auth protects inventory and executes import history and export 
   const meStatus = await page.evaluate(async () => (await fetch('/api/admin/auth/me')).status);
   expect(meStatus).toBe(200);
 
-  await page.getByRole('link', { name: 'Svetelné body' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Svetelné body' }).click();
   await expect(page.getByText('P5-E2E-SEED-1')).toBeVisible();
   await page.getByRole('link', { name: 'Prehľad', exact: true }).click();
   await page.getByLabel('Súbor').setInputFiles({
@@ -49,10 +49,10 @@ test('real admin auth protects inventory and executes import history and export 
   await expect(page.getByText(/Dávka #\d+: dokončená/)).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole('link', { name: 'Otvoriť históriu importov' }).click();
-  await expect(page.getByRole('heading', { name: 'Prevádzkové záznamy' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Záznamy' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'p5-synthetic.csv' }).first()).toBeVisible();
 
-  await page.getByRole('link', { name: 'Svetelné body' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Svetelné body' }).click();
   const exportResponse = page.waitForResponse((response) =>
     response.url().includes('/api/admin/street-lights/export?format=csv')
   );
