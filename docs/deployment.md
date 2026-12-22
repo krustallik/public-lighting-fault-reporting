@@ -1,59 +1,102 @@
-# Deployment
+# New server
 
-One server runs everything with Docker Compose (`docker-compose.production.yml`): the database, the backend, and one
-Nginx that serves the public map and the admin panel by host name. The reverse proxy already running on the server
-terminates HTTPS.
+Everything runs on one Linux server with Docker Compose: the database, the backend, one Nginx for both sites, and daily copies
+of the database. In front of them stands a reverse proxy that takes care of HTTPS.
 
-## What happens on a change
+You need: a Linux server with 2 GB of memory or more, Git, Docker with Compose, and two host names that point to the server, one for
+the map and one for the administration.
 
-1. A pull request into `master` must pass four checks: `frontend`, `backend`, `browser`, `release`. Direct pushes to
-   `master` are blocked by branch protection.
-2. After the merge the same checks run on `master`, then the `deploy` job tells the server which commit to release.
-3. The server fetches that commit, builds it, applies new migrations, restarts the application and waits until it is
-   healthy. If it does not start, the previous commit is released again and the job fails. Migrations are not undone.
+## 1. Prepare the server
 
-`scripts/deploy/smoke-test.sh` does the same with an empty throwaway database; it is the `release` check and also runs
-locally.
+Fork the repository on GitHub. On the server, as root:
 
-## Another server or another city
+```sh
+git clone https://github.com/<you>/public-lighting-fault-reporting.git /root/lighting-setup
+ssh-keygen -t ed25519 -N "" -f /root/lighting-deploy-key
+cd /root/lighting-setup
+REPOSITORY=https://github.com/<you>/public-lighting-fault-reporting.git \
+  scripts/deploy/prepare-server.sh /root/lighting-deploy-key.pub
+```
 
-Nothing in the code names a server. Change only:
+The script clones the application to `/srv/lighting/app`, writes `/srv/lighting/.env` with generated passwords, and creates the
+user `lighting-deploy`. The key made above can do a single thing on the server: release a commit of `master`.
 
-| Where | Values |
-|---|---|
-| `/srv/lighting/.env` on the server | host names, proxy network, passwords, keys: see [`.env.production.example`](../.env.production.example) |
-| GitHub repository variables | `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KNOWN_HOSTS` |
-| GitHub secret of the `production` environment | `DEPLOY_SSH_KEY` |
+## 2. Settings
 
-## Preparing a server (once)
+Fill in `PUBLIC_HOST`, `ADMIN_HOST` and `PROXY_NETWORK` in `/srv/lighting/.env`. The rest can stay as it is; each line is
+explained in [`.env.production.example`](../.env.production.example). Keep a copy of this file in a safe place.
 
-Docker with Compose, Git and a reverse proxy in a Docker network are expected. As root, in the project directory:
+## 3. Reverse proxy
 
-1. `scripts/deploy/prepare-server.sh <deploy public key file>` creates the `lighting-deploy` user, whose key can run
-   only the release command, clones the repository to `/srv/lighting/app` and writes `/srv/lighting/.env` with generated
-   passwords.
-2. Fill in the host names and `PROXY_NETWORK` in `/srv/lighting/.env`.
-3. Route both hosts to `<COMPOSE_PROJECT_NAME>-web:8080` in the reverse proxy. It must set `X-Forwarded-For` to the
-   visitor's address, because the limits on e-mail codes and logins count by it. For Caddy:
+Skip this if the server already has one: connect it to the network from `PROXY_NETWORK` and send both hosts to
+`lighting-web:8080`. It must pass the visitor's address in `X-Forwarded-For`, because the limits of attempts count by it.
 
-   ```
-   mapa.example.sk, mapa-admin.example.sk {
-   	encode zstd gzip
-   	reverse_proxy lighting-web:8080
-   }
-   ```
-4. After the first release create the administrator; it asks for a name and a password:
+Otherwise Caddy is enough. It gets the HTTPS certificates by itself. `/srv/caddy/Caddyfile`:
 
-   ```
-   cd /srv/lighting/app
-   docker compose --env-file /srv/lighting/.env -f docker-compose.production.yml run --rm first-admin
-   ```
+```
+mapa.example.sk, mapa-admin.example.sk {
+	encode zstd gzip
+	reverse_proxy lighting-web:8080
+}
+```
 
-The lamps are then imported in the admin panel.
+```sh
+docker network create proxy
+docker run -d --name caddy --restart unless-stopped --network proxy -p 80:80 -p 443:443 \
+  -v /srv/caddy/Caddyfile:/etc/caddy/Caddyfile:ro -v caddy_data:/data caddy:2-alpine
+```
 
-## By hand
+## 4. First release
 
-- Release or go back to a commit of `master`: `/usr/local/sbin/lighting-deploy <full commit id>`
-- Logs: `docker compose --env-file /srv/lighting/.env -f docker-compose.production.yml logs -f backend`
-- Copy of the database: `docker exec lighting-db-1 pg_dump -U postgres -Fc lighting > lighting.dump`. No automatic
-  backup is set up.
+```sh
+lighting-deploy "$(git -C /srv/lighting/app rev-parse origin/master)"
+cd /srv/lighting/app
+scripts/deploy/access-link.sh on
+docker compose --env-file /srv/lighting/.env -f docker-compose.production.yml run --rm first-admin
+```
+
+The second command closes both sites to everybody without the printed secret link, until you are ready. `access-link.sh off`
+opens them, `show` prints the links again. The third one asks for the name and password of the first administrator.
+
+Then sign in and import the lamps.
+
+## 5. Releases from GitHub
+
+Without this step a new version is released by the first command above, after `git -C /srv/lighting/app fetch`.
+
+In the settings of your repository:
+
+| Where | Name | Value |
+|---|---|---|
+| Environments → `production` → secret | `DEPLOY_SSH_KEY` | the content of `/root/lighting-deploy-key`; then delete the file |
+| Actions → variables | `DEPLOY_HOST` | address of the server |
+| | `DEPLOY_USER` | `lighting-deploy` |
+| | `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <address>`; compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server |
+| Branches | rule for `master` | require a pull request and the checks `quality`, `frontend`, `backend`, `browser`, `release` |
+
+From now on every merge into `master` is released.
+
+## 6. Before you open the site
+
+- Copy `/srv/lighting/backups` to another machine regularly. The daily copies are on the same disk as the database.
+- Watch both addresses with any monitoring service. `https://<host>/api/health` answers 200 when the server works.
+- For e-mail codes set the `SMTP_*` lines, for reports to the city `AUSEMIO_LIVE_CONFIRM`; run `release.sh` as below. Both are
+  then switched on in the administration.
+- Add the public address to Google Search Console and link to it from the pages of the city.
+
+## What a release does
+
+`scripts/deploy/release.sh /srv/lighting/.env` builds the images, copies the database, applies new migrations, starts the
+application and waits until it answers. Run it by hand from `/srv/lighting/app` after a change of `.env`. The site is not
+available for a few seconds.
+
+`lighting-deploy <commit>` does the same with a chosen commit of `master`. If it does not start, the previous version is started
+again, and the database returns to the copy when its structure has already changed.
+
+`server-deploy.sh` is installed as `/usr/local/sbin/lighting-deploy` and does not update itself. After a change of that file run
+`prepare-server.sh` again; it keeps `.env` and the data.
+
+## Moving to another server
+
+Prepare the new server by steps 1 to 4, with the old `.env`. Put the newest file from the old `/srv/lighting/backups` to the same
+folder on the new server and run `scripts/deploy/restore.sh <file>`.
