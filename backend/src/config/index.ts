@@ -22,7 +22,6 @@ export interface RuntimeConfig {
   trustProxyCidrs: string[];
   jwtSecret: string;
   db: { host: string; port: number; database: string; user: string; password: string };
-  aussemio: { baseUrl: string; apiKey: string; testMode: boolean; locale: string };
   emailVerification: {
     enabled: boolean;
     resendApiKey: string;
@@ -239,12 +238,6 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       database: production ? required(env, 'DB_NAME') : env.DB_NAME || 'lighting_faults',
       user: production ? required(env, 'DB_USER') : env.DB_USER || 'postgres',
       password: dbPassword,
-    },
-    aussemio: {
-      baseUrl: env.AUSEMIO_BASE_URL || 'https://kosice.ausemio.io/public_issues',
-      apiKey: production ? '' : env.AUSEMIO_API_KEY || '',
-      testMode: env.AUSEMIO_TEST_MODE !== 'false',
-      locale: env.AUSEMIO_LOCALE || 'sk',
     },
     emailVerification: {
       enabled: emailVerificationEnabled,

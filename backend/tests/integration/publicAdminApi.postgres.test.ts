@@ -563,7 +563,6 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect(await (await fetch(`${baseUrl}/api/admin/logs/imports?limit=3&offset=0`, { headers })).json()).toMatchObject({ success: true, data: { limit: 3, offset: 0 } });
     expect((await fetch(`${baseUrl}/api/admin/logs/imports?limit=0`, { headers })).status).toBe(400);
     expect((await fetch(`${baseUrl}/api/admin/logs/integration`, { headers })).status).toBe(200);
-    expect((await fetch(`${baseUrl}/api/admin/integration/settings`, { headers })).status).toBe(200);
 
     expect((await fetch(`${baseUrl}/api/admin/street-lights/${created.data.id}`, { method: 'DELETE', headers })).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/admin/street-lights/${created.data.id}`, { headers })).status).toBe(404);
