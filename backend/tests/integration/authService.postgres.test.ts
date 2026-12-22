@@ -120,6 +120,23 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     expect(anonymousLogout.cleared).toEqual([AUTH_COOKIE.access, AUTH_COOKIE.refresh]);
   });
 
+  it('ends the session on logout even when the access token has already expired', async () => {
+    const admin = await createAdmin();
+    const thisDevice = responseRecorder();
+    const otherDevice = responseRecorder();
+    const credentials = { username: admin.username, password: 'synthetic-auth-password' };
+    await authService.login(credentials, thisDevice.response);
+    await authService.login(credentials, otherDevice.response);
+    const refresh = thisDevice.cookies.get(AUTH_COOKIE.refresh)!;
+
+    // Without an access token the server knows only the refresh cookie.
+    await authService.logout(refresh, responseRecorder().response);
+
+    await expect(authService.refreshTokens(refresh, responseRecorder().response)).rejects.toMatchObject({ status: 401 });
+    await expect(authService.refreshTokens(otherDevice.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
+      .resolves.toMatchObject({ id: admin.id });
+  });
+
   it('rejects a disabled admin after token issuance for both refresh and access lookup', async () => {
     const admin = await createAdmin();
     const recorder = responseRecorder();

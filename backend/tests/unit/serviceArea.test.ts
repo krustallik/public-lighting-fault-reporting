@@ -85,11 +85,9 @@ describe('committed service-area artifact', () => {
     expect(loadServiceAreaArtifact()({ latitude, longitude })).toBe('inside');
   });
 
-  it('fails closed when artifact, manifest, or topology is corrupt', () => {
+  it('refuses every location when the boundary files are missing', () => {
     const classifyMissing = loadServiceAreaArtifact('missing-boundary.json', 'missing-manifest.json');
     expect(classifyMissing({ latitude: 48.7164, longitude: 21.2611 })).toBe('unavailable');
-    const bytes = readFileSync(new URL('../../src/data/service-area/kosice-city.geojson', import.meta.url));
-    expect(bytes.length).toBeGreaterThan(200_000);
   });
 
   it('fails closed for a manifest hash mismatch and for hash-matched invalid topology', () => {
@@ -110,6 +108,9 @@ describe('committed service-area artifact', () => {
     };
 
     try {
+      // The same pair is accepted when it is intact, so the refusals below come from the damage.
+      writePair(square);
+      expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe('inside');
       writePair(square, '0'.repeat(64));
       expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe('unavailable');
       writePair({

@@ -732,11 +732,15 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
+    expect(screen.queryByLabelText('Prílohy')).toBeNull();
     await user.click(screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }));
     await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
 
-    const attachments = screen.getByLabelText('Prílohy');
+    const attachments = screen.getByLabelText<HTMLInputElement>('Prílohy');
+    // Several files of any type: a phone photo, a video, a PDF.
+    expect(attachments.multiple).toBe(true);
+    expect(attachments.accept).toBe('');
     const email = screen.getByLabelText('E-mail *');
     const verification = screen.getByRole('group', { name: 'Overenie e-mailu' });
     const consent = screen.getByRole('checkbox');

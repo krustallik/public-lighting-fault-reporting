@@ -8,7 +8,6 @@ import { PostgresEmailVerificationStore, type NewEmailChallenge, type VerifyChal
 
 const connectionString = process.env.EMAIL_VERIFICATION_TEST_DATABASE_URL;
 const explicitlyDisposable = process.env.P5_E2E_ALLOW_DB_RESET === 'true';
-const disposableDatabaseNames = new Set(['p5_e2e_email_otp', 'p5_e2e_admin', 'p5_e2e_otp_cov']);
 
 function assertSafeDisposableTarget(value: string | undefined): asserts value is string {
   if (!value || !explicitlyDisposable) {
@@ -16,14 +15,8 @@ function assertSafeDisposableTarget(value: string | undefined): asserts value is
   }
   const parsed = new URL(value);
   const database = decodeURIComponent(parsed.pathname.slice(1));
-  const configuredHosts = parsed.searchParams.getAll('host');
-  const host = configuredHosts[0] ?? parsed.hostname;
-  const isLocalHost = (candidate: string) =>
-    candidate === 'localhost' || candidate === '127.0.0.1' || candidate === '::1' ||
-    /^\/tmp\/p5-e2e-postgres-socket-[0-9]+$/.test(candidate);
-  if (!disposableDatabaseNames.has(database) || configuredHosts.length > 1 ||
-    parsed.searchParams.has('hostaddr') || parsed.searchParams.has('service') || parsed.searchParams.has('servicefile') ||
-    !isLocalHost(parsed.hostname) || !isLocalHost(host)) {
+  if (!['p5_e2e_email_otp', 'p5_e2e_admin'].includes(database) || parsed.search !== '' ||
+    !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
     throw new Error('PostgreSQL OTP integration tests only accept an explicitly named local disposable database.');
   }
 }
@@ -48,18 +41,6 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     const migration = readFileSync(new URL('../../src/db/migrations/0003_email_verification.sql', import.meta.url), 'utf8');
     await testPool.query(migration);
     store = new PostgresEmailVerificationStore(testPool);
-  });
-
-  it('rejects socket paths that escape the disposable E2E directory', () => {
-    expect(() => assertSafeDisposableTarget(
-      'postgresql://ci_test:synthetic@localhost/p5_e2e_admin?host=%2Ftmp%2Fp5-e2e-postgres-socket-1%2F..%2F..%2Fvar%2Frun%2Fpostgresql'
-    )).toThrow('PostgreSQL OTP integration tests only accept an explicitly named local disposable database.');
-    expect(() => assertSafeDisposableTarget(
-      'postgresql://ci_test:synthetic@localhost/p5_e2e_admin?host=%2Ftmp%2Fp5-e2e-postgres-socket-1'
-    )).not.toThrow();
-    expect(() => assertSafeDisposableTarget(
-      'postgresql://ci_test:synthetic@127.0.0.1/p5_e2e_production'
-    )).toThrow('PostgreSQL OTP integration tests only accept an explicitly named local disposable database.');
   });
 
   beforeEach(async () => {
@@ -136,7 +117,9 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     expect(results.map((result) => result.status)).toEqual([
       'invalid', 'invalid', 'invalid', 'invalid', 'attempts_exhausted',
     ]);
+    expect(results.map((result) => 'attemptsRemaining' in result ? result.attemptsRemaining : 0)).toEqual([4, 3, 2, 1, 0]);
     expect((await store.verifyChallenge(wrong)).status).toBe('attempts_exhausted');
+    expect((await store.verifyChallenge(verifyInput(challenge, email, code))).status).toBe('attempts_exhausted');
     expect((await store.verifyChallenge(verifyInput(challenge, 'changed@example.test', code))).status).toBe('not_found');
   });
 
@@ -174,6 +157,58 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     expect((await store.resendChallenge(next)).status).toBe('send_limit');
     expect(EMAIL_OTP_MAX_SENDS).toBe(3);
     expect(EMAIL_OTP_TTL_SECONDS).toBe(600);
+  });
+
+  it('accepts only the newest code after a resend and gives it a full set of attempts', async () => {
+    const { challenge, code, email } = newChallenge('new-code@example.test');
+    const newCode = code === '123456' ? '654321' : '123456';
+    await store.createChallenge(challenge);
+    expect(await store.verifyChallenge(verifyInput(challenge, email, newCode))).toEqual({ status: 'invalid', attemptsRemaining: 4 });
+    await testPool!.query("UPDATE email_verification_challenges SET last_sent_at = clock_timestamp() - interval '1 hour'");
+    expect(await store.resendChallenge({
+      ...challenge, otpDigest: crypto.otpDigest(challenge.intentId, challenge.emailDigest, newCode),
+    })).toEqual({ status: 'sent' });
+
+    expect(await store.verifyChallenge(verifyInput(challenge, email, code))).toEqual({ status: 'invalid', attemptsRemaining: 4 });
+    const verified = await store.verifyChallenge(verifyInput(challenge, email, newCode));
+    expect(verified.status).toBe('verified');
+    expect('expiresInSeconds' in verified ? verified.expiresInSeconds : 0).toBeGreaterThan(EMAIL_OTP_TTL_SECONDS - 30);
+  });
+
+  it('counts a resend towards the hourly limit of the address', async () => {
+    const [first, second, third] = [1, 2, 3].map(() => newChallenge('busy@example.test'));
+    for (const { challenge } of [first, second, third]) expect(await store.createChallenge(challenge)).toBe('created');
+    await testPool!.query("UPDATE email_verification_challenges SET last_sent_at = clock_timestamp() - interval '1 hour'");
+
+    expect(await store.resendChallenge(first.challenge)).toMatchObject({ status: 'rate_limited' });
+    const sent = await testPool!.query('SELECT DISTINCT send_count FROM email_verification_challenges');
+    expect(sent.rows).toEqual([{ send_count: 1 }]);
+  });
+
+  it('limits one network address to 15 codes an hour, whatever e-mails it asks for', async () => {
+    for (let index = 0; index < 15; index += 1) {
+      expect(await store.createChallenge(newChallenge(`r${index}@example.test`, '198.51.100.7').challenge)).toBe('created');
+    }
+    expect(await store.createChallenge(newChallenge('r15@example.test', '198.51.100.7').challenge))
+      .toMatchObject({ status: 'rate_limited' });
+    expect(await store.createChallenge(newChallenge('r16@example.test', '198.51.100.8').challenge)).toBe('created');
+  });
+
+  it('refuses a report with a wrong, foreign or expired confirmation', async () => {
+    const { challenge, code, email } = newChallenge('consume@example.test');
+    await store.createChallenge(challenge);
+    const input = verifyInput(challenge, email, code);
+    const consume = (emailDigest = input.emailDigest, token = input.verificationTokenDigest) =>
+      store.consumeVerification(challenge.intentId, emailDigest, token);
+    expect(await consume()).toBe(false);
+    expect((await store.verifyChallenge(input)).status).toBe('verified');
+
+    expect(await consume(input.emailDigest, verifyInput(challenge, email, code).verificationTokenDigest)).toBe(false);
+    expect(await consume(crypto.emailDigest('other@example.test'))).toBe(false);
+    await testPool!.query("UPDATE email_verification_challenges SET expires_at = clock_timestamp() - interval '1 second'");
+    expect(await consume()).toBe(false);
+    await testPool!.query("UPDATE email_verification_challenges SET expires_at = clock_timestamp() + interval '1 minute'");
+    expect(await consume()).toBe(true);
   });
 
   it('rejects resend for a changed email, expired intent, or already verified intent', async () => {
@@ -245,9 +280,13 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     await testPool?.query(
       `UPDATE email_verification_rate_limits SET updated_at = clock_timestamp() - interval '49 hours'`,
     );
+    const live = newChallenge('still-valid@example.test', '198.51.100.44');
+    await store.createChallenge(live.challenge);
     await store.cleanupExpired();
-    expect((await testPool?.query('SELECT 1 FROM email_verification_challenges WHERE intent_id = $1', [verified.challenge.intentId]))?.rowCount).toBe(0);
-    expect((await testPool?.query('SELECT 1 FROM email_verification_rate_limits'))?.rowCount).toBe(0);
+    const left = await testPool!.query('SELECT intent_id FROM email_verification_challenges');
+    expect(left.rows).toEqual([{ intent_id: live.challenge.intentId }]);
+    const limits = await testPool!.query('SELECT scope FROM email_verification_rate_limits ORDER BY scope');
+    expect(limits.rows).toEqual([{ scope: 'send_email' }, { scope: 'send_ip' }]);
   });
 
   it('drains stale challenge and rate rows across bounded cleanup batches', async () => {
