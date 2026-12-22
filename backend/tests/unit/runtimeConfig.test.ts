@@ -75,6 +75,16 @@ describe('production runtime configuration boundary', () => {
     ['DBA credential in HTTP runtime', { DB_ADMIN_PASSWORD_FILE: '/synthetic/dba-secret' }, 'credentials must not be present in the HTTP runtime'],
     ['direct DBA password in HTTP runtime', { DB_ADMIN_PASSWORD: 'synthetic-forbidden' }, 'credentials must not be present in the HTTP runtime'],
     ['DBA-prefixed credential in HTTP runtime', { DBA_CREDENTIAL_FILE: '/synthetic/dba-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['short JWT secret', { JWT_SECRET: Buffer.from(Array.from({ length: 31 }, (_, index) => index)).toString('base64url') }, 'at least 32 bytes'],
+    ['JWT secret with a stray last character', { JWT_SECRET: `${strongJwt.slice(0, -1)}B` }, 'canonical base64url'],
+    ['JWT secret in another alphabet', { JWT_SECRET: `${strongJwt}=` }, 'JWT_SECRET must be unpadded base64url'],
+    ['JWT secret of one repeated byte', { JWT_SECRET: Buffer.alloc(32, 7).toString('base64url') }, 'repeated-byte'],
+    ['first admin password in HTTP runtime', { ADMIN_INITIAL_PASSWORD: 'synthetic-forbidden' }, 'ADMIN_INITIAL_PASSWORD must be absent'],
+    ['a secret given twice', { DB_PASSWORD_FILE: '/synthetic/db-secret' }, 'Set either DB_PASSWORD or DB_PASSWORD_FILE'],
+    ['a secret file that is not there', { DB_PASSWORD: undefined, DB_PASSWORD_FILE: '/synthetic/db-secret' }, 'DB_PASSWORD_FILE could not be read'],
+    ['a port that is not a number', { PORT: '30x' }, 'PORT must be an integer'],
+    ['a port out of range', { PORT: '65536' }, 'PORT is outside'],
+    ['an address that is not one', { PUBLIC_ORIGIN: 'mapa' }, 'PUBLIC_ORIGIN is invalid'],
     ['default JWT secret', { JWT_SECRET: 'dev-only-change-in-production' }, 'JWT_SECRET must'],
   ])('rejects %s and says which setting is wrong', (_case, overrides, reason) => {
     expect(() => createRuntimeConfig(productionEnv(overrides))).toThrow(reason);

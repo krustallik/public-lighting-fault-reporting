@@ -109,6 +109,16 @@ describe('AUSEMIO submitter', () => {
     await expect(submitter.submit(parts())).resolves.toEqual({ ok: true, status: 200, dryRun: false });
   });
 
+  it.each([
+    ['properties[tel_cislo]', '0901234567', '0*******67'],
+    ['properties[tel_cislo]', '112', '***'],
+    ['properties[tel_cislo]', '', ''],
+    ['email', 'not-an-address', '***'],
+    ['email', '@example.test', '***'],
+  ])('hides an unusual %s %j', (key, value, expected) => {
+    expect(maskPartsForLog([[key, value]] as never)).toEqual([{ key, value: expected }]);
+  });
+
   it('masks only what is personal', () => {
     const masked = maskPartsForLog(parts()) as Array<{ key: string; value: unknown }>;
     const value = (key: string) => masked.find((part) => part.key === key)?.value;

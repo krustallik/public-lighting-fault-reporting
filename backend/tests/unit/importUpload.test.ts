@@ -92,6 +92,16 @@ describe('import upload file types', () => {
     expect((await upload(name, 'application/octet-stream')).status).toBe(200);
   });
 
+  it.each(['lamps.json', 'LAMPS.GEOJSON', 'lamps.csv'])('accepts %s by its name when the browser does not know the type', async (name) => {
+    expect((await upload(name, 'application/octet-stream')).status).toBe(200);
+  });
+
+  it('refuses any other file and names the accepted ones', async () => {
+    expect(await upload('lamps.csv.png', 'image/png')).toEqual({
+      status: 400, body: { success: false, message: 'Povolené sú iba súbory CSV, TSV, TXT, JSON alebo GeoJSON' },
+    });
+  });
+
   it('tells an Excel user to save as CSV', async () => {
     const result = await upload('lamps.xlsx', 'application/vnd.ms-excel');
     expect(result).toEqual({ status: 400, body: { success: false, message: 'Súbor je zošit Excel (.xlsx/.xls). Uložte ho ako CSV a nahrajte znova.' } });

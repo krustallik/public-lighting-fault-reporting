@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getImportBatches, getIntegrationLogs, getInventoryAuditLogs } from '../../src/controllers/adminLogs.controller.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { pool } from '../../src/db/pool.js';
+import { createPostgresIntegrationLogSink } from '../../src/integrations/ausemio/ausemioSubmitter.js';
 import { listAdminActivityLogs, logAdminActivity } from '../../src/services/adminActivity.service.js';
 import { getAdminDashboardOverview } from '../../src/services/adminDashboard.service.js';
 import { getStreetLightDetail, listStreetLights, type ListStreetLightsQuery } from '../../src/services/adminStreetLights.service.js';
@@ -39,7 +40,7 @@ async function removeRows(): Promise<void> {
   await pool.query('DELETE FROM fault_report_history WHERE light_point_id = ANY($1::int[])', [Object.values(lamp)]);
   await pool.query('DELETE FROM inventory_audit_events WHERE inventory_number_snapshot LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM import_batches WHERE filename LIKE $1', [`${tag}%`]);
-  await pool.query('DELETE FROM integration_logs WHERE reference_code LIKE $1', [`${tag}%`]);
+  await pool.query("DELETE FROM integration_logs WHERE reference_code LIKE $1 OR request_payload->>'url' LIKE $1", [`${tag}%`]);
   await pool.query('DELETE FROM admin_activity_logs WHERE action LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM light_points WHERE inventory_number LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM admins WHERE username LIKE $1', [`${tag}%`]);
@@ -200,6 +201,24 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
     expect(first.items).toEqual([expect.objectContaining({ filename: `${tag}-third.csv`, uploaded_by_username: `${tag}-admin` })]);
     expect(second.items).toEqual([expect.objectContaining({ filename: `${tag}-second.csv` })]);
     expect(first).toMatchObject({ total: stored.rows[0].total, totalPages: stored.rows[0].total });
+  });
+
+  it('shows what the AUSEMIO sender wrote down, with and without an answer from the city', async () => {
+    const write = createPostgresIntegrationLogSink(pool);
+    await write({ integrationType: 'ausemio-live', status: 'failed', requestPayload: { url: `${tag}-refused` }, responsePayload: { status: 422, errorFields: ['email'] }, errorMessage: 'HTTP 422' });
+    await write({ integrationType: 'ausemio-dry-run', status: 'dry_run', requestPayload: { url: `${tag}-dry` } });
+    const { rows: stored } = await pool.query(
+      "SELECT id, request_payload, response_payload FROM integration_logs WHERE request_payload->>'url' LIKE $1 ORDER BY id", [`${tag}%`],
+    );
+    expect(stored.map(({ request_payload, response_payload }) => [request_payload, response_payload])).toEqual([
+      [{ url: `${tag}-refused` }, { status: 422, errorFields: ['email'] }],
+      [{ url: `${tag}-dry` }, null],
+    ]);
+    const shown = await answer(getIntegrationLogs) as Array<Record<string, unknown>>;
+    expect(stored.map(({ id }) => shown.find((row) => row.id === id))).toEqual([
+      expect.objectContaining({ integration_type: 'ausemio-live', status: 'failed', error_message: 'HTTP 422' }),
+      expect.objectContaining({ integration_type: 'ausemio-dry-run', status: 'dry_run', error_message: null }),
+    ]);
   });
 
   it('shows the last hundred attempts to send a report, newest first', async () => {

@@ -238,4 +238,14 @@ describe('the request to AUSEMIO', () => {
     expect(entries[0].responsePayload).toEqual({ status: 422, errorFields: ['properties.ulica', 'email'] });
     expect(JSON.stringify(entries[0].responsePayload)).not.toContain('resident@');
   });
+
+  it.each([
+    ['a list of errors', { errors: [{ field: 'email', message: 'resident@example.test' }, { message: 'x' }, null] }, { status: 422, errorFields: ['email'] }],
+    ['no list of fields', { errors: 'resident@example.test is bad' }, { status: 422 }],
+    ['an empty answer', null, { status: 422 }],
+  ])('logs a refusal with %s without its texts', async (_case, body, logged) => {
+    const { entries } = await sendWith([new Response(''), new Response(JSON.stringify(body), { status: 422 })]);
+    expect(entries[0]).toMatchObject({ status: 'failed', errorMessage: 'HTTP 422' });
+    expect(entries[0].responsePayload).toEqual(logged);
+  });
 });

@@ -60,6 +60,8 @@ describe('encodings', () => {
     ['utf-8', Buffer.from(`\uFEFF${text}`, 'utf8')],
     ['utf-16le', Buffer.from(`\uFEFF${text}`, 'utf16le')],
     ['utf-16be', Buffer.from(`\uFEFF${text}`, 'utf16le').swap16()],
+    ['utf-16le', Buffer.from(text, 'utf16le')],
+    ['utf-16be', Buffer.from(text, 'utf16le').swap16()],
     ['windows-1250', windows1250()],
   ])('reads %s', (encoding, buffer) => {
     const result = readImportSource(buffer, 'lamps.csv');
@@ -151,6 +153,22 @@ describe('JSON and GeoJSON', () => {
     expect(() => read(text, 'x.json')).toThrow('neobsahuje žiadne dátové riadky');
   });
 
+  it('reads JSON by its content when the name says nothing', () => {
+    expect(payloads(csv(` \n${JSON.stringify([item])}`), 'lamps')).toEqual([LAMP]);
+  });
+
+  it('marks the entries that are not lamps and keeps the others', () => {
+    const { rows } = read(JSON.stringify([item, 5, null, ['x']]), 'x.json');
+    expect(rows[0].payload).toEqual(LAMP);
+    expect(rows.slice(1).map(({ rowIndex, errorCode }) => [rowIndex, errorCode]))
+      .toEqual([[2, 'invalid_row'], [3, 'invalid_row'], [4, 'invalid_row']]);
+  });
+
+  it('refuses JSON without a list of lamps', () => {
+    expect(() => read('"lamps"', 'x.json')).toThrow('Nepodporovaná štruktúra JSON súboru');
+    expect(() => read('{"type":"FeatureCollection"}', 'x.json')).toThrow('musí obsahovať pole features');
+  });
+
   it('reports invalid JSON', () => {
     expect(() => read('{"items":[', 'x.json')).toThrow('Súbor nie je platný JSON');
   });
@@ -170,6 +188,15 @@ describe('row problems', () => {
       'Súradnice sú 0, 0 – poloha chýba',
       'Zemepisná šírka a dĺžka sú zrejme prehodené',
     ]);
+  });
+
+  it('checks each coordinate on its own', () => {
+    const range = 'Súradnice sú mimo platného rozsahu (očakávajú sa stupne WGS84, napr. 48,72 a 21,26)';
+    expect(rowsFor('1;90,1;21,2', '2;-90,1;21,2', '3;48,7;180,1', '4;48,7;-180,1').map((row) => row.message)).toEqual(Array(4).fill(range));
+    // On the equator, on the meridian, and near the swapped range but not in it.
+    for (const line of ['1;0;21,2', '2;48,7;0', '3;21,26;47', '4;21,26;50', '5;16;48,72', '6;23;48,72', '7;90;180']) {
+      expect(rowsFor(line)[0]).toMatchObject({ payload: expect.any(Object), warning: expect.stringContaining('mimo územia Košíc') });
+    }
   });
 
   it('accepts a lamp outside Košice with a warning', () => {
