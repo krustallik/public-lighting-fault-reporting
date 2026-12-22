@@ -475,6 +475,20 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       const everything = await countFor('all');
       expect(everything.report_count).toBe(2);
       expect(everything.last_report).not.toBeNull();
+      // The paged table of reported lamps leaves out lamps without a report in the period, in the rows and in the total.
+      const reported = async (period: string) => {
+        const response = await fetch(`${baseUrl}/api/admin/street-lights?reportedOnly=true&sortBy=report_count&sortOrder=desc&limit=100&period=${period}`, { headers });
+        const body = await response.json() as { data: { items: Array<{ id: number; report_count: number }>; pagination: { total: number } } };
+        return body.data;
+      };
+      await pool.query("UPDATE fault_report_history SET submitted_at = NOW() - INTERVAL '40 days' WHERE light_point_id = $1", [created.data.id]);
+      const quarter = await reported('90d');
+      expect(quarter.items.find(({ id }) => id === created.data.id)?.report_count).toBe(2);
+      expect(quarter.items.every(({ report_count }) => report_count > 0)).toBe(true);
+      expect(quarter.pagination.total).toBe(quarter.items.length);
+      const month = await reported('30d');
+      expect(month.items.some(({ id }) => id === created.data.id)).toBe(false);
+      expect(month.pagination.total).toBe(month.items.length);
       expect((await fetch(`${baseUrl}/api/admin/street-lights?period=1y`, { headers })).status).toBe(400);
       expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=report_count&sortOrder=desc&period=30d`, { headers })).status).toBe(200);
       expect((await fetch(`${baseUrl}/api/admin/street-lights?sortBy=last_report&sortOrder=desc`, { headers })).status).toBe(200);

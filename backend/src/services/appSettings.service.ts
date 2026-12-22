@@ -50,7 +50,7 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
 
     async setEmailVerificationEnabled(enabled, { resendConfigured }) {
       if (enabled && !resendConfigured) {
-        throw new AppError(409, 'Overenie e-mailu nie je možné zapnúť, kým nie je nastavený kľúč Resend (RESEND_API_KEY).');
+        throw new AppError(409, 'Overenie e-mailu sa dá zapnúť až po nastavení odosielania e-mailov na serveri.');
       }
       await write(EMAIL_VERIFICATION_KEY, enabled);
       cached = { value: enabled, expiresAt: now() + CACHE_MS };
@@ -62,7 +62,7 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
 
     async setAusemioForwardingEnabled(enabled, { allowed }) {
       if (enabled && !allowed) {
-        throw new AppError(409, 'Odosielanie do AUSEMIO nie je na tomto serveri povolené (chýba nastavenie AUSEMIO_LIVE_CONFIRM).');
+        throw new AppError(409, 'Odosielanie do AUSEMIO nie je na tomto serveri povolené. Povoliť ho môže správca servera.');
       }
       await write(AUSEMIO_FORWARDING_KEY, enabled);
     },

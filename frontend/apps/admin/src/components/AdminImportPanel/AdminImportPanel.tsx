@@ -354,7 +354,7 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
                 <thead><tr><th>Riadok</th><th>Číslo stožiara</th><th>Výsledok</th><th>Dôvod</th></tr></thead>
                 <tbody>{problemRows.map((row) => <tr key={row.source_row_number}>
                   <td data-label="Riadok">{row.source_row_number}</td><td data-label="Číslo stožiara">{row.inventory_number ?? '—'}</td><td data-label="Výsledok">{importOutcomeLabel(row.outcome)}</td>
-                  <td data-label="Dôvod">{row.safe_reason ?? row.reason_code ?? 'Riadok sa nepodarilo spracovať'}</td>
+                  <td data-label="Dôvod">{row.safe_reason ?? 'Riadok sa nepodarilo spracovať'}</td>
                 </tr>)}</tbody>
               </table>
               {batch.failed_rows + batch.skipped_rows > problemRows.length && <p className={styles.muted}>Zobrazuje sa prvých {problemRows.length} riadkov. Úplné výsledky sú stránkované v histórii importov.</p>}

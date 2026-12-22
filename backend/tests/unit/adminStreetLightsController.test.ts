@@ -42,16 +42,16 @@ describe('admin street-light HTTP controller contracts', () => {
     const defaultResponse = response();
     await controller.list({ query: {} } as never, defaultResponse as never, middleware());
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc', period: undefined,
+      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc', period: undefined, reportedOnly: false,
     });
     expect(defaultResponse.json).toHaveBeenCalledWith({ success: true, data: { items: [] } });
 
     const next = middleware();
     const failure = new Error('inventory query failed');
     dependencies.listStreetLights.mockRejectedValueOnce(failure);
-    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d' } } as never, response() as never, next);
+    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d', reportedOnly: 'true' } } as never, response() as never, next);
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d',
+      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d', reportedOnly: true,
     });
     expect(next).toHaveBeenCalledWith(failure);
   });

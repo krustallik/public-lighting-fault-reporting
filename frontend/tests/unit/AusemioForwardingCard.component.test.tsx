@@ -54,7 +54,7 @@ describe('AusemioForwardingCard', () => {
     getAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: false, target });
     render(<AusemioForwardingCard />);
     expect(((await screen.findByRole('button', { name: 'Zapnúť odosielanie…' })) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('AUSEMIO_LIVE_CONFIRM')).toBeTruthy();
+    expect(screen.getByText('Zapnúť sa dá až vtedy, keď to povolí správca servera.')).toBeTruthy();
   });
 
   it('stays off and shows the reason when the server refuses', async () => {

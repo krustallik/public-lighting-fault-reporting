@@ -19,6 +19,8 @@ export interface ListStreetLightsQuery {
   sortOrder?: 'asc' | 'desc';
   /** Time window for the per-lamp report counts; "all" (default) counts every stored report. */
   period?: ReportCountPeriod;
+  /** Only lamps with at least one report in the period, so the page count has no empty pages. */
+  reportedOnly?: boolean;
 }
 
 const SORT_COLUMNS: Record<string, string> = {
@@ -49,10 +51,16 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
     ? ''
     : ` AND submitted_at >= NOW() - ($${params.push(PERIOD_SECONDS[period])}::integer * INTERVAL '1 second')`;
   const pageParamIndex = params.length + 1;
+  const reports = `${query.reportedOnly ? 'JOIN' : 'LEFT JOIN'} (
+       SELECT light_point_id, COUNT(*)::integer AS report_count, MAX(submitted_at) AS last_report
+         FROM fault_report_history
+        WHERE target_kind = 'light-point'${periodFilter}
+        GROUP BY light_point_id
+     ) reports ON reports.light_point_id = light_points.id`;
 
   const countResult = await pool.query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count FROM light_points ${where}`,
-    countParams
+    `SELECT COUNT(*)::text AS count FROM light_points ${query.reportedOnly ? reports : ''} ${where}`,
+    query.reportedOnly ? params : countParams
   );
   const total = Number(countResult.rows[0]?.count ?? 0);
 
@@ -65,12 +73,7 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
             COALESCE(reports.report_count, 0)::integer AS report_count,
             reports.last_report AS last_report
      FROM light_points
-     LEFT JOIN (
-       SELECT light_point_id, COUNT(*)::integer AS report_count, MAX(submitted_at) AS last_report
-         FROM fault_report_history
-        WHERE target_kind = 'light-point'${periodFilter}
-        GROUP BY light_point_id
-     ) reports ON reports.light_point_id = light_points.id
+     ${reports}
      ${where}
      ORDER BY ${sortBy} ${sortOrder} NULLS LAST, id ASC
      LIMIT $${pageParamIndex} OFFSET $${pageParamIndex + 1}`,

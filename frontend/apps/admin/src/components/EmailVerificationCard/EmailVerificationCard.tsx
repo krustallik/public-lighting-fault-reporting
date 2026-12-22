@@ -41,7 +41,7 @@ export function EmailVerificationCard() {
       {verification && (
         <label
           className={styles.checkboxRow}
-          title={verification.resendConfigured ? undefined : 'Vyžaduje nastavený RESEND_API_KEY na serveri'}
+          title={verification.resendConfigured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
         >
           <input
             type="checkbox"

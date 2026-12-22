@@ -413,6 +413,8 @@ describe('separated admin application', () => {
         id: 'history-1', submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
         fault_type_code: 'Q1',
         light_point_id: 31, inventory_number: 'P5-SYNTHETIC-31', latitude: 48.7164, longitude: 21.2611,
+        // A server that leaked them must still not get them on the screen.
+        description: 'private user description', email: 'resident@example.test', phone: 'synthetic-phone',
         automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'],
       }],
       total: 1,
@@ -423,8 +425,8 @@ describe('separated admin application', () => {
     expect(await screen.findByText('2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.')).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Čas' })).toBeTruthy();
     expect(screen.getByText('25. 10. 2026, 11:00:00')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'P5-SYNTHETIC-31' })).toBeTruthy();
-    expect(screen.queryByText(/private user description|resident@example\.test|synthetic-phone/i)).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'P5-SYNTHETIC-31' })).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/private user description|resident@example\.test|synthetic-phone/i);
     expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 1 });
   });
 

@@ -38,7 +38,8 @@ export function AdminFaultReportsPage() {
       if (current) setBusy(false);
     });
     return () => { current = false; };
-  }, [page, params, reloadVersion, setParams]);
+    // Not `params`: the lamp table above keeps its own page there and must not reload this one.
+  }, [page, reloadVersion]);
 
   return (
     <section className={styles.page}>

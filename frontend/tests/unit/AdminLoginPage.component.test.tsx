@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { AdminApiError } from '@admin/services/adminApi';
 import { AdminLoginPage } from '@admin/pages/AdminLoginPage/AdminLoginPage';
 
 const { login } = vi.hoisted(() => ({ login: vi.fn() }));
@@ -11,9 +12,9 @@ vi.mock('@admin/context/AdminAuthContext', () => ({ useAdminAuth: () => ({ admin
 afterEach(cleanup);
 
 it.each([
-  ['wrong credentials', Object.assign(new Error('x'), { status: 401 }), 'Neplatné prihlasovacie údaje'],
-  ['too many attempts', Object.assign(new Error('x'), { status: 429 }), 'Priveľa pokusov o prihlásenie. Skúste to znova o 15 minút.'],
-  ['a server that does not answer', new TypeError('Failed to fetch'), 'Server neodpovedá. Skúste to znova o chvíľu.'],
+  ['wrong credentials', new AdminApiError('x', 401), 'Nesprávne používateľské meno alebo heslo.'],
+  ['too many attempts', new AdminApiError('x', 429), 'Priveľa pokusov o prihlásenie. Skúste to znova o 15 minút.'],
+  ['a server that does not answer', new AdminApiError('Server je dočasne nedostupný.', 503), 'Server je dočasne nedostupný.'],
 ])('names the real reason after %s', async (_name, error, text) => {
   login.mockRejectedValueOnce(error);
   const user = userEvent.setup();

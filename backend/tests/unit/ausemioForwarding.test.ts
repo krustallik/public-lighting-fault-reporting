@@ -82,7 +82,7 @@ describe('the forwarding setting', () => {
     const { put } = await startAdmin(false);
     const response = await put({ enabled: true, confirmation: 'ODOSLAT' });
     expect(response.status).toBe(409);
-    expect((await response.json() as { message: string }).message).toContain('AUSEMIO_LIVE_CONFIRM');
+    expect((await response.json() as { message: string }).message).toBe('Odosielanie do AUSEMIO nie je na tomto serveri povolené. Povoliť ho môže správca servera.');
   });
 });
 

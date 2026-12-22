@@ -27,6 +27,15 @@ const importStatusLabels: Record<string, string> = {
 
 const forwardingStatusLabels: Record<string, string> = { sent: 'Odoslané', failed: 'Neodoslané', dry_run: 'Skúška, nič sa neodoslalo' };
 
+/** The log keeps the technical cause; the operator needs to know whose turn it is. */
+function forwardingFailureReason(cause: string | null): string {
+  if (!cause) return '—';
+  const status = Number(/^HTTP (\d{3})$/.exec(cause)?.[1]);
+  if (status >= 500) return 'Chyba na strane systému mesta. Obyvateľ môže hlásenie odoslať znova.';
+  if (status >= 400) return 'Systém mesta hlásenie odmietol. Dajte vedieť správcovi aplikácie.';
+  return 'Systém mesta neodpovedal. Obyvateľ môže hlásenie odoslať znova.';
+}
+
 const importOutcomes = ['failed', 'skipped', 'created', 'updated', 'unchanged'];
 
 function readTab(value: string | null): LogTab { return tabs.some((tab) => tab.key === value) ? value as LogTab : 'activity'; }
@@ -202,7 +211,7 @@ export function AdminLogsPage() {
           ? <p className={styles.emptyState}>Do AUSEMIO sa zatiaľ nič neodosielalo.</p>
           : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas</th><th>Výsledok</th><th>Dôvod</th></tr></thead>
-            <tbody>{forwarded.map((log) => <tr key={log.id}><td data-label="Čas">{formatOperatorDateTime(log.created_at)}</td><td data-label="Výsledok">{forwardingStatusLabels[log.status] ?? log.status}</td><td data-label="Dôvod">{log.error_message ?? '—'}</td></tr>)}</tbody>
+            <tbody>{forwarded.map((log) => <tr key={log.id}><td data-label="Čas">{formatOperatorDateTime(log.created_at)}</td><td data-label="Výsledok">{forwardingStatusLabels[log.status] ?? log.status}</td><td data-label="Dôvod">{forwardingFailureReason(log.error_message)}</td></tr>)}</tbody>
           </table></div>)}
         {!loading && !error && tab !== 'forwarding' && <AdminPagination page={page} totalPages={totalPages} totalRecords={total} disabled={loading} onPageChange={choosePage} />}
       </section>
@@ -215,7 +224,7 @@ export function AdminLogsPage() {
           </select>
         </label>
         {batchRows.length === 0 ? <p className={styles.emptyState}>Žiadne takéto riadky.</p> : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}><thead><tr><th>Riadok</th><th>Číslo stožiara</th><th>Výsledok</th><th>Dôvod</th></tr></thead>
-          <tbody>{batchRows.map((row) => <tr key={row.source_row_number}><td data-label="Riadok">{row.source_row_number}</td><td data-label="Číslo stožiara">{row.inventory_number ?? '—'}</td><td data-label="Výsledok">{importOutcomeLabel(row.outcome)}</td><td data-label="Dôvod">{row.safe_reason ?? row.reason_code ?? '—'}</td></tr>)}</tbody></table></div>}
+          <tbody>{batchRows.map((row) => <tr key={row.source_row_number}><td data-label="Riadok">{row.source_row_number}</td><td data-label="Číslo stožiara">{row.inventory_number ?? '—'}</td><td data-label="Výsledok">{importOutcomeLabel(row.outcome)}</td><td data-label="Dôvod">{row.safe_reason ?? (row.outcome === 'failed' ? 'Riadok sa nepodarilo spracovať' : '—')}</td></tr>)}</tbody></table></div>}
         {batchCursor > 0 && <button type="button" className={styles.buttonSecondary} onClick={() => updateAdminQuery(setParams, { batchCursor: null })}>Na začiatok</button>}{' '}
         {nextRowCursor !== null && <button type="button" className={styles.buttonSecondary} onClick={() => updateAdminQuery(setParams, { batchCursor: nextRowCursor })}>Načítať ďalších 25</button>}
       </section>}

@@ -86,6 +86,47 @@ describe('admin API client', () => {
     await expect(adminApi.importPreview(new File(['a'], 'a.csv'))).rejects.toThrow('Súbor je príliš veľký');
   });
 
+  const noAnswer = 'Nepodarilo sa spojiť so serverom. Skontrolujte internet a skúste to znova. Ak iné stránky fungujú, server je vypnutý.';
+  const serverFault = 'Chyba je na strane servera, nie u vás. Skúste to znova o chvíľu. Ak sa zopakuje, dajte vedieť správcovi systému.';
+  const serverDown = 'Server je dočasne nedostupný. Počkajte minútu a skúste to znova.';
+
+  it.each([
+    [500, 'Internal server error', serverFault],
+    [502, undefined, serverDown], [503, 'x', serverDown], [504, undefined, serverDown],
+    [403, 'Request origin is not allowed.', 'Túto akciu server nepovolil. Obnovte stránku a prihláste sa znova.'],
+    [429, 'Too many requests', 'Priveľa požiadaviek za krátky čas. Počkajte niekoľko minút a skúste to znova.'],
+    [413, undefined, 'Súbor je príliš veľký.'],
+    [404, undefined, 'Požadovaný záznam sa nenašiel. Možno ho medzitým niekto odstránil.'],
+    [409, 'Číslo stožiara 20557 už v evidencii existuje', 'Číslo stožiara 20557 už v evidencii existuje'],
+    [400, undefined, 'Server požiadavku neprijal. Skontrolujte zadané údaje a skúste to znova.'],
+  ])('says in words what a %s answer means, for data and for an export', async (status, message, shown) => {
+    fetchMock.mockImplementation(async () => response({ success: false, message }, status));
+    await expect(adminApi.getDashboardOverview()).rejects.toMatchObject({ message: shown, status });
+    await expect(adminApi.exportStreetLights('csv')).rejects.toMatchObject({ message: shown, status });
+  });
+
+  it('tells a missing connection from a server that does not answer', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(adminApi.getDashboardOverview()).rejects.toThrow(noAnswer);
+    await expect(adminApi.exportStreetLights('csv')).rejects.toThrow(noAnswer);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await expect(adminApi.getDashboardOverview()).rejects.toThrow('Nie ste pripojení na internet. Skontrolujte Wi-Fi alebo kábel a skúste to znova.');
+    online.mockRestore();
+  });
+
+  it('passes a cancelled request on, so a page left behind shows no error', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = new DOMException('Aborted', 'AbortError');
+    fetchMock.mockRejectedValue(cancelled);
+    await expect(adminApi.listStreetLights({ signal: controller.signal })).rejects.toBe(cancelled);
+  });
+
+  it('treats a page that is not data as an unavailable server', async () => {
+    fetchMock.mockImplementation(async () => new Response('<html></html>', { status: 200 }));
+    await expect(adminApi.getDashboardOverview()).rejects.toThrow(serverDown);
+  });
+
   it('keeps multipart boundaries browser-managed and encodes import preview identifiers', async () => {
     fetchMock.mockImplementation(async () => response({ success: true, data: { previewId: 'preview' } }));
     const file = new File(['inventory_number,latitude,longitude\nINV-1,48.7,21.2'], 'inventory.csv', { type: 'text/csv' });
@@ -148,9 +189,12 @@ describe('admin API client', () => {
     expect(revokeObjectUrl).not.toHaveBeenCalled();
   });
 
-  it('surfaces an export server error instead of silently downloading an error body', async () => {
-    fetchMock.mockImplementation(async () => response({ success: false, error: { message: 'Export unavailable' } }, 503));
-    await expect(adminApi.exportStreetLights('csv')).rejects.toThrow('Export unavailable');
+  it('downloads nothing when the server refuses the export', async () => {
+    const createObjectUrl = vi.spyOn(URL, 'createObjectURL');
+    fetchMock.mockImplementation(async () => response({ success: false, message: 'Internal server error' }, 503));
+    await expect(adminApi.exportStreetLights('csv')).rejects.toMatchObject({ status: 503 });
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    createObjectUrl.mockRestore();
   });
 
   it('shares a single refresh request across concurrent expired-session calls and retries each once', async () => {
@@ -183,9 +227,9 @@ describe('admin API client', () => {
       .mockResolvedValueOnce(response({ message: 'refresh rejected' }, 401))
       .mockResolvedValueOnce(response({ message: 'refresh rejected' }, 401));
 
-    await expect(adminApi.login('operator', 'bad password')).rejects.toThrow('Nesprávne používateľské meno alebo heslo');
+    await expect(adminApi.login('operator', 'bad password')).rejects.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    await expect(adminApi.me()).rejects.toThrow('Relácia vypršala');
+    await expect(adminApi.me()).rejects.toThrow('Vaše prihlásenie vypršalo. Prihláste sa znova.');
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/auth\/me$/);
     expect(fetchMock.mock.calls[2][0]).toMatch(/\/admin\/auth\/refresh$/);

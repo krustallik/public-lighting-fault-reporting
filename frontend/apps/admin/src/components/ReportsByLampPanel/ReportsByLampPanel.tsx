@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AdminPagination } from '@admin/components/AdminPagination/AdminPagination';
 import { adminPath } from '@admin/config/adminRoutes';
 import { adminApi } from '@admin/services/adminApi';
 import { mapAdminStreetLight, type StreetLightReportPeriod } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
+import { normalizePageParam, readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
 
 const PERIODS: ReadonlyArray<{ value: StreetLightReportPeriod; label: string }> = [
@@ -14,12 +16,17 @@ const PERIODS: ReadonlyArray<{ value: StreetLightReportPeriod; label: string }> 
   { value: 'all', label: 'Za celé obdobie' },
 ];
 
-const LIMIT = 10;
+const PAGE_SIZE = 10;
 
-/** The lamps with the most reports in the chosen period, with the time of their last report. */
+/** Every lamp reported in the chosen period, the most reported first. Page and period live in the address. */
 export function ReportsByLampPanel() {
-  const [period, setPeriod] = useState<StreetLightReportPeriod>('30d');
+  const [params, setParams] = useSearchParams();
+  const page = readPageParam(params, 'lampPage');
+  const period = PERIODS.find(({ value }) => value === params.get('period'))?.value ?? '30d';
   const [rows, setRows] = useState<ReturnType<typeof mapAdminStreetLight>[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,10 +34,13 @@ export function ReportsByLampPanel() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    adminApi.listStreetLights({ limit: LIMIT, sortBy: 'report_count', sortOrder: 'desc', period, signal: controller.signal })
+    adminApi.listStreetLights({ page, limit: PAGE_SIZE, sortBy: 'report_count', sortOrder: 'desc', period, reportedOnly: true, signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
-        setRows(data.items.map(mapAdminStreetLight).filter((row) => row.reportCount > 0));
+        setRows(data.items.map(mapAdminStreetLight));
+        setTotal(data.pagination.total);
+        setTotalPages(data.pagination.totalPages);
+        normalizePageParam(params, setParams, data.pagination.totalPages, 'lampPage');
       })
       .catch((cause) => {
         if (controller.signal.aborted) return;
@@ -39,7 +49,7 @@ export function ReportsByLampPanel() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [period]);
+  }, [page, period, reloadVersion]);
 
   return (
     <section className={styles.card} aria-labelledby="by-lamp-heading">
@@ -47,22 +57,25 @@ export function ReportsByLampPanel() {
         <div>
           <h2 id="by-lamp-heading">Svetelné body s hláseniami</h2>
           <p className={styles.muted}>
-            {LIMIT} bodov s najväčším počtom hlásení za zvolené obdobie.
+            Zoradené podľa počtu hlásení za zvolené obdobie.
           </p>
         </div>
         <label className={styles.toolbarField}>
           <span>Obdobie</span>
-          <select value={period} onChange={(event) => setPeriod(event.target.value as StreetLightReportPeriod)}>
+          <select value={period} onChange={(event) => updateAdminQuery(setParams, { period: event.target.value, lampPage: null })}>
             {PERIODS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
           </select>
         </label>
       </div>
 
-      {error && <p className={styles.error} role="alert">{error}</p>}
-      {!error && loading && <p role="status">Načítavam svetelné body…</p>}
+      {error && <>
+        <p className={styles.error} role="alert">{error}</p>
+        <button type="button" className={styles.buttonSecondary} onClick={() => setReloadVersion((version) => version + 1)}>Skúsiť znova</button>
+      </>}
+      {!error && loading && rows.length === 0 && <p role="status">Načítavam svetelné body…</p>}
       {!error && !loading && rows.length === 0 && <p className={styles.muted}>V zvolenom období neboli nahlásené žiadne svetelné body.</p>}
-      {!error && !loading && rows.length > 0 && (
-        <div className={styles.tableWrap}>
+      {!error && rows.length > 0 && <>
+        <div className={`${styles.tableWrap} ${loading ? styles.busy : ''}`} aria-busy={loading}>
           <table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Svetelný bod</th><th>Hlásenia</th><th>Posledné hlásenie</th></tr></thead>
             <tbody>{rows.map((row) => (
@@ -74,7 +87,8 @@ export function ReportsByLampPanel() {
             ))}</tbody>
           </table>
         </div>
-      )}
+        <AdminPagination label="Stránkovanie svetelných bodov" page={page} totalPages={totalPages} totalRecords={total} disabled={loading} onPageChange={(next) => updateAdminQuery(setParams, { lampPage: next === 1 ? null : next })} />
+      </>}
     </section>
   );
 }

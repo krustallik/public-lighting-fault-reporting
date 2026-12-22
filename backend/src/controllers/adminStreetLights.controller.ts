@@ -27,6 +27,7 @@ export async function list(
       sortBy: req.query.sortBy as streetLightsService.ListStreetLightsQuery['sortBy'],
       sortOrder: req.query.sortOrder === 'desc' ? 'desc' : 'asc',
       period: typeof req.query.period === 'string' ? req.query.period as streetLightsService.ReportCountPeriod : undefined,
+      reportedOnly: req.query.reportedOnly === 'true',
     });
     res.json({ success: true, data });
   } catch (err) {

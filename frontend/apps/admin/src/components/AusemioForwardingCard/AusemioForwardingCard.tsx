@@ -50,7 +50,7 @@ export function AusemioForwardingCard() {
       {setting && !setting.enabled && step === 'idle' && (
         <>
           <p>Hlásenia zostávajú iba na tomto serveri.</p>
-          {!setting.allowed && <p className={styles.muted}>Zapnúť sa dá až po povolení na serveri (<code>AUSEMIO_LIVE_CONFIRM</code>).</p>}
+          {!setting.allowed && <p className={styles.muted}>Zapnúť sa dá až vtedy, keď to povolí správca servera.</p>}
           <button type="button" className={styles.buttonSecondary} disabled={!setting.allowed} onClick={() => setStep('explain')}>Zapnúť odosielanie…</button>
         </>
       )}

@@ -38,6 +38,7 @@ export interface StreetLightsListParams {
   sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at' | 'report_count' | 'last_report';
   sortOrder?: 'asc' | 'desc';
   period?: StreetLightReportPeriod;
+  reportedOnly?: boolean;
 }
 
 export interface PaginatedStreetLights {

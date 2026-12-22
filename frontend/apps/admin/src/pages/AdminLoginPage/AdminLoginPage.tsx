@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { AdminApiError } from '@admin/services/adminApi';
 import { useAdminAuth } from '@admin/context/AdminAuthContext';
 import { adminPath } from '@admin/config/adminRoutes';
 import { adminLoginSchema, type AdminLoginValues } from '@admin/schemas/adminSchema';
@@ -10,10 +11,10 @@ import styles from './AdminLoginPage.module.css';
 
 /** Only a refused password may be called one; anything else would send the operator looking for a typo. */
 function loginErrorMessage(error: unknown): string {
-  const status = (error as { status?: number } | null)?.status;
+  const status = error instanceof AdminApiError ? error.status : undefined;
+  if (status === 400 || status === 401) return 'Nesprávne používateľské meno alebo heslo.';
   if (status === 429) return 'Priveľa pokusov o prihlásenie. Skúste to znova o 15 minút.';
-  if (status === undefined || status >= 500) return 'Server neodpovedá. Skúste to znova o chvíľu.';
-  return 'Neplatné prihlasovacie údaje';
+  return error instanceof AdminApiError ? error.message : 'Prihlásenie sa nepodarilo. Skúste to znova.';
 }
 
 export function AdminLoginPage() {

@@ -66,9 +66,10 @@ beforeEach(() => {
     expect(screen.getByText('Neznámy účet')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Zobraziť riadky' }));
     expect(await screen.findByText('Safe explanation')).toBeTruthy();
-    expect(screen.getByText('invalid_geometry')).toBeTruthy();
+    expect(screen.queryByText('invalid_geometry')).toBeNull();
+    expect(screen.getAllByText('Riadok sa nepodarilo spracovať')).toHaveLength(2);
     const finalRow = screen.getAllByRole('cell').find((cell) => cell.textContent === '4')?.closest('tr');
-    expect(finalRow?.textContent).toBe('4—Zlyhal—');
+    expect(finalRow?.textContent).toBe('4—ZlyhalRiadok sa nepodarilo spracovať');
     await user.click(screen.getByRole('button', { name: 'Načítať ďalších 25' }));
     await waitFor(() => expect(api.getImportRows).toHaveBeenCalledWith(48, { limit: 25, cursor: 25 }));
   });
@@ -76,10 +77,18 @@ beforeEach(() => {
   it('shows which reports the city took and why others failed', async () => {
     const entry = { reference_code: null, integration_type: 'ausemio-live', created_at: '2026-10-30T10:00:00Z' };
     api.getIntegrationLogs.mockResolvedValue([
+      { ...entry, id: 4, status: 'failed', error_message: 'Network error' }, { ...entry, id: 3, status: 'failed', error_message: 'HTTP 503' },
       { ...entry, id: 2, status: 'failed', error_message: 'HTTP 422' }, { ...entry, id: 1, status: 'sent', error_message: null },
     ]);
     renderLogs('/panel-svietidla/logs?tab=forwarding');
-    expect((await screen.findByText('Neodoslané')).closest('tr')?.textContent).toContain('HTTP 422');
+    await screen.findByText('Odoslané');
+    const reasons = [...document.querySelectorAll('td[data-label="Dôvod"]')].map((cell) => cell.textContent);
+    expect(reasons).toEqual([
+      'Systém mesta neodpovedal. Obyvateľ môže hlásenie odoslať znova.',
+      'Chyba na strane systému mesta. Obyvateľ môže hlásenie odoslať znova.',
+      'Systém mesta hlásenie odmietol. Dajte vedieť správcovi aplikácie.',
+      '—',
+    ]);
     expect(screen.getByText('Odoslané')).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Stránkovanie' })).toBeNull();
   });
