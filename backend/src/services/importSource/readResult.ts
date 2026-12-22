@@ -3,7 +3,7 @@ import type { ParsedImportRow } from '../streetLightsImport/types.js';
 import type { ColumnMapping } from './columns.js';
 import type { ImportEncoding } from './decode.js';
 
-export const MAX_IMPORT_ROWS = 50_000;
+const MAX_IMPORT_ROWS = 50_000;
 
 export const DELIMITERS = [';', ',', '\t', '|'] as const;
 export type ImportDelimiter = typeof DELIMITERS[number];

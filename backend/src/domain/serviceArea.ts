@@ -5,6 +5,7 @@ import Coordinate from 'jsts/org/locationtech/jts/geom/Coordinate.js';
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js';
 import IsValidOp from 'jsts/org/locationtech/jts/operation/valid/IsValidOp.js';
 import RelateOp from 'jsts/org/locationtech/jts/operation/relate/RelateOp.js';
+import type Polygon from 'jsts/org/locationtech/jts/geom/Polygon.js';
 import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js';
 
 export type ServiceAreaClassification = 'inside' | 'outside' | 'invalid-coordinate' | 'unavailable';
@@ -45,13 +46,17 @@ function isBoundaryJson(value: unknown): value is ServiceAreaGeometry {
     geometry.coordinates.length > 0 && geometry.coordinates.every(isPolygonCoordinates);
 }
 
-function parseValidBoundary(value: unknown): { json: ServiceAreaGeometry; geometry: any } {
+function isJstsGeometry(value: unknown): value is Polygon {
+  return typeof (value as Partial<Polygon> | null)?.getGeometryType === 'function';
+}
+
+function parseValidBoundary(value: unknown): Polygon {
   if (!isBoundaryJson(value)) throw new Error('Service-area geometry schema is invalid');
-  const geometry = geoJsonReader.read(value);
+  const geometry = geoJsonReader.read(value) as Polygon;
   if (geometry.isEmpty() || geometry.getArea() <= 0 || !new IsValidOp(geometry).isValid()) {
     throw new Error('Service-area geometry topology is invalid');
   }
-  return { json: value, geometry };
+  return geometry;
 }
 
 export function loadServiceAreaArtifact(
@@ -66,19 +71,16 @@ export function loadServiceAreaArtifact(
       manifest.output.axisOrder !== 'longitude,latitude' ||
       createHash('sha256').update(artifactBytes).digest('hex') !== manifest.output.geojsonSha256
     ) throw new Error('Service-area artifact checksum or manifest is invalid');
-    const { geometry } = parseValidBoundary(JSON.parse(artifactBytes.toString('utf8')));
-    return createServiceAreaClassifier(geometry);
+    return createServiceAreaClassifier(parseValidBoundary(JSON.parse(artifactBytes.toString('utf8'))));
   } catch {
     return () => 'unavailable';
   }
 }
 
 export function createServiceAreaClassifier(boundary: unknown): (point: unknown) => ServiceAreaClassification {
-  let geometry: any;
+  let geometry: Polygon;
   try {
-    geometry = boundary && typeof boundary === 'object' && typeof (boundary as any).getGeometryType === 'function'
-      ? boundary
-      : parseValidBoundary(boundary).geometry;
+    geometry = isJstsGeometry(boundary) ? boundary : parseValidBoundary(boundary);
   } catch {
     return () => 'unavailable';
   }

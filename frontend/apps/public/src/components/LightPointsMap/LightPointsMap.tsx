@@ -41,7 +41,7 @@ export function LightPointsMap() {
 
   // The only thing a resident can do on the map: pick a lamp and report it.
   const selectPoint = useCallback((point: LightPoint) => {
-    navigate('/report', { state: createReportNavigationState({ kind: 'light-point', lightPointId: point.id }) });
+    void navigate('/report', { state: createReportNavigationState({ kind: 'light-point', lightPointId: point.id }) });
   }, [navigate]);
 
   const tiles = mapTiles(theme);

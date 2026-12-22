@@ -38,7 +38,9 @@ export function useSubmitReport(options: SubmitReportOptions) {
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
 
-  const showResult = (state: ReportResultState, replace: boolean) => navigate('/result', { replace, state });
+  const showResult = (state: ReportResultState, replace: boolean): void => {
+    void navigate('/result', { replace, state });
+  };
 
   /** Opens the form again: this attempt left nothing recorded anywhere. */
   const unlock = (atStep: ReportStep = step) => {

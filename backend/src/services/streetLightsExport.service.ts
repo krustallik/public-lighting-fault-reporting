@@ -155,14 +155,13 @@ export async function streamStreetLightsExport(
       inTransaction = false;
       return;
     }
-    if (format !== 'csv') await write(response, format === 'json' ? ']}' : ']}');
+    if (format !== 'csv') await write(response, ']}');
     await client.query('COMMIT');
     inTransaction = false;
     response.end();
   } catch (error) {
     if (inTransaction) {
       try { await client.query('ROLLBACK'); } catch { /* connection may already be gone */ }
-      inTransaction = false;
     }
     if (started) response.destroy(error instanceof Error ? error : undefined);
     else throw error;

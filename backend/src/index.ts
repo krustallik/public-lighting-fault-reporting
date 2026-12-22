@@ -6,31 +6,22 @@ import { startImportQueueWorker, stopImportQueueWorker } from './services/street
 import { PostgresEmailVerificationStore } from './services/emailVerification/emailVerificationStore.js';
 import { PostgresFaultHistoryStore } from './services/faultHistory/faultHistoryStore.js';
 
-const app = createApp(process.env);
+const HOUSEKEEPING_INTERVAL_MS = 15 * 60 * 1000;
+
+/** Work on the database that no request waits for. The codes are deleted even when verification is switched off. */
+const emailVerification = new PostgresEmailVerificationStore(pool);
+const faultHistory = new PostgresFaultHistoryStore(pool);
+const housekeeping: Array<[name: string, run: () => Promise<unknown>]> = [
+  ['Email verification cleanup', () => emailVerification.cleanupExpired()],
+  ['Submission attempt cleanup', () => faultHistory.cleanupExpiredSubmissionAttempts()],
+  ['Recording interrupted deliveries', () => faultHistory.recordInterruptedDeliveries()],
+];
 
 async function start(): Promise<void> {
-  let server: ReturnType<typeof app.listen> | undefined;
-  let emailVerificationCleanup: NodeJS.Timeout | undefined;
-  let submissionAttemptCleanup: NodeJS.Timeout | undefined;
   try {
     await pool.query('SELECT 1');
     await assertMigrationsCurrent(pool);
-    // Retention is database housekeeping, independent of whether new verification
-    // requests are currently enabled. This also drains old digests after a flag-off.
-    const emailVerificationStore = new PostgresEmailVerificationStore(pool);
-    await emailVerificationStore.cleanupExpired();
-    emailVerificationCleanup = setInterval(() => {
-      void emailVerificationStore.cleanupExpired().catch(() => console.error('Email verification cleanup failed'));
-    }, 15 * 60 * 1000);
-    emailVerificationCleanup.unref();
-    const faultHistoryStore = new PostgresFaultHistoryStore(pool);
-    await faultHistoryStore.cleanupExpiredSubmissionAttempts();
-    await faultHistoryStore.recordInterruptedDeliveries();
-    submissionAttemptCleanup = setInterval(() => {
-      void faultHistoryStore.cleanupExpiredSubmissionAttempts().catch(() => console.error('Submission attempt cleanup failed'));
-      void faultHistoryStore.recordInterruptedDeliveries().catch(() => console.error('Recording interrupted deliveries failed'));
-    }, 15 * 60 * 1000);
-    submissionAttemptCleanup.unref();
+    for (const [, run] of housekeeping) await run();
     await startImportQueueWorker();
     console.log('Database connection and migration ledger verified');
   } catch {
@@ -38,19 +29,21 @@ async function start(): Promise<void> {
     process.exit(1);
   }
 
-  server = app.listen(config.port, () => {
+  const timer = setInterval(() => {
+    for (const [name, run] of housekeeping) run().catch(() => console.error(`${name} failed`));
+  }, HOUSEKEEPING_INTERVAL_MS);
+  const server = createApp(process.env).listen(config.port, () => {
     console.log(`Backend listening on port ${config.port}`);
   });
 
   const shutdown = async () => {
-    if (emailVerificationCleanup) clearInterval(emailVerificationCleanup);
-    if (submissionAttemptCleanup) clearInterval(submissionAttemptCleanup);
+    clearInterval(timer);
     await stopImportQueueWorker();
-    if (server?.listening) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
     await pool.end();
   };
-  process.once('SIGINT', () => { void shutdown(); });
-  process.once('SIGTERM', () => { void shutdown(); });
+  process.once('SIGINT', () => void shutdown());
+  process.once('SIGTERM', () => void shutdown());
 }
 
-start();
+void start();

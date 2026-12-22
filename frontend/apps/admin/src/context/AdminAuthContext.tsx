@@ -34,7 +34,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshAdmin().finally(() => setLoading(false));
+    void refreshAdmin().finally(() => setLoading(false));
   }, [refreshAdmin]);
 
   const login = useCallback(async (username: string, password: string) => {

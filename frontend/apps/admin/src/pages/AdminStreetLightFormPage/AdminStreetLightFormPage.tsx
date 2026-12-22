@@ -55,10 +55,10 @@ export function AdminStreetLightFormPage() {
     try {
       if (isEdit && id) {
         await adminApi.updateStreetLight(Number(id), values);
-        navigate(adminPath('street-lights', id));
+        void navigate(adminPath('street-lights', id));
       } else {
         const created = await adminApi.createStreetLight(values);
-        navigate(adminPath('street-lights', created.id));
+        void navigate(adminPath('street-lights', created.id));
       }
     } catch (err) {
       setError('root', {

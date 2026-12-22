@@ -16,7 +16,7 @@ export function readCsv(input: string, encoding: ImportEncoding, chosen?: Column
   if (!records.length) throw new AppError(400, 'Súbor neobsahuje žiadne dátové riadky');
 
   // A title line may sit above the header.
-  let headerAt = records.slice(0, 10).findIndex((record) => isComplete(detectColumns(record)));
+  const headerAt = records.slice(0, 10).findIndex((record) => isComplete(detectColumns(record)));
   let header = records[Math.max(headerAt, 0)].map((cell, index) => cell.trim() || `Stĺpec ${index + 1}`);
   let firstData = Math.max(headerAt, 0) + 1;
   let mapping = detectColumns(header);
@@ -28,7 +28,6 @@ export function readCsv(input: string, encoding: ImportEncoding, chosen?: Column
     if (headerAt < 0 && looksLikeCoordinate(chosen.latitude) && looksLikeCoordinate(chosen.longitude)) {
       header = records[0].map((_cell, index) => `Stĺpec ${index + 1}`);
       firstData = 0;
-      headerAt = 0;
     }
   } else if (!isComplete(mapping)) {
     throw new ImportColumnsError(header, records.slice(firstData, firstData + 3));

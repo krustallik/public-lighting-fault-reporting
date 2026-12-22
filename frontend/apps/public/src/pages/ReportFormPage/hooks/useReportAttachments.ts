@@ -26,7 +26,7 @@ export function useReportAttachments({ draft, storedDraft, messages, focusField 
   useEffect(() => {
     if (storedCount === 0) return;
     let cancelled = false;
-    inAttachmentQueue(() => readReportAttachments(draftId))
+    void inAttachmentQueue(() => readReportAttachments(draftId))
       .catch((): File[] => [])
       .then((restored) => {
         if (cancelled) return;
@@ -42,7 +42,7 @@ export function useReportAttachments({ draft, storedDraft, messages, focusField 
     setRestoreFailed(false);
     setSaveFailed(false);
     setActivity('saving');
-    inAttachmentQueue(async () => {
+    void inAttachmentQueue(async () => {
       await saveReportAttachments(draftId, selected);
       save({ attachmentCount: selected.length });
     })

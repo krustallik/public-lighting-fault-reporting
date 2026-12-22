@@ -55,7 +55,7 @@ export function useReportDraft({ draftId, lightPointId, storedDraft, form, step,
     if (params.get('draft') === draftId && params.get('step') === String(step)) return;
     params.set('draft', draftId);
     params.set('step', String(step));
-    navigate({ pathname, search: `?${params.toString()}` }, { replace: true, state });
+    void navigate({ pathname, search: `?${params.toString()}` }, { replace: true, state });
   }, [draftId, step, pathname, search, state, navigate]);
 
   return { draftId, save, setAttachmentCount, storageFailed };

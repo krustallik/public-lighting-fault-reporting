@@ -29,7 +29,7 @@ export function AdminStreetLightDetailPage() {
     setDeleteError(null);
     try {
       await adminApi.deleteStreetLight(Number(id));
-      navigate(adminPath('street-lights'));
+      void navigate(adminPath('street-lights'));
     } catch (err) {
       setDeleteError(errorMessage(err, 'Zmazanie zlyhalo'));
       setDeleting(false);

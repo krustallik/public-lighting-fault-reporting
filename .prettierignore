@@ -1,0 +1,17 @@
+# Generated or copied from elsewhere.
+package-lock.json
+backend/src/data/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+
+# Written for people; the line breaks are chosen by hand.
+*.md
+*.html
+
+# Folders that belong to one computer, not to the project.
+/.*/
+!/.github/
+/backups/
+/secrets/

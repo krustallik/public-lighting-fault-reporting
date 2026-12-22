@@ -38,14 +38,14 @@ export function AdminLoginPage() {
 
   useEffect(() => {
     if (admin) {
-      navigate(from, { replace: true });
+      void navigate(from, { replace: true });
     }
   }, [admin, from, navigate]);
 
   const onSubmit = async (values: AdminLoginValues) => {
     try {
       await login(values.username, values.password);
-      navigate(from, { replace: true });
+      void navigate(from, { replace: true });
     } catch (error) {
       setError('root', { message: loginErrorMessage(error) });
     }

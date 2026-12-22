@@ -11,4 +11,4 @@ export interface CreateLightPointInput {
   longitude: number;
 }
 
-export interface UpdateLightPointInput extends Partial<CreateLightPointInput> {}
+export type UpdateLightPointInput = Partial<CreateLightPointInput>;

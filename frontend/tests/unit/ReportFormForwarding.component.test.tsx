@@ -17,7 +17,7 @@ import {
   reviewAndSend,
   submitValidReport,
   setUpReportForm,
-} from '../support/reportFormPage';
+} from './support/reportFormPage';
 
 vi.mock('@/services/lightPointsApi', () => ({
   getLightPoint: vi.fn(),

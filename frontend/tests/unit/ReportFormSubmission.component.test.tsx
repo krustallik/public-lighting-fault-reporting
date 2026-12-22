@@ -21,7 +21,7 @@ import {
   reviewAndSend,
   submitValidReport,
   setUpReportForm,
-} from '../support/reportFormPage';
+} from './support/reportFormPage';
 
 vi.mock('@/services/lightPointsApi', () => ({
   getLightPoint: vi.fn(),
@@ -418,7 +418,7 @@ describe('report form: sending and repeating', () => {
     await waitFor(() => expect(submitReportMock).not.toHaveBeenCalled());
     expect(JSON.parse(localStorage.getItem(`plfr:public-report-draft:v1:${persistedDraftId}`) ?? 'null')?.submissionPending).toBe(true);
 
-    act(() => window.dispatchEvent(new Event('focus')));
+    act(() => { window.dispatchEvent(new Event('focus')); });
     await waitFor(() => expect(retry.disabled).toBe(true));
     expect(await screen.findByText(/nemožno bezpečne zopakovať/)).not.toBeNull();
   });

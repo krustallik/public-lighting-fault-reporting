@@ -6,7 +6,7 @@ import { readJson } from './readJson.js';
 import type { ReadResult } from './readResult.js';
 
 export type { ColumnMapping } from './columns.js';
-export const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
 
 /** Reads the rows of an uploaded CSV, JSON or GeoJSON file; the content decides, not only the name. */
 export function readImportSource(buffer: Buffer, filename: string, chosen?: ColumnMapping, mimetype = ''): ReadResult {
