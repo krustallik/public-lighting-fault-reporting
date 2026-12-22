@@ -191,8 +191,9 @@ export async function getImportRows(req: Request, res: Response, next: NextFunct
     if (!await getImportBatch(id)) throw new AppError(404, 'Dávka importu sa nenašla');
     const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
     const cursor = req.query.cursor === undefined ? 0 : Number(req.query.cursor);
-    if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(cursor)) throw new AppError(400, 'Neplatné stránkovanie riadkov importu');
-    const data = await listImportBatchRows(id, typeof req.query.outcome === 'string' ? req.query.outcome : undefined, limit, cursor);
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(cursor) || !Number.isSafeInteger(page) || page < 1) throw new AppError(400, 'Neplatné stránkovanie riadkov importu');
+    const data = await listImportBatchRows(id, typeof req.query.outcome === 'string' ? req.query.outcome : undefined, limit, cursor, page);
     res.json({ success: true, data });
   } catch (err) { next(err); }
 }

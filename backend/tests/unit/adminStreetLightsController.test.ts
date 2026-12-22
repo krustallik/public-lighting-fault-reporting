@@ -147,7 +147,14 @@ describe('admin street-light HTTP controller contracts', () => {
     expect(invalidPaginationNext).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
     const rowsResponse = response();
     await controller.getImportRows({ params: { id: '8' }, query: { outcome: 'created', limit: '10', cursor: '2' } } as never, rowsResponse as never, next);
-    expect(dependencies.listImportBatchRows).toHaveBeenCalledWith(8, 'created', 10, 2);
+    expect(dependencies.listImportBatchRows).toHaveBeenCalledWith(8, 'created', 10, 2, 1);
+    await controller.getImportRows({ params: { id: '8' }, query: { page: '3' } } as never, response() as never, next);
+    expect(dependencies.listImportBatchRows).toHaveBeenLastCalledWith(8, undefined, 50, 0, 3);
+    for (const page of ['0', '-1', '1.5', 'x']) {
+      const invalidPageNext = middleware();
+      await controller.getImportRows({ params: { id: '8' }, query: { page } } as never, response() as never, invalidPageNext);
+      expect(invalidPageNext, page).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+    }
     expect(rowsResponse.json).toHaveBeenCalledWith({ success: true, data: { rows: [] } });
   });
 

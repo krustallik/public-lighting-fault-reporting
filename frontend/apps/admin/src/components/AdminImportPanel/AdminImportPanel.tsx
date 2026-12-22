@@ -12,7 +12,6 @@ import { AdminPagination } from '@admin/components/AdminPagination/AdminPaginati
 import { readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
-const PROBLEM_ROWS_SHOWN = 50;
 const DELIMITER_NAMES: Record<string, string> = { ';': 'bodkočiarka', ',': 'čiarka', '\t': 'tabulátor', '|': 'zvislá čiara' };
 const ENCODING_NAMES: Record<string, string> = {
   'utf-8': 'UTF-8', 'utf-16le': 'UTF-16', 'utf-16be': 'UTF-16', 'windows-1250': 'Windows-1250',
@@ -78,14 +77,35 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function ImportCounts({ items }: { items: ReadonlyArray<readonly [label: string, count: number, bad?: boolean]> }) {
+interface ImportCount { label: string; count: number; bad?: boolean; selected?: boolean; onSelect?: () => void }
+
+/** Numbers of an import; one with `onSelect` is a button that shows its rows. */
+function ImportCounts({ items }: { items: readonly ImportCount[] }) {
   return (
     <ul className={styles.counts}>
-      {items.map(([label, count, bad]) => (
-        <li key={label} className={bad && count > 0 ? styles.countBad : undefined}><strong>{count}</strong>{label}</li>
+      {items.map(({ label, count, bad, selected, onSelect }) => (
+        <li key={label} className={bad && count > 0 ? styles.countBad : undefined}>
+          {onSelect && count > 0
+            ? <button type="button" aria-pressed={selected} onClick={onSelect}><strong>{count}</strong> {label}</button>
+            : <><strong>{count}</strong>{label}</>}
+        </li>
       ))}
     </ul>
   );
+}
+
+const ALL_ROWS = 'all';
+const NO_BATCH = { batch: null, batchOutcome: null, batchPage: null };
+
+function resultCounts(batch: ImportBatchLog) {
+  return [
+    { outcome: ALL_ROWS, label: 'Riadkov', count: batch.total_rows },
+    { outcome: 'created', label: 'Vytvorené', count: batch.created_rows },
+    { outcome: 'updated', label: 'Aktualizované', count: batch.updated_rows },
+    { outcome: 'unchanged', label: 'Nezmenené', count: batch.unchanged_rows },
+    { outcome: 'skipped', label: 'Preskočené', count: batch.skipped_rows },
+    { outcome: 'failed', label: 'Zlyhané', count: batch.failed_rows, bad: true },
+  ];
 }
 
 interface AdminImportPanelProps {
@@ -113,7 +133,7 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [batch, setBatch] = useState<ImportBatchLog | null>(null);
-  const [problemRows, setProblemRows] = useState<ImportBatchRow[]>([]);
+  const [batchRows, setBatchRows] = useState<ImportBatchRow[]>([]);
   const previewRequestSequence = useRef(0);
   const loadedPreviewKey = useRef('');
 
@@ -124,8 +144,17 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
   const totalPages = preview?.pagination.totalPages ?? 1;
   const paginatedResults = preview?.results ?? [];
 
+  const batchFinished = batch !== null && batch.status !== 'queued' && batch.status !== 'processing';
+  const batchCounts = batch ? resultCounts(batch) : [];
+  // Until a number is chosen, the rows that need attention come first.
+  const shownCount = batchCounts.find(({ outcome, count }) => outcome === params.get('batchOutcome') && count > 0)
+    ?? ['failed', 'skipped', ALL_ROWS].map((wanted) => batchCounts.find(({ outcome, count }) => outcome === wanted && count > 0)).find(Boolean);
+  const shownOutcome = batchFinished ? shownCount?.outcome : undefined;
+  const batchTotalPages = Math.max(1, Math.ceil((shownCount?.count ?? 0) / PAGE_SIZE));
+  const batchPage = Math.min(readPageParam(params, 'batchPage'), batchTotalPages);
+
   useEffect(() => {
-    if (batchId === null) { setBatch(null); setProblemRows([]); return; }
+    if (batchId === null) { setBatch(null); return; }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
@@ -136,12 +165,7 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
         if (current.status === 'queued' || current.status === 'processing') {
           timer = setTimeout(() => void poll(), 900);
         } else {
-          const rows: ImportBatchRow[] = [];
-          for (const [outcome, count] of [['failed', current.failed_rows], ['skipped', current.skipped_rows]] as const) {
-            if (count > 0) rows.push(...(await adminApi.getImportRows(batchId, { outcome, limit: PROBLEM_ROWS_SHOWN })).items);
-          }
-          if (!cancelled) setProblemRows(rows);
-          if (!cancelled) onImported?.();
+          onImported?.();
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Stav importu sa nepodarilo načítať');
@@ -150,6 +174,23 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
     void poll();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [batchId, onImported]);
+
+  useEffect(() => {
+    if (batchId === null || shownOutcome === undefined) { setBatchRows([]); return; }
+    let cancelled = false;
+    adminApi.getImportRows(batchId, {
+      ...(shownOutcome === ALL_ROWS ? {} : { outcome: shownOutcome }), limit: PAGE_SIZE, page: batchPage,
+    })
+      .then((result) => { if (!cancelled) setBatchRows(result.items); })
+      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Riadky importu sa nepodarilo načítať'); });
+    return () => { cancelled = true; };
+  }, [batchId, shownOutcome, batchPage]);
+
+  const closeBatch = () => {
+    setSuccess(null);
+    setError(null);
+    updateAdminQuery(setParams, NO_BATCH);
+  };
 
   const chooseFile = (chosen: File | null) => {
     setFile(chosen);
@@ -215,7 +256,7 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
     setLoading(true);
     setError(null);
     setSuccess(null);
-    updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null, batch: null }, true);
+    updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null, ...NO_BATCH }, true);
     try {
       const data = columns ? await adminApi.importPreview(file, columns) : await adminApi.importPreview(file);
       if (requestId !== previewRequestSequence.current) return;
@@ -224,7 +265,7 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
       setColumnQuestion(null);
       setAllowUpdate(false);
       loadedPreviewKey.current = `${data.previewId}:1:rowIndex:asc`;
-      updateAdminQuery(setParams, { preview: data.previewId, page: null, sortBy: null, sortOrder: null, batch: null });
+      updateAdminQuery(setParams, { preview: data.previewId, page: null, sortBy: null, sortOrder: null, ...NO_BATCH });
     } catch (err) {
       if (requestId !== previewRequestSequence.current) return;
       const question = columnQuestionFrom(err, file.name);
@@ -247,12 +288,11 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
     try {
       const result = await adminApi.importConfirm(preview.previewId, allowUpdate);
       setBatch(null);
-      setProblemRows([]);
       setSuccess(`Import bol zaradený do frontu ako dávka #${result.batchId}. Stav a výsledok môžete sledovať nižšie alebo neskôr v histórii.`);
       setPreview(null);
       setFile(null);
       setAllowUpdate(false);
-      updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null, batch: result.batchId });
+      updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null, ...NO_BATCH, batch: result.batchId });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import zlyhal');
     } finally {
@@ -341,25 +381,32 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
         />
       )}
 
-      {batch && (
-        <div className={styles.importResult} aria-live="polite">
-          <h3>Dávka #{batch.id}: {importStatusLabel(batch.status)}</h3>
-          <ImportCounts items={[
-            ['Riadkov', batch.total_rows], ['Vytvorené', batch.created_rows], ['Aktualizované', batch.updated_rows],
-            ['Nezmenené', batch.unchanged_rows], ['Preskočené', batch.skipped_rows], ['Zlyhané', batch.failed_rows, true],
-          ]} />
-          {problemRows.length > 0 && (
+      {batchId !== null && !batch && error && (
+        <button type="button" className={styles.buttonSecondary} onClick={closeBatch}>Zavrieť výsledok</button>
+      )}
+      {batchId !== null && batch && (
+        <div className={styles.importResult}>
+          <div className={styles.importHeader}>
+            <h3 aria-live="polite">Dávka #{batch.id}: {importStatusLabel(batch.status)}</h3>
+            <button type="button" className={styles.buttonSecondary} onClick={closeBatch}>Zavrieť výsledok</button>
+          </div>
+          <ImportCounts items={batchCounts.map(({ outcome, ...item }) => ({
+            ...item,
+            selected: outcome === shownOutcome,
+            onSelect: batchFinished ? () => updateAdminQuery(setParams, { batchOutcome: outcome, batchPage: null }) : undefined,
+          }))} />
+          {batchRows.length > 0 && <>
             <div className={styles.tableWrap}>
               <table className={`${styles.table} ${styles.stackTable}`}>
                 <thead><tr><th>Riadok</th><th>Číslo stožiara</th><th>Výsledok</th><th>Dôvod</th></tr></thead>
-                <tbody>{problemRows.map((row) => <tr key={row.source_row_number}>
+                <tbody>{batchRows.map((row) => <tr key={row.source_row_number}>
                   <td data-label="Riadok">{row.source_row_number}</td><td data-label="Číslo stožiara">{row.inventory_number ?? '—'}</td><td data-label="Výsledok">{importOutcomeLabel(row.outcome)}</td>
-                  <td data-label="Dôvod">{row.safe_reason ?? 'Riadok sa nepodarilo spracovať'}</td>
+                  <td data-label="Dôvod">{row.safe_reason ?? (row.outcome === 'failed' ? 'Riadok sa nepodarilo spracovať' : '—')}</td>
                 </tr>)}</tbody>
               </table>
-              {batch.failed_rows + batch.skipped_rows > problemRows.length && <p className={styles.muted}>Zobrazuje sa prvých {problemRows.length} riadkov. Úplné výsledky sú stránkované v histórii importov.</p>}
             </div>
-          )}
+            <AdminPagination page={batchPage} totalPages={batchTotalPages} totalRecords={shownCount?.count ?? 0} label="Stránkovanie výsledku importu" onPageChange={(next) => updateAdminQuery(setParams, { batchPage: next === 1 ? null : next })} />
+          </>}
           <Link to={`${adminPath('logs')}?tab=imports`}>Otvoriť históriu importov</Link>
         </div>
       )}
@@ -384,8 +431,12 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
             </p>
           )}
           <ImportCounts items={[
-            ['Riadkov', preview.totalRows], ['Nové', preview.summary.toCreate], ['Na aktualizáciu', preview.summary.toUpdate],
-            ['Nezmenené', preview.summary.unchanged], ['Preskočené', preview.summary.skipped], ['Chyby', preview.summary.errors, true],
+            { label: 'Riadkov', count: preview.totalRows },
+            { label: 'Nové', count: preview.summary.toCreate },
+            { label: 'Na aktualizáciu', count: preview.summary.toUpdate },
+            { label: 'Nezmenené', count: preview.summary.unchanged },
+            { label: 'Preskočené', count: preview.summary.skipped },
+            { label: 'Chyby', count: preview.summary.errors, bad: true },
           ]} />
 
           <label className={styles.checkboxRow}>

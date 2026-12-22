@@ -256,7 +256,7 @@ export const adminApi = {
   getImportStatus: (id: number) =>
     adminRequest<ImportBatchHistoryPage['items'][number]>(`/admin/street-lights/imports/${id}`),
 
-  getImportRows: (id: number, params: { outcome?: string; limit?: number; cursor?: number } = {}) =>
+  getImportRows: (id: number, params: { outcome?: string; limit?: number; cursor?: number; page?: number } = {}) =>
     adminRequest<ImportBatchRowPage>(`/admin/street-lights/imports/${id}/rows${buildQuery(params)}`),
 
   exportStreetLights: async (

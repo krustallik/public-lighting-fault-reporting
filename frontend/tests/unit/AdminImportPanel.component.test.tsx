@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
 
 const { api } = vi.hoisted(() => ({ api: {
@@ -29,8 +29,12 @@ const allKnown = {
   summary: { toCreate: 0, toUpdate: 0, unchanged: 3, skipped: 0, errors: 0 },
 };
 
+function Address() {
+  return <span data-testid="address">{useLocation().search}</span>;
+}
+
 function renderImport(path = '/panel-svietidla/') {
-  return render(<MemoryRouter initialEntries={[path]}><AdminImportPanel /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><AdminImportPanel /><Address /></MemoryRouter>);
 }
 
 describe('AdminImportPanel', () => {
@@ -76,7 +80,7 @@ describe('AdminImportPanel', () => {
     expect(await screen.findByRole('heading', { name: 'Dávka #48: dokončená s chybami' })).toBeTruthy();
     expect(await screen.findByText('Súradnice sú mimo platného rozsahu')).toBeTruthy();
     expect(api.getImportStatus).toHaveBeenCalledWith(48);
-    expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'failed', limit: 50 });
+    expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'failed', limit: 25, page: 1 });
   });
 
   it.each([
@@ -303,6 +307,90 @@ describe('AdminImportPanel', () => {
     }], nextCursor: null });
     renderImport('/panel-svietidla/?batch=48');
     expect(await screen.findByText('Poloha sa líši, ale aktualizácia bola vypnutá')).toBeTruthy();
-    expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'skipped', limit: 50 });
+    expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'skipped', limit: 25, page: 1 });
+  });
+
+  describe('finished import', () => {
+    const finished = {
+      id: 48, filename: 'p.csv', total_rows: 617, created_rows: 597, updated_rows: 0, skipped_rows: 20,
+      failed_rows: 0, successful_rows: 597, applied_rows: 597, unchanged_rows: 0, status: 'completed',
+    };
+    const address = () => screen.getByTestId('address').textContent;
+    beforeEach(() => {
+      api.getImportStatus.mockResolvedValue(finished);
+      api.getImportRows.mockImplementation(async (_id: number, { outcome, page }: { outcome?: string; page: number }) => ({
+        items: [{ source_row_number: page, inventory_number: `${outcome ?? 'all'}-${page}`, outcome: outcome ?? 'created', entity_id: null, reason_code: null, safe_reason: null }],
+        nextCursor: null,
+      }));
+    });
+
+    it('shows only the rows of the number that was clicked, page by page', async () => {
+      const user = userEvent.setup();
+      renderImport('/panel-svietidla/?batch=48');
+      expect(await screen.findByText('skipped-1')).toBeTruthy();
+      expect(screen.getByRole('button', { name: '20 Preskočené' }).getAttribute('aria-pressed')).toBe('true');
+
+      await user.click(screen.getByRole('button', { name: '597 Vytvorené' }));
+      expect(await screen.findByText('created-1')).toBeTruthy();
+      expect(screen.queryByText('skipped-1')).toBeNull();
+      expect(screen.getByRole('button', { name: '597 Vytvorené' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: '20 Preskočené' }).getAttribute('aria-pressed')).toBe('false');
+      expect(screen.getByText('Strana 1 z 24 · 597 záznamov')).toBeTruthy();
+
+      await user.click(screen.getByRole('button', { name: 'Posledná strana' }));
+      expect(await screen.findByText('created-24')).toBeTruthy();
+      expect(address()).toBe('?batch=48&batchOutcome=created&batchPage=24');
+
+      // Another number starts from its first page.
+      await user.click(screen.getByRole('button', { name: '617 Riadkov' }));
+      expect(await screen.findByText('all-1')).toBeTruthy();
+      expect(screen.getByText('Strana 1 z 25 · 617 záznamov')).toBeTruthy();
+      expect(api.getImportStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no filter for a result nothing ended with', async () => {
+      renderImport('/panel-svietidla/?batch=48');
+      expect(await screen.findByText('skipped-1')).toBeTruthy();
+      expect(screen.getByText('Aktualizované')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Aktualizované|Nezmenené|Zlyhané/ })).toBeNull();
+    });
+
+    it('keeps the chosen number after a reload and corrects a page beyond the end', async () => {
+      renderImport('/panel-svietidla/?batch=48&batchOutcome=skipped&batchPage=9');
+      expect(await screen.findByText('skipped-1')).toBeTruthy();
+      expect(screen.getByText('Strana 1 z 1 · 20 záznamov')).toBeTruthy();
+      expect(api.getImportRows).not.toHaveBeenCalledWith(48, expect.objectContaining({ page: 9 }));
+    });
+
+    it('closes the result and forgets it in the address', async () => {
+      const user = userEvent.setup();
+      renderImport('/panel-svietidla/?batch=48&batchOutcome=created&batchPage=2');
+      expect(await screen.findByText('created-2')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Zavrieť výsledok' }));
+      expect(screen.queryByRole('heading', { name: /Dávka #48/ })).toBeNull();
+      expect(screen.queryByText('created-2')).toBeNull();
+      expect(address()).toBe('');
+    });
+
+    it('closes also the message that the import was queued', async () => {
+      const user = userEvent.setup();
+      renderImport();
+      await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'p.csv', { type: 'text/csv' }));
+      await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+      await user.click(await screen.findByRole('button', { name: 'Potvrdiť import' }));
+      await screen.findByRole('heading', { name: 'Dávka #48: dokončená' });
+      await user.click(screen.getByRole('button', { name: 'Zavrieť výsledok' }));
+      expect(screen.queryByText(/zaradený do frontu/)).toBeNull();
+    });
+
+    it('can close an import whose state cannot be read', async () => {
+      api.getImportStatus.mockRejectedValue(new Error('Dávka importu sa nenašla'));
+      const user = userEvent.setup();
+      renderImport('/panel-svietidla/?batch=48');
+      expect(await screen.findByText('Dávka importu sa nenašla')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Zavrieť výsledok' }));
+      expect(screen.queryByText('Dávka importu sa nenašla')).toBeNull();
+      expect(address()).toBe('');
+    });
   });
 });

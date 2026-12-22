@@ -27,7 +27,9 @@ describe('AdminDashboardPage', () => {
     expect((await screen.findByRole('link', { name: /^Svetelné body/ })).getAttribute('href')).toBe('/panel-svietidla/street-lights');
     expect(screen.queryByRole('link', { name: 'Import údajov' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Štatistiky hlásení' })).toBeNull();
-    expect(screen.getByRole('link', { name: /^Hlásenia za 24 hodín/ }).getAttribute('href')).toBe('/panel-svietidla/reports');
+    for (const [name, period] of [['24 hodín', '24h'], ['7 dní', '7d'], ['30 dní', '30d']]) {
+      expect(screen.getByRole('link', { name: new RegExp(`^Hlásenia za ${name}`) }).getAttribute('href')).toBe(`/panel-svietidla/reports?period=${period}`);
+    }
     await waitFor(() => expect(screen.getByText('255')).toBeTruthy());
     expect(screen.getByText('Zatiaľ bez hlásení')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Export/ })).toBeTruthy();

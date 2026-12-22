@@ -336,18 +336,19 @@ export async function getImportBatch(batchId: number) {
   return rows[0] ?? null;
 }
 
-export async function listImportBatchRows(batchId: number, outcome: string | undefined, limit: number, cursor: number) {
+/** Rows after `cursor` (a row number of the file); `page` counts pages from there. */
+export async function listImportBatchRows(batchId: number, outcome: string | undefined, limit: number, cursor: number, page = 1) {
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
   const conditions = ['batch_id = $1', 'source_row_number > $2'];
   const params: unknown[] = [batchId, Math.max(0, Math.trunc(cursor))];
   if (outcome && ['pending', 'created', 'updated', 'unchanged', 'skipped', 'failed'].includes(outcome)) {
     params.push(outcome); conditions.push(`outcome = $${params.length}`);
   } else if (outcome) throw new AppError(400, 'Neplatný filter výsledku importu');
-  params.push(safeLimit);
+  params.push(safeLimit, (page - 1) * safeLimit);
   const { rows } = await pool.query(
     `SELECT source_row_number, inventory_number, outcome, entity_id, reason_code, safe_reason, created_at, updated_at
        FROM import_batch_rows WHERE ${conditions.join(' AND ')}
-      ORDER BY source_row_number LIMIT $${params.length}`, params
+      ORDER BY source_row_number LIMIT $${params.length - 1} OFFSET $${params.length}`, params
   );
   return { items: rows, nextCursor: rows.length === safeLimit ? Number(rows[rows.length - 1].source_row_number) : null };
 }

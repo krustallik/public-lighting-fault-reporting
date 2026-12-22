@@ -47,6 +47,18 @@ test('real admin auth protects inventory and executes import history and export 
   await page.getByRole('button', { name: 'Potvrdiť import' }).click();
   await expect(page.getByText(/Dávka #\d+: dokončená/)).toBeVisible({ timeout: 20_000 });
 
+  // The result survives a reload, shows the rows of a number on a click, and goes away when closed.
+  await page.reload();
+  await page.getByRole('button', { name: '1 Vytvorené' }).click();
+  await expect(page.getByRole('cell', { name: 'P5-E2E-IMPORTED-1' })).toBeVisible();
+  const resultAddress = page.url();
+  await page.getByRole('button', { name: 'Zavrieť výsledok' }).click();
+  await expect(page.getByText(/Dávka #\d+/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Import svetelných bodov' })).toBeVisible();
+  await expect(page.getByText(/Dávka #\d+/)).toHaveCount(0);
+  await page.goto(resultAddress);
+
   await page.getByRole('link', { name: 'Otvoriť históriu importov' }).click();
   await expect(page.getByRole('heading', { name: 'Záznamy' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'p5-synthetic.csv' }).first()).toBeVisible();
