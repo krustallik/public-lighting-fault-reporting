@@ -551,13 +551,13 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const detail = screen.getByLabelText(/Bližší popis/) as HTMLTextAreaElement;
     await user.type(detail, 'Manual lamp detail');
 
-    await user.click(screen.getByRole('button', { name: 'Angličtina' }));
+    await user.click(screen.getByRole('button', { name: 'EN – Angličtina' }));
     await waitFor(() => expect(getLightPointMock).toHaveBeenCalledTimes(1));
     expect(detail.value).toBe('Manual lamp detail');
     expect(screen.getByTestId('selected-lamp').textContent).toContain('LP-1');
 
     await user.clear(detail);
-    await user.click(screen.getByRole('button', { name: 'Slovak' }));
+    await user.click(screen.getByRole('button', { name: 'SK – Slovak' }));
     await waitFor(() => expect(getLightPointMock).toHaveBeenCalledTimes(1));
     expect(detail.value).toBe('');
   });
@@ -873,7 +873,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
-    await user.click(screen.getByRole('button', { name: 'Angličtina' }));
+    await user.click(screen.getByRole('button', { name: 'EN – Angličtina' }));
     await waitForLamp('LP-1');
 
     await user.click(screen.getByRole('radio', { name: 'Street light does not turn on' }));

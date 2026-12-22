@@ -53,7 +53,7 @@ export async function logout(
 ): Promise<void> {
   try {
     const refreshToken = req.cookies?.[AUTH_COOKIE.refresh];
-    await authService.logout(refreshToken, res, req.admin?.id);
+    await authService.logout(refreshToken, res);
     res.json({ success: true, message: 'Logged out' });
   } catch (err) {
     next(err);

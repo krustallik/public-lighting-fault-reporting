@@ -28,7 +28,8 @@ describe('provisionAdmin', () => {
   it.each([
     [{ username: 'ab', password: 'long-enough-password' }],
     [{ username: 'new-admin', password: 'short' }],
-    [{ username: 'new-admin', password: 'x'.repeat(129) }],
+    [{ username: 'new-admin', password: 'x'.repeat(73) }],
+    [{ username: 'new-admin', password: 'ž'.repeat(37) }],
     [{ username: 'new-admin', password: 'long-enough-password', fullName: ' ' }],
     [{ username: 'new-admin', password: 'long-enough-password', fullName: 'x'.repeat(201) }],
   ])('rejects invalid fields before connecting', async (input) => {

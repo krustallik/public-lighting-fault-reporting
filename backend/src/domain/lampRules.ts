@@ -9,6 +9,10 @@ export function inventoryNumberProblem(inventoryNumber: string): LampProblem | n
   if (/[\u0000-\u001f\u007f]/.test(inventoryNumber)) {
     return { code: 'invalid_inventory_number', message: 'Číslo stožiara obsahuje neplatné znaky' };
   }
+  // Excel would run such a number from an exported file as a formula.
+  if (/^[=+@-]/.test(inventoryNumber)) {
+    return { code: 'invalid_inventory_number', message: 'Číslo stožiara nesmie začínať znakom =, +, - alebo @' };
+  }
   if (inventoryNumber.length > MAX_INVENTORY_NUMBER_LENGTH) {
     return { code: 'inventory_number_too_long', message: `Číslo stožiara je príliš dlhé (najviac ${MAX_INVENTORY_NUMBER_LENGTH} znakov)` };
   }

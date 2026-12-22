@@ -1,41 +1,31 @@
 import bcrypt from 'bcrypt';
 import type { Pool as PgPool, PoolClient } from 'pg';
+import { normalizeAdminAccount, type AdminAccountInput } from '../domain/adminAccountRules.js';
 
 const BOOTSTRAP_LOCK_NAMESPACE = 1_701_669_235;
 const BOOTSTRAP_LOCK_KEY = 17;
-
-export interface BootstrapAdminInput {
-  username: string;
-  password: string;
-  fullName?: string;
-}
 
 export interface BootstrapAdminResult { id: number; username: string }
 
 export class BootstrapAdminError extends Error {
   constructor(readonly code: 'invalid_input' | 'already_initialized' | 'failed') {
-    super(code === 'invalid_input' ? 'Bootstrap input is invalid.'
+    super(code === 'invalid_input' ? 'The name needs 3 to 80 letters, digits, dots, underscores or hyphens; the password 12 characters or more, at most 72 bytes.'
       : code === 'already_initialized' ? 'An administrator already exists.'
         : 'Administrator bootstrap failed.');
     this.name = 'BootstrapAdminError';
   }
 }
 
-export function validateBootstrapAdminInput(input: BootstrapAdminInput): BootstrapAdminInput {
-  const username = input.username.trim();
-  const fullName = input.fullName?.trim() ?? '';
-  if (!/^[A-Za-z0-9._-]{3,80}$/.test(username) ||
-    input.password.length < 12 || input.password.length > 128 ||
-    (input.fullName !== undefined && (fullName.length < 1 || fullName.length > 200))) {
-    throw new BootstrapAdminError('invalid_input');
-  }
-  return { username, password: input.password, ...(fullName ? { fullName } : {}) };
+export function validateBootstrapAdminInput(input: AdminAccountInput): AdminAccountInput {
+  const account = normalizeAdminAccount(input);
+  if (!account) throw new BootstrapAdminError('invalid_input');
+  return account;
 }
 
 /** Creates one first administrator atomically, using only the supplied bootstrap capability. */
 export async function createFirstAdmin(
   database: Pick<PgPool, 'connect'>,
-  untrustedInput: BootstrapAdminInput
+  untrustedInput: AdminAccountInput
 ): Promise<BootstrapAdminResult> {
   const input = validateBootstrapAdminInput(untrustedInput);
   const client: PoolClient = await database.connect();

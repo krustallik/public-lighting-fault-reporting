@@ -66,6 +66,7 @@ describe('application settings by environment', () => {
     const { port } = server!.address() as AddressInfo;
     const answer = await fetch(`http://127.0.0.1:${port}/api/none`, { headers: { origin: 'https://example.com' } });
     expect(answer.headers.get('access-control-allow-origin')).toBeNull();
+    expect(answer.headers.get('x-powered-by')).toBeNull();
   });
 });
 

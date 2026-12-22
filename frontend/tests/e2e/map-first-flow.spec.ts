@@ -91,8 +91,8 @@ test('fullscreen map is minimal, localized, and renders accessible provider attr
 
   await expect(page.getByRole('region', { name: 'Mapa Košíc a evidovaných svetelných bodov' })).toBeVisible();
   await expect(page.getByText('Vyberte svetelný bod na mape a nahláste jeho poruchu.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Slovenčina' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Angličtina' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'SK – Slovenčina' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'EN – Angličtina' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' })).toBeEnabled();
   // The only report target is a recorded lamp: no manual / custom-location path exists.
   await expect(page.getByRole('button', { name: /Pokračovať bez výberu|Otvoriť formulár/ })).toHaveCount(0);
@@ -131,10 +131,10 @@ test('mobile map controls fit at 390×844 and 320×700 in both themes without co
   await page.setViewportSize({ width: 320, height: 700 });
   await assertMapLayout(page, 320);
   await attachVisual(page, testInfo, 'map-mobile-320-dark');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await expect(page.getByRole('region', { name: 'Map of Košice and recorded street lights' })).toBeVisible();
   await expect(page.getByText('Select a street light on the map to report its fault.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'EN – English' })).toHaveAttribute('aria-pressed', 'true');
   await assertMapLayout(page, 320);
   await page.setViewportSize({ width: 360, height: 740 });
   await assertMapLayout(page, 360);
@@ -161,7 +161,7 @@ test('clicking a lamp goes straight to the form, and language/theme switching ke
   await returnLamp(page, { ...LAMP_42, id: 31, inventory_number: 'SYNTHETIC-LP-31' }, requestLedger);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/map');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await expect(page.locator('.leaflet-tile').first()).toHaveAttribute('src', /\/tiles\/light\//);
   await page.getByRole('button', { name: /Switch map theme/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -246,7 +246,7 @@ test('lamp request failure is a compact warning and no manual report path is off
   const warningHeight = await warning.evaluate((element) => element.getBoundingClientRect().height);
   expect(warningHeight).toBeLessThan(80);
   await expect(page.getByRole('button', { name: /Otvoriť formulár|Pokračovať bez výberu/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'The street lights could not be loaded right now' })).toBeVisible();
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
@@ -294,7 +294,7 @@ test('lamp → bilingual form → result', async ({ page, requestLedger }) => {
   });
 
   await page.goto('/map');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await page.locator('.light-point-marker').click();
   await page.locator('.lightPointPopupButton').click();
 

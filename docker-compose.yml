@@ -12,7 +12,7 @@ x-backend-env: &backend-env
 
 services:
   db:
-    image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+    image: postgis/postgis:16-3.6@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-lighting_faults_dev}
@@ -34,7 +34,7 @@ services:
     build: &backend-build
       context: .
       dockerfile: backend/Dockerfile.production
-    command: ["npm", "run", "db:migrate:production"]
+    command: ["node", "dist/scripts/migrateDatabase.js"]
     environment: *backend-env
     healthcheck: { disable: true }
     depends_on:
@@ -86,7 +86,7 @@ services:
   seed:
     profiles: [tools]
     build: *backend-build
-    command: ["npm", "run", "seed:demo"]
+    command: ["node", "dist/scripts/seedDemo.js"]
     environment: *backend-env
     healthcheck: { disable: true }
     depends_on:

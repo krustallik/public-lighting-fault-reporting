@@ -469,13 +469,13 @@ test('same-lamp locale changes preserve user edits without refetch', async ({ pa
   const initialPointRequestCount = requestCount;
 
   await detail.fill('Synthetic user-edited details.');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
-  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
+  await expect(page.getByRole('button', { name: 'EN – English' })).toHaveAttribute('aria-pressed', 'true');
   await expect(detail).toHaveValue('Synthetic user-edited details.');
 
   await detail.fill('');
-  await page.getByRole('button', { name: 'Slovak' }).click();
-  await expect(page.getByRole('button', { name: 'Slovenčina' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'SK – Slovak' }).click();
+  await expect(page.getByRole('button', { name: 'SK – Slovenčina' })).toHaveAttribute('aria-pressed', 'true');
   await expect(detail).toHaveValue('');
   expect(requestCount).toBe(initialPointRequestCount);
 });
@@ -559,7 +559,7 @@ test('international phone rules are strict and localized', async ({ page, reques
 test('English locale translates all public form labels, options and validation and preserves chosen data', async ({ page }) => {
   await openLamp(page);
   await page.getByLabel(DETAIL_LABEL).fill('Kept across locale change');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
 
   await expect(page.getByRole('heading', { name: 'Public lighting fault report form' })).toBeVisible();
   await expect(page.getByLabel('Fault description (optional)')).toHaveValue('Kept across locale change');

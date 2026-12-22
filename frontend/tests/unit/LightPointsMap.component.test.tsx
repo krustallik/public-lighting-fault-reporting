@@ -450,11 +450,11 @@ describe('map-first lamp selection', () => {
     const map = screen.getByRole('region');
     const initialCenter = screen.getByTestId('map-container').getAttribute('data-center');
 
-    expect(screen.getByRole('button', { name: 'Slovenčina' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Angličtina' }).getAttribute('aria-pressed')).toBe('false');
-    await user.click(screen.getByRole('button', { name: 'Angličtina' }));
-    expect(screen.getByRole('button', { name: 'Slovak' }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('button', { name: 'English' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'SK – Slovenčina' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'EN – Angličtina' }).getAttribute('aria-pressed')).toBe('false');
+    await user.click(screen.getByRole('button', { name: 'EN – Angličtina' }));
+    expect(screen.getByRole('button', { name: 'SK – Slovak' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'EN – English' }).getAttribute('aria-pressed')).toBe('true');
     expect(map.getAttribute('aria-label')).toBe(getReportFormMessages('en').map.regionLabel);
     await user.click(screen.getByRole('button', { name: /Switch map theme/ }));
 

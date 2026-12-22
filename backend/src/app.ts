@@ -43,6 +43,7 @@ export function createApp(
 ): Express {
   const runtimeConfig = createRuntimeConfig(env);
   const app = express();
+  app.disable('x-powered-by');
   const trustedProxyCidrs = parseTrustedProxyCidrs(runtimeConfig.trustProxyCidrs.join(','));
   app.set('trust proxy', trustedProxyCidrs.length > 0
     ? createProxyTrustPredicate(trustedProxyCidrs)

@@ -1,25 +1,24 @@
 import bcrypt from 'bcrypt';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
+import { normalizeAdminAccount, type AdminAccountInput } from '../domain/adminAccountRules.js';
 import { AppError } from '../utils/AppError.js';
 
-export async function provisionAdmin(input: {
-  username: string; password: string; fullName?: string;
-}, actor: { id: number; username: string }): Promise<{ id: number; username: string }> {
-  const username = input.username.trim();
-  const fullName = input.fullName?.trim() ?? '';
-  if (!/^[A-Za-z0-9._-]{3,80}$/.test(username) || input.password.length < 12 || input.password.length > 128 ||
-    (input.fullName !== undefined && (fullName.length < 1 || fullName.length > 200))) {
-    throw new AppError(400, 'Neplatné údaje administrátora');
-  }
+export async function provisionAdmin(
+  input: AdminAccountInput,
+  actor: { id: number; username: string }
+): Promise<{ id: number; username: string }> {
+  const account = normalizeAdminAccount(input);
+  if (!account) throw new AppError(400, 'Neplatné údaje administrátora');
+  const { username, password, fullName } = account;
   const client: PoolClient = await pool.connect();
   let transactionOpen = false;
   try {
-    const passwordHash = await bcrypt.hash(input.password, 12);
+    const passwordHash = await bcrypt.hash(password, 12);
     await client.query('BEGIN'); transactionOpen = true;
     const inserted = await client.query<{ id: number }>(
       `INSERT INTO admins (username, password_hash, full_name, is_active)
-       VALUES ($1, $2, $3, TRUE) RETURNING id`, [username, passwordHash, fullName || null]
+       VALUES ($1, $2, $3, TRUE) RETURNING id`, [username, passwordHash, fullName ?? null]
     );
     const newId = inserted.rows[0]?.id;
     if (!newId) throw new Error('Admin insert returned no row');

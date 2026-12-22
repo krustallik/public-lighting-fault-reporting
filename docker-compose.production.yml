@@ -3,13 +3,20 @@
 # TLS is terminated by the reverse proxy already running on the server: point both hosts at web:8080.
 name: ${COMPOSE_PROJECT_NAME:-lighting}
 
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
 x-restricted: &restricted
+  logging: *logs
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
 services:
   db:
-    image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+    logging: *logs
+    build: ./database/production
+    image: ${COMPOSE_PROJECT_NAME:-lighting}-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:?}
@@ -61,6 +68,7 @@ services:
       db:
         condition: service_healthy
     networks: [internal, egress]
+    mem_limit: 768m
 
   web:
     <<: *restricted
@@ -84,6 +92,7 @@ services:
         ipv4_address: ${WEB_IP:-172.30.0.250}
       proxy:
         aliases: ["${COMPOSE_PROJECT_NAME:-lighting}-web"]
+    mem_limit: 256m
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 5s
@@ -95,7 +104,7 @@ services:
     <<: *restricted
     profiles: [tools]
     image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
-    command: ["npm", "run", "db:migrate:production"]
+    command: ["node", "dist/scripts/migrateDatabase.js"]
     environment:
       NODE_ENV: production
       MIGRATION_DB_HOST: db
@@ -110,7 +119,7 @@ services:
     <<: *restricted
     profiles: [tools]
     image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
-    command: ["npm", "run", "admin:bootstrap:production"]
+    command: ["node", "dist/scripts/bootstrapAdmin.js"]
     environment:
       NODE_ENV: production
       BOOTSTRAP_DB_HOST: db

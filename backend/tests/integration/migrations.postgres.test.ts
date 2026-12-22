@@ -79,8 +79,6 @@ describe.skipIf(!databaseTestsEnabled)('database migrations', () => {
       const replayLedger = await pool.query('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
       expect(replayLedger.rows).toEqual(firstLedger.rows);
 
-      const { rows: versionRows } = await pool.query<{ version: string }>('SELECT postgis_full_version() AS version');
-      expect(versionRows[0].version).toContain('POSTGIS="3.5');
       const { rows: indexRows } = await pool.query<{ indexname: string }>(
         `SELECT indexname FROM pg_indexes WHERE schemaname='public'
           AND indexname IN ('light_points_geom_gist_idx', 'light_points_inventory_number_trgm_idx',

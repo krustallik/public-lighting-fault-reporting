@@ -59,6 +59,7 @@ describe('a lamp entered by hand', () => {
   it.each([
     ['a line break', 'L\n1', 'Číslo stožiara obsahuje neplatné znaky'],
     ['a null byte', 'L\u00001', 'Číslo stožiara obsahuje neplatné znaky'],
+    ['a spreadsheet formula', '=1+1', 'Číslo stožiara nesmie začínať znakom =, +, - alebo @'],
     ['201 characters', 'x'.repeat(201), 'Číslo stožiara je príliš dlhé (najviac 200 znakov)'],
   ])('is refused when the number has %s', async (_name, inventory_number, message) => {
     await expect(createLightPoint({ ...good, inventory_number })).rejects.toMatchObject({ status: 400, message });

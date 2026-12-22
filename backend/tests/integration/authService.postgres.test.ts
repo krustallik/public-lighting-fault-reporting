@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AUTH_COOKIE } from '../../src/config/auth.js';
 import { pool } from '../../src/db/pool.js';
 import * as authService from '../../src/services/auth.service.js';
@@ -49,6 +49,18 @@ describe.skipIf(!databaseTestsEnabled)('PostgreSQL admin authentication service'
     await expect(authService.login({ username: active.username, password: 'wrong-password' }, recorder.response))
       .rejects.toMatchObject({ status: 401, message: 'Nesprávne používateľské meno alebo heslo' });
     expect(recorder.cookies.size).toBe(0);
+  });
+
+  it('takes as long for an unknown name as for a wrong password, so names cannot be guessed by time', async () => {
+    const compare = vi.spyOn(bcrypt, 'compare');
+    try {
+      await expect(authService.login({ username: 'missing-coverage-admin', password: 'wrong-password' }, responseRecorder().response))
+        .rejects.toMatchObject({ status: 401 });
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(bcrypt.getRounds(String(compare.mock.calls[0][1]))).toBe(12);
+    } finally {
+      compare.mockRestore();
+    }
   });
 
   it('stores hashed refresh sessions, rotates them once, and authenticates the active admin', async () => {
@@ -107,20 +119,14 @@ describe.skipIf(!databaseTestsEnabled)('PostgreSQL admin authentication service'
     await expect(authService.refreshTokens(refresh, responseRecorder().response))
       .rejects.toMatchObject({ status: 401, message: 'Relácia vypršala alebo bola zrušená' });
 
-    const logoutResponse = responseRecorder();
-    await authService.logout('malformed-token', logoutResponse.response, admin.id);
-    expect(logoutResponse.cleared).toEqual([AUTH_COOKIE.access, AUTH_COOKIE.refresh]);
-    const sessions = await pool.query<{ active: number }>(
-      'SELECT COUNT(*)::int AS active FROM admin_refresh_sessions WHERE admin_id = $1 AND revoked_at IS NULL', [admin.id]
-    );
-    expect(sessions.rows[0].active).toBe(0);
-
-    const anonymousLogout = responseRecorder();
-    await authService.logout(undefined, anonymousLogout.response);
-    expect(anonymousLogout.cleared).toEqual([AUTH_COOKIE.access, AUTH_COOKIE.refresh]);
+    for (const token of ['malformed-token', undefined]) {
+      const loggedOut = responseRecorder();
+      await authService.logout(token, loggedOut.response);
+      expect(loggedOut.cleared).toEqual([AUTH_COOKIE.access, AUTH_COOKIE.refresh]);
+    }
   });
 
-  it('ends the session on logout even when the access token has already expired', async () => {
+  it('ends and records only this session on logout, even when the access token has already expired', async () => {
     const admin = await createAdmin();
     const thisDevice = responseRecorder();
     const otherDevice = responseRecorder();
@@ -135,18 +141,8 @@ describe.skipIf(!databaseTestsEnabled)('PostgreSQL admin authentication service'
     await expect(authService.refreshTokens(refresh, responseRecorder().response)).rejects.toMatchObject({ status: 401 });
     await expect(authService.refreshTokens(otherDevice.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
       .resolves.toMatchObject({ id: admin.id });
-  });
-
-  it('ends every session of the administrator who logs out, and nobody else\'s', async () => {
-    const [leaving, staying] = [await createAdmin(), await createAdmin()];
-    const sessions = await Promise.all([leaving, leaving, staying].map(async ({ username }) => {
-      const recorder = responseRecorder();
-      await authService.login({ username, password: 'synthetic-auth-password' }, recorder.response);
-      return recorder.cookies.get(AUTH_COOKIE.refresh)!;
-    }));
-    await authService.logout(sessions[0], responseRecorder().response, leaving.id);
-    const results = await Promise.allSettled(sessions.map((token) => authService.refreshTokens(token, responseRecorder().response)));
-    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected', 'fulfilled']);
+    const { rows } = await pool.query("SELECT action FROM admin_activity_logs WHERE admin_id = $1 AND action = 'logout'", [admin.id]);
+    expect(rows).toHaveLength(1);
   });
 
   it('refuses a refresh token that does not match the stored hash of its session', async () => {

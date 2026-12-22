@@ -17,6 +17,8 @@ describe('first administrator bootstrap', () => {
       .toThrow(BootstrapAdminError);
     expect(() => validateBootstrapAdminInput({ ...validInput, password: 'short' }))
       .toThrow(BootstrapAdminError);
+    expect(() => validateBootstrapAdminInput({ ...validInput, password: 'x'.repeat(73) }))
+      .toThrow(BootstrapAdminError);
     expect(() => validateBootstrapAdminInput({ ...validInput, fullName: '  ' }))
       .toThrow(BootstrapAdminError);
   });

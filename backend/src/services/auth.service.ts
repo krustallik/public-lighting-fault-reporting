@@ -9,6 +9,9 @@ import { setAuthCookies, clearAuthCookies } from '../utils/cookies.js';
 import type { Response } from 'express';
 import { logAdminActivity } from './adminActivity.service.js';
 
+/** A valid hash that no password matches. */
+const HASH_OF_NOTHING = bcrypt.hashSync(crypto.randomUUID(), 12);
+
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -47,11 +50,13 @@ async function storeRefreshSession(
   );
 }
 
-async function revokeSession(jti: string): Promise<void> {
-  await pool.query(
-    `UPDATE admin_refresh_sessions SET revoked_at = NOW() WHERE id = $1`,
+/** False when the session had already ended. */
+async function revokeSession(jti: string): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `UPDATE admin_refresh_sessions SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL`,
     [jti]
   );
+  return rowCount === 1;
 }
 
 async function findAdminByUsername(username: string) {
@@ -80,12 +85,9 @@ async function findAdminById(id: number): Promise<AdminUser | null> {
 
 export async function login(input: LoginInput, res: Response): Promise<AdminUser> {
   const row = await findAdminByUsername(input.username);
-  if (!row || !row.is_active) {
-    throw new AppError(401, 'Nesprávne používateľské meno alebo heslo');
-  }
-
-  const valid = await bcrypt.compare(input.password, row.password_hash);
-  if (!valid) {
+  // An unknown name costs the same time as a wrong password.
+  const valid = await bcrypt.compare(input.password, row?.password_hash ?? HASH_OF_NOTHING);
+  if (!row?.is_active || !valid) {
     throw new AppError(401, 'Nesprávne používateľské meno alebo heslo');
   }
 
@@ -111,16 +113,8 @@ export async function refreshTokens(
   refreshToken: string,
   res: Response
 ): Promise<AdminUser> {
-  let payload: AdminJwtPayload;
-  try {
-    payload = jwt.verify(refreshToken, authConfig.jwtSecret) as unknown as AdminJwtPayload;
-  } catch {
-    throw new AppError(401, 'Neplatný obnovovací token');
-  }
-
-  if (payload.type !== 'refresh' || !payload.jti) {
-    throw new AppError(401, 'Neplatný obnovovací token');
-  }
+  const payload = readRefreshToken(refreshToken);
+  if (!payload?.jti) throw new AppError(401, 'Neplatný obnovovací token');
 
   const tokenHash = hashToken(refreshToken);
   const { rows } = await pool.query<{
@@ -156,32 +150,22 @@ export async function refreshTokens(
   return admin;
 }
 
-export async function logout(
-  refreshToken: string | undefined,
-  res: Response,
-  adminId?: number
-): Promise<void> {
-  if (refreshToken) {
-    try {
-      const payload = jwt.verify(refreshToken, authConfig.jwtSecret) as unknown as AdminJwtPayload;
-      if (payload.jti) {
-        await revokeSession(payload.jti);
-      }
-    } catch {
-      /* ignore invalid token on logout */
-    }
+/** Ends the session of this browser; works also when the short access token has already expired. */
+export async function logout(refreshToken: string | undefined, res: Response): Promise<void> {
+  const session = refreshToken ? readRefreshToken(refreshToken) : null;
+  if (session?.jti && await revokeSession(session.jti)) {
+    await logAdminActivity(session.sub, 'logout', null, null, {});
   }
-
-  if (adminId) {
-    await pool.query(
-      `UPDATE admin_refresh_sessions SET revoked_at = NOW()
-       WHERE admin_id = $1 AND revoked_at IS NULL`,
-      [adminId]
-    );
-    await logAdminActivity(adminId, 'logout', null, null, {});
-  }
-
   clearAuthCookies(res);
+}
+
+function readRefreshToken(token: string): AdminJwtPayload | null {
+  try {
+    const payload = jwt.verify(token, authConfig.jwtSecret) as unknown as AdminJwtPayload;
+    return payload.type === 'refresh' && payload.jti ? payload : null;
+  } catch {
+    return null;
+  }
 }
 
 export function verifyAccessToken(token: string): AdminJwtPayload {

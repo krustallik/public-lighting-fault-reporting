@@ -1,5 +1,5 @@
 # The development servers of both sites. A server uses Dockerfile.production.
-FROM node:24.22.2-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c
+FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
