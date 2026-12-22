@@ -60,7 +60,10 @@ export async function logout(
   }
 }
 
-/** Returns current admin or null — no 401 for unauthenticated checks. */
+/**
+ * Returns the current admin, or null for a visitor who is not signed in. When only the short token has expired
+ * the answer is 401, so that the page renews the session instead of asking for the password.
+ */
 export async function me(
   req: Request,
   res: Response,
@@ -68,17 +71,12 @@ export async function me(
 ): Promise<void> {
   try {
     const token = req.cookies?.[AUTH_COOKIE.access];
-    if (!token) {
-      res.json({ success: true, data: null });
+    const admin = token ? await authService.getAdminFromAccessToken(token).catch(() => null) : null;
+    if (!admin && req.cookies?.[AUTH_COOKIE.refresh]) {
+      res.status(401).json({ success: false, message: 'Access token expired' });
       return;
     }
-
-    try {
-      const admin = await authService.getAdminFromAccessToken(token);
-      res.json({ success: true, data: admin });
-    } catch {
-      res.json({ success: true, data: null });
-    }
+    res.json({ success: true, data: admin });
   } catch (err) {
     next(err);
   }

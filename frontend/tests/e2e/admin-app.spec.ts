@@ -97,6 +97,25 @@ test('real admin auth protects inventory and executes import history and export 
   await verificationPage.close();
 });
 
+test('an administrator stays signed in when the pages are opened after the short token has expired', async ({ page, context }) => {
+  await page.goto(`${ADMIN_BASE}/street-lights/1`);
+  await page.getByLabel('Používateľské meno').fill('p5-e2e-synthetic-admin');
+  await page.getByLabel('Heslo').fill('p5-e2e-synthetic-password');
+  await page.getByRole('button', { name: 'Prihlásiť sa' }).click();
+  const lamp = (tab: typeof page) => tab.getByRole('heading', { name: 'Svetelný bod P5-E2E-SEED-1' });
+  await expect(lamp(page)).toBeVisible();
+
+  await context.clearCookies({ name: 'access_token' });
+  await page.reload();
+  await expect(lamp(page)).toBeVisible();
+
+  // A browser that restores its tabs opens them at once; each renewal replaces the token the others hold.
+  const tabs = [page, await context.newPage(), await context.newPage()];
+  await context.clearCookies({ name: 'access_token' });
+  await Promise.all(tabs.map((tab) => tab.goto(`${ADMIN_BASE}/street-lights/1`)));
+  for (const tab of tabs) await expect(lamp(tab)).toBeVisible();
+});
+
 test('admin inventory pages and searches on the server with 50,000 lamps', async ({ page }) => {
   const observedListQueries: URL[] = [];
   const makeRows = (pageNumber: number, search: string) => {

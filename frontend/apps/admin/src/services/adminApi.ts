@@ -26,10 +26,12 @@ let refreshPromise: Promise<boolean> | null = null;
 
 async function tryRefresh(): Promise<boolean> {
   if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE}/admin/auth/refresh`, {
+    const renew = () => fetch(`${API_BASE}/admin/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
-    })
+    });
+    // A renewal replaces the token shared by all tabs. In turns, each tab sends the newest one.
+    refreshPromise = (navigator.locks ? navigator.locks.request('admin-session-renewal', renew) : renew())
       .then((response) => {
         refreshPromise = null;
         return response.ok;

@@ -343,6 +343,12 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect(cookies).toContain(`${AUTH_COOKIE.refresh}=`);
     expect(await login.json()).toMatchObject({ success: true, data: { id: admin.id, username: admin.username } });
     const headers = { Cookie: cookies, 'Content-Type': 'application/json' };
+    // The short token is gone after an hour, the renewal token stays: 401 tells the page to renew the session.
+    const renewalOnly = cookies.split('; ').find((value) => value.startsWith(`${AUTH_COOKIE.refresh}=`))!;
+    expect((await fetch(`${baseUrl}/api/admin/auth/me`, { headers: { Cookie: renewalOnly } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/admin/auth/me`, {
+      headers: { Cookie: `${AUTH_COOKIE.access}=expired; ${renewalOnly}` },
+    })).status).toBe(401);
 
     expect((await fetch(`${baseUrl}/api/admin/auth/admins`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
