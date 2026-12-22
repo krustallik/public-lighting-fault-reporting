@@ -296,7 +296,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const outcomes = await Promise.all([submit(), submit()]);
     const recentNotes = outcomes.flatMap((row) => row.automaticNotes ?? []).filter((note) => note.includes('za posledné 3 dni'));
     expect(recentNotes).toHaveLength(1);
-    expect(recentNotes[0]).toContain('2 predchádzajúcich hlásení');
+    expect(recentNotes[0]).toContain('2 predchádzajúce hlásenia');
   });
 
   it('returns the same receipt and history row after a committed report retry, without consuming OTP twice', async () => {

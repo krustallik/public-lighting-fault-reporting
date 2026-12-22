@@ -5,7 +5,11 @@ import {
   REPORT_FILES_MAX_TOTAL_MIB,
 } from '@/config/ausemioForm';
 
+/** Why a report was not sent, in words a resident can act on. */
+export type ReportFailureReason = 'connection' | 'tooMany' | 'tooLarge' | 'lampGone' | 'refused' | 'server';
+
 export interface ReportFormMessages {
+  page: { title: string; notFoundTitle: string; notFoundHint: string };
   locale: {
     label: string;
     sk: string;
@@ -128,8 +132,9 @@ export interface ReportFormMessages {
     fallbackEmpty: string;
     fallbackHint: string;
     successTitle: string;
-    failureTransport: string;
-    failureGeneric: string;
+    failureTitle: string;
+    failureReasons: Record<ReportFailureReason, string>;
+    returnToReport: string;
     statusAccessibleLabel: string;
     localTestBadge: string;
     successMessage: string;
@@ -139,13 +144,17 @@ export interface ReportFormMessages {
     endpointResult: string;
     statusLocalTestReceived: string;
     explanation: string;
-    failureExplanation: string;
     backToMap: string;
     newTest: string;
   };
 }
 
 const sk: ReportFormMessages = {
+  page: {
+    title: 'Oznamovanie porúch verejného osvetlenia',
+    notFoundTitle: 'Stránka neexistuje',
+    notFoundHint: 'Skontrolujte adresu alebo pokračujte na mapu.',
+  },
   locale: {
     label: 'Jazyk formulára',
     sk: 'SK',
@@ -284,8 +293,16 @@ const sk: ReportFormMessages = {
     fallbackEmpty: 'Nie sú dostupné údaje lokálneho testu.',
     fallbackHint: 'Vyberte miesto na mape a pokračujte do formulára. Odoslanie je určené iba pre lokálny testovací endpoint.',
     successTitle: 'LOCAL TEST / SIMULATED',
-    failureTransport: 'Lokálny testovací endpoint nie je dostupný',
-    failureGeneric: 'Lokálny test nebol dokončený',
+    failureTitle: 'Hlásenie sa nepodarilo odoslať',
+    failureReasons: {
+      connection: 'Nepodarilo sa spojiť so serverom. Skontrolujte pripojenie na internet a skúste to znova. Vyplnené údaje zostali uložené v tomto prehliadači.',
+      tooMany: 'Z tejto siete prišlo priveľa hlásení za krátky čas. Skúste to znova o niekoľko minút, vyplnené údaje zostali uložené.',
+      tooLarge: 'Text alebo prílohy sú príliš veľké. Vráťte sa k hláseniu a zmenšite ich.',
+      lampGone: 'Vybraný svetelný bod už nie je v evidencii alebo sa naň nedá nahlásiť porucha. Vyberte na mape iný.',
+      refused: 'Server hlásenie neprijal. Vráťte sa k nemu a skontrolujte vyplnené údaje.',
+      server: 'Chyba je na našej strane. Skúste to znova o chvíľu, vyplnené údaje zostali uložené.',
+    },
+    returnToReport: 'Vrátiť sa k hláseniu a skúsiť znova',
     statusAccessibleLabel: 'Stav lokálneho testu',
     localTestBadge: 'LOCAL TEST',
     successMessage: 'Lokálny test uložil iba metadáta o čase, type a polohe poruchy; žiadne hlásenie sa do AUSEMIO neodoslalo.',
@@ -295,13 +312,17 @@ const sk: ReportFormMessages = {
     endpointResult: 'Výsledok lokálneho endpointu: ',
     statusLocalTestReceived: 'uložené iba v lokálnej histórii metadát',
     explanation: 'Lokálny test uchováva iba čas, poruchu a polohu potrebné na lokálne overenie. Opis, kontaktné údaje a súbory sa neuchovávajú. Nič sa neposlalo do AUSEMIO/DPMK a nejde o potvrdenie prijatia externým systémom.',
-    failureExplanation: 'Nepoužil sa žiadny náhradný spôsob odoslania.',
     backToMap: 'Späť na mapu',
     newTest: 'Nový lokálny test',
   },
 };
 
 const en: ReportFormMessages = {
+  page: {
+    title: 'Public lighting fault reporting',
+    notFoundTitle: 'Page not found',
+    notFoundHint: 'Check the address or continue to the map.',
+  },
   locale: {
     label: 'Form language',
     sk: 'SK',
@@ -440,8 +461,16 @@ const en: ReportFormMessages = {
     fallbackEmpty: 'Local test information is unavailable.',
     fallbackHint: 'Choose a location on the map and continue to the form. Submission is only for the local test endpoint.',
     successTitle: 'LOCAL TEST / SIMULATED',
-    failureTransport: 'Local test endpoint is unavailable',
-    failureGeneric: 'Local test was not completed',
+    failureTitle: 'The report could not be sent',
+    failureReasons: {
+      connection: 'Could not reach the server. Check your internet connection and try again. What you filled in is kept in this browser.',
+      tooMany: 'Too many reports came from this network in a short time. Try again in a few minutes; what you filled in is kept.',
+      tooLarge: 'The text or the attachments are too large. Return to the report and make them smaller.',
+      lampGone: 'The selected street light is no longer in the inventory or cannot be reported. Choose another one on the map.',
+      refused: 'The server did not accept the report. Return to it and check what you filled in.',
+      server: 'The fault is on our side. Try again in a moment; what you filled in is kept.',
+    },
+    returnToReport: 'Return to the report and try again',
     statusAccessibleLabel: 'Local test status',
     localTestBadge: 'LOCAL TEST',
     successMessage: 'The local test saved only the fault time, type and location metadata; no report was sent to AUSEMIO.',
@@ -451,7 +480,6 @@ const en: ReportFormMessages = {
     endpointResult: 'Local endpoint result: ',
     statusLocalTestReceived: 'saved in local metadata history only',
     explanation: 'The local test keeps only the time, fault and location metadata needed for local review. The description, contact details and files are not retained. Nothing was sent to AUSEMIO/DPMK, and this does not establish acceptance by an external system.',
-    failureExplanation: 'No alternate submission transport was attempted.',
     backToMap: 'Back to map',
     newTest: 'New local test',
   },
@@ -556,15 +584,17 @@ function getStoredOnlyMessages(locale: ReportFormLocale): ReportFormMessages {
       },
       result: {
         ...messages.result,
-        fallbackTitle: 'Lokálne uloženie hlásenia',
-        fallbackHint: 'Vyberte miesto na mape a pokračujte vo formulári. Hlásenie sa uloží iba do lokálnej databázy.',
+        fallbackTitle: 'Výsledok hlásenia',
+        fallbackEmpty: 'Nie je tu žiadne odoslané hlásenie.',
+        fallbackHint: 'Vyberte svetelný bod na mape a vyplňte formulár.',
         successTitle: 'Hlásenie uložené lokálne — nie je oficiálne prijaté',
-        failureGeneric: 'Hlásenie sa nepodarilo uložiť',
+        statusAccessibleLabel: 'Stav hlásenia',
         localTestBadge: 'LOKÁLNE ULOŽENÉ',
-        successMessage: 'Do PostgreSQL sa uložil čas, typ a miesto poruchy. Popis, kontaktné údaje a prílohy sa do trvalej histórie neukladajú.',
-        alreadyRecordedMessage: 'Tento koncept už bol uložený do lokálnej databázy. Ďalší záznam sa nevytvoril.',
-        statusLocalTestReceived: 'uložené na serveri v lokálnej databáze',
-        explanation: 'Záznam je uložený iba v lokálnej databáze na serveri. Nebol odoslaný do AUSEMIO a mesto nepotvrdilo jeho prijatie.',
+        successMessage: 'Uložili sme čas, typ a miesto poruchy. Popis, kontaktné údaje a prílohy sa neuchovávajú.',
+        alreadyRecordedMessage: 'Toto hlásenie už máme uložené. Druhýkrát sa nezapísalo.',
+        endpointResult: 'Stav: ',
+        statusLocalTestReceived: 'uložené v tejto aplikácii',
+        explanation: 'Hlásenie zostáva iba v tejto aplikácii. Neodoslalo sa do systému mesta AUSEMIO a mesto ho neprijalo.',
         newTest: 'Nové hlásenie',
       },
     };
@@ -583,15 +613,17 @@ function getStoredOnlyMessages(locale: ReportFormLocale): ReportFormMessages {
     },
     result: {
       ...messages.result,
-      fallbackTitle: 'Local report storage',
-      fallbackHint: 'Choose a location on the map and continue. The report is stored only in the local database.',
+      fallbackTitle: 'Report result',
+      fallbackEmpty: 'There is no sent report here.',
+      fallbackHint: 'Choose a street light on the map and fill in the form.',
       successTitle: 'Report stored locally — not officially accepted',
-      failureGeneric: 'Report could not be stored',
+      statusAccessibleLabel: 'Report status',
       localTestBadge: 'STORED LOCALLY',
-      successMessage: 'The fault time, type and location were saved to PostgreSQL. The description, contact details and attachments are not stored in permanent history.',
-      alreadyRecordedMessage: 'This draft was already stored in the local database. No additional report was created.',
-      statusLocalTestReceived: 'stored on the server in its local database',
-      explanation: 'This record is stored only in the server’s local database. It was not sent to AUSEMIO, and the city has not acknowledged it.',
+      successMessage: 'We saved the time, type and location of the fault. The description, contact details and attachments are not kept.',
+      alreadyRecordedMessage: 'We already have this report. It was not recorded a second time.',
+      endpointResult: 'Status: ',
+      statusLocalTestReceived: 'stored in this application',
+      explanation: 'The report stays in this application only. It was not sent to the city system AUSEMIO, and the city has not accepted it.',
       newTest: 'New report',
     },
   };

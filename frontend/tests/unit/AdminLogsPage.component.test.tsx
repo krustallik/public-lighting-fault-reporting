@@ -33,6 +33,7 @@ beforeEach(() => {
     api.getActivityLogs.mockResolvedValue({ items: [
       { id: 1, action: 'login', entity_type: 'light_point', entity_id: 12, details: null, created_at: '2026-10-30T10:00:00Z', admin_username: 'op' },
       { id: 2, action: 'future_action', entity_type: 'admin', entity_id: 3, details: null, created_at: '2026-10-30T11:00:00Z', admin_username: null },
+      { id: 4, action: 'bootstrap_admin_created', entity_type: 'admin', entity_id: 1, details: null, created_at: '2026-10-30T09:00:00Z', admin_username: null },
       { id: 3, action: 'logout', entity_type: 'unknown', entity_id: null, details: null, created_at: '2026-10-30T12:00:00Z', admin_username: 'op' },
     ], total: 3, limit: 25, offset: 0 });
     renderLogs();
@@ -45,6 +46,8 @@ beforeEach(() => {
     api.getInventoryAuditLogs.mockResolvedValueOnce({ items: [{
       id: 7, admin_username: null, entity_id: 51, inventory_number: 'LP-51', action: 'future_change', created_at: '2026-10-30T13:00:00Z',
     }], total: 1, limit: 25, offset: 0 });
+    const first = screen.getByText('Vytvorenie prvého administrátora').closest('tr');
+    expect(first?.textContent).toContain('Inštalácia systému');
     await user.click(screen.getByRole('tab', { name: 'Zmeny inventára' }));
     await waitFor(() => expect(api.getInventoryAuditLogs).toHaveBeenCalled());
     expect(await screen.findByText('Zmena inventára')).toBeTruthy();

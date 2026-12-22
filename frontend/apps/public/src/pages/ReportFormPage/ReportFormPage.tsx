@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
@@ -871,7 +871,9 @@ function ReportFormPageContent() {
         setSubmitError(t.emailVerificationGenericError);
         return;
       }
-      if (err instanceof LocalTestEndpointError && err.status >= 400 && err.status < 500) {
+      // Refusing a repeat for its frequency says nothing about the attempt it repeats, so that one stays locked.
+      const repeatPostponed = submissionPending && err instanceof LocalTestEndpointError && err.status === 429;
+      if (err instanceof LocalTestEndpointError && err.status >= 400 && err.status < 500 && !repeatPostponed) {
         persistSubmissionPending(false, getValues(), step, null);
         setSubmissionPending(false);
         setPreparedSubmission(null);
@@ -887,10 +889,19 @@ function ReportFormPageContent() {
               ? err.code
               : undefined,
           message,
+          returnTo: `${routeLocation.pathname}${routeLocation.search}`,
           locale,
         },
       });
     }
+  };
+
+  /** Step 2 can be opened by its address; the fields that are missing are then on step 1. */
+  const showStepWithErrors = (invalid: FieldErrors<ReportFormValues>) => {
+    const firstMissing = (['faultType', 'otherFaultText', 'phone'] as const).find((field) => invalid[field]);
+    if (!firstMissing) return;
+    pendingFocusField.current = firstMissing;
+    setStep(1);
   };
 
   if (!hasValidReportTarget) {
@@ -915,7 +926,7 @@ function ReportFormPageContent() {
         </p>
       </header>
 
-      <form className={styles.form} onSubmit={handleSubmit(onSubmit)} noValidate>
+      <form className={styles.form} onSubmit={handleSubmit(onSubmit, showStepWithErrors)} noValidate>
         <fieldset className={styles.submissionFields} disabled={isSubmitting || submissionPending}>
         {hasValidationErrors && (
           <p className={styles.errorSummary} role="alert" aria-live="assertive" aria-atomic="true">

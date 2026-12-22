@@ -87,7 +87,7 @@ describe('VO internal submission boundary', () => {
     ['fractional lamp', { ...literalPublicClientFields, lightPointId: '2.5' }, 'Select a lamp on the map.'],
     ['lamp with a leading zero', { ...literalPublicClientFields, lightPointId: '007' }, 'Select a lamp on the map.'],
     ['lamp beyond the safe integer range', { ...literalPublicClientFields, lightPointId: '9007199254740993' }, 'Select a lamp on the map.'],
-    ['missing phone', { ...literalPublicClientFields, 'properties[tel_cislo]': '   ' }, 'A telephone contact is required.'],
+    ['missing phone', { ...literalPublicClientFields, 'properties[tel_cislo]': '   ' }, 'A telephone number in the international format is required.'],
     ['invalid email', { ...literalPublicClientFields, email: 'not-an-email' }, 'A valid local email value is required.'],
     ['unsupported locale', { ...literalPublicClientFields, locale: 'de' }, 'Select a supported form locale.'],
     ['invalid fault', { ...literalPublicClientFields, 'properties[typ_poruchy]': 'Q5' }, 'Select a valid VO fault type code.'],

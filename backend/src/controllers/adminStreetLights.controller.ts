@@ -13,6 +13,7 @@ import {
 import { readImportSource, type ColumnMapping } from '../services/importSource/readImportSource.js';
 import { streamStreetLightsExport } from '../services/streetLightsExport.service.js';
 import { AppError } from '../utils/AppError.js';
+import { MAX_RECORD_ID, parseRecordId, readNumber } from '../utils/requestNumbers.js';
 
 export async function list(
   req: Request,
@@ -57,8 +58,8 @@ export async function create(
     const body = req.body as CreateLightPointInput & { inventoryNumber?: string };
     const input: CreateLightPointInput = {
       inventory_number: body.inventory_number ?? body.inventoryNumber ?? '',
-      latitude: Number(body.latitude),
-      longitude: Number(body.longitude),
+      latitude: readNumber(body.latitude),
+      longitude: readNumber(body.longitude),
     };
     const data = await streetLightsService.createLightPoint(input, req.admin?.id ?? null, req.admin?.username ?? null);
     res.status(201).json({ success: true, data });
@@ -76,8 +77,8 @@ export async function update(
     const body = req.body as UpdateLightPointInput & { inventoryNumber?: string };
     const input: UpdateLightPointInput = {
       inventory_number: body.inventory_number ?? body.inventoryNumber,
-      ...(body.latitude === undefined ? {} : { latitude: Number(body.latitude) }),
-      ...(body.longitude === undefined ? {} : { longitude: Number(body.longitude) }),
+      ...(body.latitude === undefined ? {} : { latitude: readNumber(body.latitude) }),
+      ...(body.longitude === undefined ? {} : { longitude: readNumber(body.longitude) }),
     };
     const data = await streetLightsService.updateLightPoint(req.params.id, input, req.admin?.id ?? null, req.admin?.username ?? null);
     res.json({ success: true, data });
@@ -176,8 +177,8 @@ export async function importConfirm(
 
 export async function getImportStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, 'Neplatné číslo dávky importu');
+    const id = parseRecordId(req.params.id);
+    if (id === null) throw new AppError(400, 'Neplatné číslo dávky importu');
     const data = await getImportBatch(id);
     if (!data) throw new AppError(404, 'Dávka importu sa nenašla');
     res.json({ success: true, data });
@@ -186,13 +187,13 @@ export async function getImportStatus(req: Request, res: Response, next: NextFun
 
 export async function getImportRows(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, 'Neplatné číslo dávky importu');
+    const id = parseRecordId(req.params.id);
+    if (id === null) throw new AppError(400, 'Neplatné číslo dávky importu');
     if (!await getImportBatch(id)) throw new AppError(404, 'Dávka importu sa nenašla');
     const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
     const cursor = req.query.cursor === undefined ? 0 : Number(req.query.cursor);
     const page = req.query.page === undefined ? 1 : Number(req.query.page);
-    if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(cursor) || !Number.isSafeInteger(page) || page < 1) throw new AppError(400, 'Neplatné stránkovanie riadkov importu');
+    if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(cursor) || cursor > MAX_RECORD_ID || !Number.isSafeInteger(page) || page < 1) throw new AppError(400, 'Neplatné stránkovanie riadkov importu');
     const data = await listImportBatchRows(id, typeof req.query.outcome === 'string' ? req.query.outcome : undefined, limit, cursor, page);
     res.json({ success: true, data });
   } catch (err) { next(err); }

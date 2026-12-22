@@ -150,3 +150,19 @@ test('admin inventory pages and searches on the server with 50,000 lamps', async
   expect(observedListQueries.some((url) => url.searchParams.get('search') === 'SYNTHETIC-50K-25001')).toBe(true);
   expect(observedListQueries.some((url) => url.searchParams.get('page') === '2')).toBe(true);
 });
+
+test('the longest allowed lamp number does not widen the lamp page on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route('**/api/admin/**', (route) => {
+    const isAccount = new URL(route.request().url()).pathname === '/api/admin/auth/me';
+    return route.fulfill({ json: { success: true, data: isAccount
+      ? { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin' }
+      : {
+          id: 7, inventory_number: 'x'.repeat(200), latitude: '48.7164', longitude: '21.2611',
+          created_at: '2026-10-30T10:00:00.000Z', updated_at: '2026-10-30T10:00:00.000Z',
+        } } });
+  });
+  await page.goto(`${ADMIN_BASE}/street-lights/7`);
+  await expect(page.getByRole('heading', { name: /^Svetelný bod x{200}$/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});

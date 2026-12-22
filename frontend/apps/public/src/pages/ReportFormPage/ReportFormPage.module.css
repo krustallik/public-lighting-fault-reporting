@@ -119,6 +119,7 @@
 
 .selectedLamp > p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .selectedLamp > .hint {

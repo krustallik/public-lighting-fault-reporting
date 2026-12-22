@@ -27,6 +27,13 @@ describe('getReportFormMessages in local-persistence mode', () => {
     expect(messages.form.emailVerificationSend).toBe(base.form.emailVerificationSend);
   });
 
+  it.each(['sk', 'en'] as const)('speaks to a resident without technical words on the result page (%s)', (locale) => {
+    vi.stubEnv('VITE_REPORT_SUBMISSION_MODE', 'local-persistence');
+    const { attachmentCleanupManualNotice, ...result } = getReportFormMessages(locale).result;
+    expect(attachmentCleanupManualNotice).toBeTruthy();
+    expect(JSON.stringify(Object.values(result))).not.toMatch(/postgres|endpoint|lokáln\w* test|local test|databáz|database/i);
+  });
+
   it('overrides the English copy with the local-save wording for en', () => {
     vi.stubEnv('VITE_REPORT_SUBMISSION_MODE', 'disabled');
     const base = getReportFormMessages('en');

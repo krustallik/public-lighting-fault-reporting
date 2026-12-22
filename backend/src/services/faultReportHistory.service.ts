@@ -107,10 +107,6 @@ function validateSubmission(input: FaultHistorySubmissionInput): void {
   }
 }
 
-function formatPreviousCount(count: number): string {
-  return `${count} predchádzajúcich hlásení`;
-}
-
 function formatOperatorTimestamp(value: Date): string {
   const timestamp = new Intl.DateTimeFormat('sk-SK', {
     dateStyle: 'medium',
@@ -137,7 +133,8 @@ export function buildAutomaticFaultNotes(
       : '';
     notes.push(`Opakované hlásenia ${targetLabel}: ${summary.recurringCount} predchádzajúcich hlásení za posledných ${recurringDays} dní${recentClause}.`);
   } else if (summary.recentCount >= recentMinimum) {
-    notes.push(`${formatPreviousCount(summary.recentCount)} ${targetLabel} za posledné ${recentDays} dni.`);
+    // Always 2 to 4 here (five would be a recurring note), which Slovak counts in this form.
+    notes.push(`${summary.recentCount} predchádzajúce hlásenia ${targetLabel} za posledné ${recentDays} dni.`);
   } else if (summary.latestPreviousAt) {
     const latestPreviousAt = summary.latestPreviousAt instanceof Date
       ? summary.latestPreviousAt

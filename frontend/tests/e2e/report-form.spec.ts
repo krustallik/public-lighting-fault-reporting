@@ -445,7 +445,7 @@ test('local resource-limit response is shown without a fallback transport', asyn
 
   const response = await submitAndReadLocalResponse(page);
   expect(response.status()).toBe(413);
-  await expect(page.getByRole('heading', { name: 'Lokálny test nebol dokončený' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hlásenie sa nepodarilo odoslať' })).toBeVisible();
   await expect(page.getByText('LOCAL_TEST_RESOURCE_LIMIT', { exact: true })).toHaveCount(0);
   await scanAccessibility(page, 'resource-limit result');
 });
@@ -464,9 +464,10 @@ test('unavailable local sink is reported and no alternate report path is attempt
   );
   await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }).click();
   await requestPromise;
-  await expect(page.getByRole('heading', { name: 'Lokálny testovací endpoint nie je dostupný' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hlásenie sa nepodarilo odoslať' })).toBeVisible();
   await expect(page.getByText('LOCAL_TEST_TRANSPORT_UNAVAILABLE')).toHaveCount(0);
-  await expect(page.getByText('Nepoužil sa žiadny náhradný spôsob odoslania.')).toBeVisible();
+  await expect(page.getByText('Nepodarilo sa spojiť so serverom.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' })).toBeVisible();
   await scanAccessibility(page, 'unavailable result');
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
     '/api/dev/ausemio-test-submit',

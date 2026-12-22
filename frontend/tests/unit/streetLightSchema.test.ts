@@ -52,6 +52,18 @@ describe('streetLightSchema', () => {
     expect(result.error?.issues.map(({ path }) => path[0])).toEqual([field]);
   });
 
+  it.each([
+    ['swapped coordinates', { latitude: '21.2', longitude: '48.7' }, 'Zemepisná šírka a dĺžka sú zrejme prehodené', 'latitude'],
+    ['0, 0', { latitude: '0', longitude: '0' }, 'Súradnice sú 0, 0 – poloha chýba', 'latitude'],
+    ['a latitude off the globe', { latitude: '90.1' }, 'Zemepisná šírka musí byť od -90 do 90', 'latitude'],
+    ['a longitude off the globe', { longitude: '181' }, 'Zemepisná dĺžka musí byť od -180 do 180', 'longitude'],
+    ['a number of 201 characters', { inventoryNumber: 'x'.repeat(201) }, 'Číslo stožiara je príliš dlhé (najviac 200 znakov)', 'inventoryNumber'],
+    ['a line break inside the number', { inventoryNumber: 'L\n1' }, 'Číslo stožiara obsahuje neplatné znaky', 'inventoryNumber'],
+  ])('explains why %s cannot be saved, like the server does', (_case, change, message, field) => {
+    const result = streetLightSchema.safeParse({ inventoryNumber: 'X-1', latitude: '48.7', longitude: '21.2', ...change });
+    expect(result.error?.issues.map((issue) => [issue.path[0], issue.message])).toEqual([[field, message]]);
+  });
+
   it('drops removed lamp fields instead of passing them to the API', () => {
     const result = streetLightSchema.safeParse({
       inventoryNumber: 'X-1', latitude: '48.7', longitude: '21.2',

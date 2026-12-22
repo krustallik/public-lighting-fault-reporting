@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pool } from '../db/pool.js';
 import { COORDINATE_TOLERANCE_DEGREES } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
+import { isUuid } from '../utils/requestNumbers.js';
 import { parseCsvRecords } from './csvRecords.js';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, readImportSource } from './importSource/readImportSource.js';
 
@@ -223,6 +224,7 @@ export async function getImportPreviewPage(
   sortBy: ImportPreviewSortBy = 'rowIndex',
   sortOrder: ImportPreviewSortOrder = 'asc'
 ): Promise<ImportPreview> {
+  if (!isUuid(previewId)) throw new AppError(404, 'Náhľad importu vypršal alebo sa nenašiel');
   await cleanupExpiredPreviews();
   const safePage = Math.max(1, Math.trunc(page));
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
@@ -275,6 +277,7 @@ export async function confirmImport(
   previewId: string,
   allowUpdate: boolean
 ): Promise<{ batchId: number; status: string; totalRows: number }> {
+  if (!isUuid(previewId)) throw new AppError(400, 'Náhľad importu vypršal alebo sa nenašiel');
   await cleanupExpiredPreviews();
   const client = await pool.connect();
   try {

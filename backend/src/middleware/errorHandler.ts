@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { MulterError } from 'multer';
 import { AppError } from '../utils/AppError.js';
+import { logUnhandledError } from '../utils/logUnhandledError.js';
 
 export function notFoundHandler(_req: Request, res: Response): void {
   res.status(404).json({
@@ -11,7 +12,7 @@ export function notFoundHandler(_req: Request, res: Response): void {
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
@@ -19,9 +20,7 @@ export function errorHandler(
     err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed'
   );
   if (!(err instanceof AppError && err.status < 500) && !(err instanceof MulterError) && !isInvalidJsonBody) {
-    // Request bodies and provider failures can contain precise locations or identifiers.
-    // Keep process logs useful without serializing error objects, messages, or stacks.
-    console.error('Unhandled API error');
+    logUnhandledError(err, req);
   }
 
   const isUploadLimit = err instanceof MulterError && err.code === 'LIMIT_FILE_SIZE';

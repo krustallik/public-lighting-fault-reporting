@@ -991,10 +991,64 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
 
-    expect(await screen.findByText('Lokálny testovací endpoint nie je dostupný')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
     expect(screen.queryByText('LOCAL_TEST_TRANSPORT_UNAVAILABLE')).toBeNull();
-    expect(screen.getByText('Nepoužil sa žiadny náhradný spôsob odoslania.')).not.toBeNull();
+    expect(screen.getByText(/Nepodarilo sa spojiť so serverom.*zostali uložené/)).not.toBeNull();
     expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leads from the failed result back to the filled form and sends the same attempt again', async () => {
+    getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+    sendLocalTestMock
+      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
+      .mockResolvedValueOnce({
+        success: true, status: 'local_test_received', duplicate: false, filesReceived: 0,
+        receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+      });
+    const user = userEvent.setup();
+    render(<ReportFormTestRouter />);
+    await submitValidReport(user);
+
+    await user.click(await screen.findByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' }));
+    expect((screen.getByLabelText('E-mail *') as HTMLInputElement).value).toBe('reporter@example.test');
+    await user.click(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
+    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
+    const [first, second] = sendLocalTestMock.mock.calls.map(([form]) => form.get('submissionAttemptId'));
+    expect(second).toBe(first);
+  });
+
+  it('keeps an unconfirmed attempt locked when its repeat is refused for sending too often', async () => {
+    getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+    sendLocalTestMock
+      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
+      .mockRejectedValueOnce(new LocalTestEndpointError('too many', 429, 'LOCAL_TEST_RATE_LIMITED'));
+    const user = userEvent.setup();
+    render(<ReportFormTestRouter />);
+    await submitValidReport(user);
+    await user.click(await screen.findByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' }));
+    await user.click(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
+    expect(await screen.findByText(/priveľa hlásení/)).not.toBeNull();
+    await user.click(screen.getByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' }));
+    expect((screen.getByLabelText('E-mail *') as HTMLInputElement).matches(':disabled')).toBe(true);
+  });
+
+  it('returns to step 1 with its fields marked when step 2 was opened by address', async () => {
+    getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+    saveReportDraft(persistedDraftId, {
+      target: { kind: 'light-point', lightPointId: 1 },
+      formValues: { ...persistedReportValues, faultType: '', phone: '', consent: false },
+      step: 1, attachmentCount: 0,
+    });
+    const user = userEvent.setup();
+    render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=2`} />);
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+
+    expect(await screen.findByText('Krok 1 z 2')).not.toBeNull();
+    expect(screen.getByText('Vyberte typ poruchy')).not.toBeNull();
+    expect(screen.getByLabelText(/Tel\. kontakt na Vás/).getAttribute('aria-invalid')).toBe('true');
+    await waitFor(() => expect((document.activeElement as HTMLInputElement | null)?.name).toBe('faultType'));
+    expect(sendLocalTestMock).not.toHaveBeenCalled();
   });
 
   it('restores an ambiguous submission as locked and retries the same attempt after browser Back', async () => {
@@ -1011,7 +1065,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     render(<ReportFormTestRouter withMapHistory />);
 
     await submitValidReport(user);
-    expect(await screen.findByText('Lokálny testovací endpoint nie je dostupný')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
     const firstFormData = sendLocalTestMock.mock.calls[0][0];
     const attemptId = String(firstFormData.get('submissionAttemptId'));
     expect(JSON.parse(localStorage.getItem(`plfr:public-report-draft:v1:${attemptId}`) ?? 'null')?.submissionPending).toBe(true);
@@ -1058,7 +1112,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
 
-    expect(await screen.findByText('Lokálny testovací endpoint nie je dostupný')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
     const firstFormData = sendLocalTestMock.mock.calls[0][0];
     const attemptId = String(firstFormData.get('submissionAttemptId'));
     const firstDetail = firstFormData.get('properties[detail_decription]');

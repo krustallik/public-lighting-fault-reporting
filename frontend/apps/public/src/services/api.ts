@@ -58,15 +58,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function readLocalTestResponse(response: Response): Promise<LocalTestSubmitResponse> {
-  if (response.status === 404) {
+  const body: unknown = await response.json().catch(() => null);
+  // A 404 of the endpoint names its reason (the lamp is gone); any other one means there is no endpoint.
+  if (response.status === 404 && !(isRecord(body) && isRecord(body.error))) {
     throw new LocalTestTransportUnavailableError();
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw new LocalTestEndpointResponseError();
   }
 
   if (!isRecord(body)) throw new LocalTestEndpointResponseError();

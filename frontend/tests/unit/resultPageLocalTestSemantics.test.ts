@@ -88,10 +88,10 @@ describe('local test result semantics', () => {
     );
     const markup = renderStaticWithLocale(tree, 'en');
 
-    expect(markup).toContain('Local test endpoint is unavailable');
+    expect(markup).toContain('The report could not be sent');
     expect(markup).not.toContain('LOCAL_TEST_TRANSPORT_UNAVAILABLE');
     expect(markup).not.toContain('Synthetic local endpoint unavailable.');
-    expect(markup).toContain('No alternate submission transport was attempted.');
+    expect(markup).toContain('Could not reach the server.');
     expect(markup).not.toContain('LOCAL TEST / SIMULATED');
     expect(markup).not.toContain('local_test_received');
   });
@@ -173,23 +173,22 @@ describe('local test result semantics', () => {
   });
 
   it.each([
-    ['LOCAL_TEST_TRANSPORT_UNAVAILABLE', 'Local endpoint unavailable.'],
-    ['LOCAL_TEST_RESOURCE_LIMIT', 'Local test upload limit exceeded.'],
-    ['LOCAL_TEST_INVALID_PAYLOAD', 'The synthetic payload was rejected.'],
-    ['LOCAL_TEST_ENDPOINT_RESPONSE_ERROR', 'The local endpoint returned an unreadable response.'],
-  ])('mounts failure state %s without a success or external-transport claim', (errorCode, message) => {
-    renderMountedResult({ success: false, errorCode, message, locale: 'en' });
+    ['LOCAL_TEST_TRANSPORT_UNAVAILABLE', /Could not reach the server/, true],
+    ['LOCAL_TEST_RATE_LIMITED', /Too many reports came from this network/, true],
+    ['LOCAL_TEST_RESOURCE_LIMIT', /attachments are too large/, true],
+    ['LOCAL_TEST_INVALID_REPORT_LOCATION', /no longer in the inventory/, false],
+    ['LOCAL_TEST_INVALID_PAYLOAD', /did not accept the report/, true],
+    ['LOCAL_TEST_ENDPOINT_RESPONSE_ERROR', /on our side/, true],
+    [undefined, /on our side/, true],
+  ])('says in plain words why sending failed (%s) and offers the way back', (errorCode, reason, canReturn) => {
+    renderMountedResult({ success: false, errorCode, message: 'raw message', returnTo: '/report?draft=d&step=2', locale: 'en' });
 
-    expect(screen.getByRole('heading', {
-      name: errorCode === 'LOCAL_TEST_TRANSPORT_UNAVAILABLE'
-        ? 'Local test endpoint is unavailable'
-        : 'Local test was not completed',
-    })).not.toBeNull();
-    expect(screen.queryByText(errorCode)).toBeNull();
-    expect(screen.queryByText(message)).toBeNull();
-    expect(screen.getByText('No alternate submission transport was attempted.')).not.toBeNull();
-    expect(screen.queryByText('LOCAL TEST / SIMULATED')).toBeNull();
-    expect(screen.queryByText('local_test_received')).toBeNull();
-    expect(screen.queryByText(/issue reference|external reference/i)).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'The report could not be sent' })).not.toBeNull();
+    expect(screen.getByText(reason)).not.toBeNull();
+    expect(screen.queryByText('raw message')).toBeNull();
+    if (errorCode) expect(document.body.textContent).not.toContain(errorCode);
+    const back = screen.queryByRole('link', { name: 'Return to the report and try again' });
+    expect(back?.getAttribute('href') ?? null).toBe(canReturn ? '/report?draft=d&step=2' : null);
+    expect(document.body.textContent).not.toMatch(/local test|endpoint/i);
   });
 });

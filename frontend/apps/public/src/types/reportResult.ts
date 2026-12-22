@@ -8,6 +8,8 @@ export interface ReportResultState {
   forwarded?: 'sent' | 'repeat';
   errorCode?: string;
   message?: string;
+  /** The filled form of a report that was not sent. */
+  returnTo?: string;
   attachmentCleanup?: 'retryable' | 'manual';
   locale?: ReportFormLocale;
 }

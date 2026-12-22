@@ -96,7 +96,7 @@ describe('admin report history routes', () => {
     const response = await get('/history');
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ success: false, message: 'Internal server error' });
-    expect(errorLog).toHaveBeenCalledWith('Unhandled API error');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringMatching(/^Unhandled API error: GET .*\/history · Error/));
     errorLog.mockRestore();
   });
 });

@@ -1,8 +1,16 @@
 import { Link, useLocation } from 'react-router-dom';
 import type { ReportResultState } from '@/types/reportResult';
 import { useReportFormLocale } from '@/context/ReportFormLocaleContext';
-import { getForwardedResultMessages } from '@/i18n/reportFormMessages';
+import { getForwardedResultMessages, type ReportFailureReason } from '@/i18n/reportFormMessages';
 import styles from './ResultPage.module.css';
+
+const FAILURE_REASONS: Record<string, ReportFailureReason> = {
+  LOCAL_TEST_TRANSPORT_UNAVAILABLE: 'connection',
+  LOCAL_TEST_RATE_LIMITED: 'tooMany',
+  LOCAL_TEST_RESOURCE_LIMIT: 'tooLarge',
+  LOCAL_TEST_INVALID_REPORT_LOCATION: 'lampGone',
+  LOCAL_TEST_INVALID_PAYLOAD: 'refused',
+};
 
 export function ResultPage() {
   const location = useLocation();
@@ -21,13 +29,13 @@ export function ResultPage() {
     );
   }
 
-  const transportUnavailable = state.errorCode === 'LOCAL_TEST_TRANSPORT_UNAVAILABLE';
+  const failureReason = FAILURE_REASONS[state.errorCode ?? ''] ?? 'server';
   const resultClass = state.success ? styles.success : styles.failure;
 
   return (
     <section className={styles.section}>
       <h1 className={`${styles.heading} ${resultClass}`}>
-        {state.success ? t.successTitle : transportUnavailable ? t.failureTransport : t.failureGeneric}
+        {state.success ? t.successTitle : t.failureTitle}
       </h1>
 
       {state.success && (
@@ -53,14 +61,15 @@ export function ResultPage() {
       )}
 
       {!state.success && (
-        <>
-          <p className={styles.explanation}>{t.failureExplanation}</p>
-        </>
+        <p className={styles.explanation} role="alert">{t.failureReasons[failureReason]}</p>
       )}
 
       <div className={styles.actions}>
+        {!state.success && state.returnTo && failureReason !== 'lampGone' && (
+          <Link to={state.returnTo}>{t.returnToReport}</Link>
+        )}
         <Link to="/map">{t.backToMap}</Link>
-        <Link to="/map">{t.newTest}</Link>
+        {state.success && <Link to="/map">{t.newTest}</Link>}
       </div>
     </section>
   );

@@ -12,6 +12,8 @@ import { AdminPagination } from '@admin/components/AdminPagination/AdminPaginati
 import { readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
+/** The server's limit. A larger upload is cut off on the way, and the browser then waits for an answer forever. */
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const DELIMITER_NAMES: Record<string, string> = { ';': 'bodkočiarka', ',': 'čiarka', '\t': 'tabulátor', '|': 'zvislá čiara' };
 const ENCODING_NAMES: Record<string, string> = {
   'utf-8': 'UTF-8', 'utf-16le': 'UTF-16', 'utf-16be': 'UTF-16', 'windows-1250': 'Windows-1250',
@@ -193,12 +195,13 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps 
   };
 
   const chooseFile = (chosen: File | null) => {
-    setFile(chosen);
+    const tooLarge = chosen !== null && chosen.size > MAX_FILE_BYTES;
+    setFile(tooLarge ? null : chosen);
     setPreview(null);
     setDetected(null);
     setColumnQuestion(null);
     setSuccess(null);
-    setError(null);
+    setError(tooLarge ? `Súbor ${chosen.name} je príliš veľký (${formatFileSize(chosen.size)}). Nahrajte súbor, ktorý má najviac 16 MB, prípadne ho rozdeľte na viac častí.` : null);
     loadedPreviewKey.current = '';
     updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null }, true);
   };
