@@ -9,8 +9,8 @@ import {
   type ImportPreviewSortBy,
   type ImportPreviewSortOrder,
   listImportBatchRows,
-  parseImportBuffer,
 } from '../services/streetLightsImport.service.js';
+import { readImportSource, type ColumnMapping } from '../services/importSource/readImportSource.js';
 import { streamStreetLightsExport } from '../services/streetLightsExport.service.js';
 import { AppError } from '../utils/AppError.js';
 
@@ -98,6 +98,14 @@ export async function remove(
   }
 }
 
+/** `?columns=number,latitude,longitude` (zero-based) when the admin picked the columns by hand. */
+function parseColumnChoice(value: unknown): ColumnMapping | undefined {
+  if (value === undefined) return undefined;
+  const parts = String(value).split(',').map(Number);
+  if (parts.length !== 3 || !parts.every(Number.isSafeInteger)) throw new AppError(400, 'Neplatný výber stĺpcov');
+  return { number: parts[0], latitude: parts[1], longitude: parts[2] };
+}
+
 export async function importPreview(
   req: Request,
   res: Response,
@@ -107,14 +115,12 @@ export async function importPreview(
     if (!req.file) {
       throw new AppError(400, 'Vyberte súbor na import');
     }
-    const rows = parseImportBuffer(
+    const { rows, detected } = readImportSource(
       req.file.buffer,
-      req.file.mimetype,
-      req.file.originalname
+      req.file.originalname,
+      parseColumnChoice(req.query.columns),
+      req.file.mimetype
     );
-    if (!rows.length) {
-      throw new AppError(400, 'Súbor neobsahuje žiadne riadky');
-    }
     const preview = await buildImportPreview(
       req.admin!.id,
       req.file.originalname,
@@ -123,7 +129,7 @@ export async function importPreview(
       Number(req.query.page) || 1,
       Number(req.query.limit) || 25
     );
-    res.json({ success: true, data: preview });
+    res.json({ success: true, data: { ...preview, detected } });
   } catch (err) {
     next(err);
   }

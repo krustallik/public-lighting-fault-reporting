@@ -2,15 +2,45 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SortableColumnHeader } from '@admin/components/SortableColumnHeader/SortableColumnHeader';
 import { adminPath } from '@admin/config/adminRoutes';
-import { importActionLabel, importStatusLabel } from '@admin/utils/importLabels';
+import { importActionLabel, importOutcomeLabel, importStatusLabel } from '@admin/utils/importLabels';
 import { adminApi } from '@admin/services/adminApi';
-import type { ImportPreview } from '@admin/types/admin';
+import type { ImportColumnMapping, ImportDetection, ImportPreview } from '@admin/types/admin';
 import type { ImportBatchLog, ImportBatchRow } from '@admin/types/admin';
+import { ImportColumnPicker, type ColumnQuestion } from './ImportColumnPicker';
 import styles from '@admin/styles/adminShared.module.css';
 import { AdminPagination } from '@admin/components/AdminPagination/AdminPagination';
 import { readPageParam, updateAdminQuery } from '@admin/utils/adminUrlState';
 
 const PAGE_SIZE = 25;
+const PROBLEM_ROWS_SHOWN = 50;
+const DELIMITER_NAMES: Record<string, string> = { ';': 'bodkočiarka', ',': 'čiarka', '\t': 'tabulátor', '|': 'zvislá čiara' };
+const ENCODING_NAMES: Record<string, string> = {
+  'utf-8': 'UTF-8', 'utf-16le': 'UTF-16', 'utf-16be': 'UTF-16', 'windows-1250': 'Windows-1250',
+};
+
+function describeDetection(detected: ImportDetection): string {
+  const name = (index: number) => detected.columns[index];
+  const { number, latitude, longitude } = detected.mapping;
+  return [
+    { csv: 'CSV', json: 'JSON', geojson: 'GeoJSON' }[detected.format],
+    detected.delimiter && `oddeľovač: ${DELIMITER_NAMES[detected.delimiter]}`,
+    ENCODING_NAMES[detected.encoding],
+    name(number) && `číslo: ${name(number)}`,
+    name(latitude) && `šírka: ${name(latitude)}`,
+    name(longitude) && `dĺžka: ${name(longitude)}`,
+  ].filter(Boolean).join(' · ');
+}
+
+/** The server could not recognise the columns and sent them back for the admin to choose. */
+function columnQuestionFrom(error: unknown, fileName: string): ColumnQuestion | null {
+  const { code, details } = (error ?? {}) as { code?: string; details?: { columns: string[]; sample: string[][] } };
+  if (code !== 'IMPORT_COLUMNS_UNKNOWN' || !details) return null;
+  return {
+    ...details,
+    mapping: { number: -1, latitude: -1, longitude: -1 },
+    numberOnly: fileName.toLowerCase().endsWith('.geojson'),
+  };
+}
 
 type ExampleKey = 'csv' | 'json' | 'geojson';
 
@@ -65,22 +95,25 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
   const [example, setExample] = useState<ExampleKey | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [allowUpdate, setAllowUpdate] = useState(false);
+  const [detected, setDetected] = useState<ImportDetection | null>(null);
+  const [columnQuestion, setColumnQuestion] = useState<ColumnQuestion | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [batch, setBatch] = useState<ImportBatchLog | null>(null);
-  const [failedRows, setFailedRows] = useState<ImportBatchRow[]>([]);
+  const [problemRows, setProblemRows] = useState<ImportBatchRow[]>([]);
   const previewRequestSequence = useRef(0);
   const loadedPreviewKey = useRef('');
 
   const nothingToImport = preview !== null
     && preview.summary.toCreate === 0
     && (!allowUpdate || preview.summary.toUpdate === 0);
+  const updatesWaiting = nothingToImport && !allowUpdate && preview.summary.toUpdate > 0;
   const totalPages = preview?.pagination.totalPages ?? 1;
   const paginatedResults = preview?.results ?? [];
 
   useEffect(() => {
-    if (batchId === null) { setBatch(null); setFailedRows([]); return; }
+    if (batchId === null) { setBatch(null); setProblemRows([]); return; }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
@@ -90,9 +123,12 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
         setBatch(current);
         if (current.status === 'queued' || current.status === 'processing') {
           timer = setTimeout(() => void poll(), 900);
-        } else if (current.failed_rows > 0) {
-          const failures = await adminApi.getImportRows(batchId, { outcome: 'failed', limit: 50 });
-          if (!cancelled) setFailedRows(failures.items);
+        } else {
+          const rows: ImportBatchRow[] = [];
+          for (const [outcome, count] of [['failed', current.failed_rows], ['skipped', current.skipped_rows]] as const) {
+            if (count > 0) rows.push(...(await adminApi.getImportRows(batchId, { outcome, limit: PROBLEM_ROWS_SHOWN })).items);
+          }
+          if (!cancelled) setProblemRows(rows);
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Stav importu sa nepodarilo načítať');
@@ -105,6 +141,8 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
   const chooseFile = (chosen: File | null) => {
     setFile(chosen);
     setPreview(null);
+    setDetected(null);
+    setColumnQuestion(null);
     setSuccess(null);
     setError(null);
     loadedPreviewKey.current = '';
@@ -128,7 +166,9 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
     setLoading(true); setError(null);
     adminApi.getImportPreviewRows(previewId, page, PAGE_SIZE, sortBy as 'rowIndex' | 'inventoryNumber' | 'action' | 'message', sortOrder)
       .then((data) => { if (!cancelled && requestId === previewRequestSequence.current) {
-        setPreview(data); setAllowUpdate(false); loadedPreviewKey.current = `${previewId}:${data.pagination.page}:${sortBy}:${sortOrder}`;
+        // Paging and sorting keep the admin's choice; only another preview starts unticked.
+        if (!loadedPreviewKey.current.startsWith(`${data.previewId}:`)) setAllowUpdate(false);
+        setPreview(data); loadedPreviewKey.current = `${previewId}:${data.pagination.page}:${sortBy}:${sortOrder}`;
         if (data.pagination.page !== page) updateAdminQuery(setParams, { page: data.pagination.page === 1 ? null : data.pagination.page }, true);
       } })
       .catch((cause) => {
@@ -153,7 +193,7 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
     return () => { cancelled = true; };
   }, [previewId, page, sortBy, sortOrder, setParams]);
 
-  const handlePreview = async () => {
+  const handlePreview = async (columns?: ImportColumnMapping) => {
     if (!file) {
       setError('Vyberte súbor');
       return;
@@ -164,14 +204,23 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
     setSuccess(null);
     updateAdminQuery(setParams, { preview: null, page: null, sortBy: null, sortOrder: null, batch: null }, true);
     try {
-      const data = await adminApi.importPreview(file);
+      const data = columns ? await adminApi.importPreview(file, columns) : await adminApi.importPreview(file);
       if (requestId !== previewRequestSequence.current) return;
       setPreview(data);
+      setDetected(data.detected ?? null);
+      setColumnQuestion(null);
       setAllowUpdate(false);
       loadedPreviewKey.current = `${data.previewId}:1:rowIndex:asc`;
       updateAdminQuery(setParams, { preview: data.previewId, page: null, sortBy: null, sortOrder: null, batch: null });
     } catch (err) {
-      if (requestId === previewRequestSequence.current) setError(err instanceof Error ? err.message : 'Náhľad zlyhal');
+      if (requestId !== previewRequestSequence.current) return;
+      const question = columnQuestionFrom(err, file.name);
+      setColumnQuestion(question);
+      setPreview(null);
+      // fetch reports a TypeError when the chosen file was changed on disk meanwhile.
+      setError(err instanceof TypeError
+        ? 'Súbor sa nepodarilo odoslať. Ak ste ho medzitým upravili, vyberte ho znova.'
+        : err instanceof Error ? err.message : 'Náhľad zlyhal');
     } finally {
       if (requestId === previewRequestSequence.current) setLoading(false);
     }
@@ -185,7 +234,7 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
     try {
       const result = await adminApi.importConfirm(preview.previewId, allowUpdate);
       setBatch(null);
-      setFailedRows([]);
+      setProblemRows([]);
       setSuccess(`Import bol zaradený do frontu ako dávka #${result.batchId}. Stav a výsledok môžete sledovať nižšie alebo neskôr v histórii.`);
       setPreview(null);
       setFile(null);
@@ -217,7 +266,9 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
           type="file"
           aria-label="Súbor"
           disabled={loading}
-          accept=".csv,.json,.geojson,application/json,text/csv"
+          accept=".csv,.tsv,.txt,.json,.geojson,application/json,text/csv"
+          // Without this, choosing the same file again (after editing it) does nothing.
+          onClick={(e) => { e.currentTarget.value = ''; }}
           onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
         />
         <label
@@ -266,8 +317,16 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
         )}
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
       {success && <p className={styles.success}>{success}</p>}
+      {columnQuestion && (
+        <ImportColumnPicker
+          key={columnQuestion.columns.join('|')}
+          question={columnQuestion}
+          disabled={loading || !file}
+          onApply={(mapping) => void handlePreview(mapping)}
+        />
+      )}
 
       {batch && (
         <div className={styles.importResult} aria-live="polite">
@@ -277,15 +336,16 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
             aktualizované {batch.updated_rows} · nezmenené {batch.unchanged_rows} · preskočené {batch.skipped_rows} ·
             zlyhané {batch.failed_rows}
           </p>
-          {failedRows.length > 0 && (
+          {problemRows.length > 0 && (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <thead><tr><th>Zdrojový riadok</th><th>Inventárne číslo</th><th>Dôvod</th></tr></thead>
-                <tbody>{failedRows.map((row) => <tr key={row.source_row_number}>
-                  <td>{row.source_row_number}</td><td>{row.inventory_number ?? '—'}</td><td>{row.safe_reason ?? row.reason_code ?? 'Riadok sa nepodarilo spracovať'}</td>
+                <thead><tr><th>Zdrojový riadok</th><th>Inventárne číslo</th><th>Výsledok</th><th>Dôvod</th></tr></thead>
+                <tbody>{problemRows.map((row) => <tr key={row.source_row_number}>
+                  <td>{row.source_row_number}</td><td>{row.inventory_number ?? '—'}</td><td>{importOutcomeLabel(row.outcome)}</td>
+                  <td>{row.safe_reason ?? row.reason_code ?? 'Riadok sa nepodarilo spracovať'}</td>
                 </tr>)}</tbody>
               </table>
-              {batch.failed_rows > failedRows.length && <p className={styles.muted}>Zobrazuje sa prvých {failedRows.length} chýb. Úplné výsledky sú stránkované v histórii importov.</p>}
+              {batch.failed_rows + batch.skipped_rows > problemRows.length && <p className={styles.muted}>Zobrazuje sa prvých {problemRows.length} riadkov. Úplné výsledky sú stránkované v histórii importov.</p>}
             </div>
           )}
           <Link to={`${adminPath('logs')}?tab=imports`}>Otvoriť históriu importov</Link>
@@ -295,24 +355,40 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
       {preview && (
         <div className={styles.importResult}>
           <h3>Náhľad: {preview.filename}</h3>
+          {detected && (
+            <p className={styles.muted}>
+              Rozpoznané: {describeDetection(detected)}{' '}
+              <button
+                type="button"
+                className={styles.linkButton}
+                disabled={loading || !file}
+                onClick={() => setColumnQuestion({
+                  columns: detected.columns, sample: [], mapping: detected.mapping,
+                  numberOnly: detected.format === 'geojson',
+                })}
+              >
+                Zmeniť stĺpce
+              </button>
+            </p>
+          )}
           <p>
             Riadkov: {preview.totalRows} · Nové: {preview.summary.toCreate} · Na aktualizáciu: {preview.summary.toUpdate} ·
-            Nezmenené: {preview.summary.unchanged} · Duplicity v súbore: {preview.summary.skipped} · Chyby: {preview.summary.errors}
+            Nezmenené: {preview.summary.unchanged} · Preskočené: {preview.summary.skipped} · Chyby: {preview.summary.errors}
           </p>
 
-          {(
-            <label style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-              <input
-                type="checkbox"
-                checked={allowUpdate}
-                onChange={(e) => setAllowUpdate(e.target.checked)}
-              />
-              Aktualizovať existujúce svetelné body s rovnakým inventárnym číslom
-            </label>
-          )}
+          <label className={styles.checkboxRow}>
+            <input
+              type="checkbox"
+              checked={allowUpdate && preview.summary.toUpdate > 0}
+              disabled={preview.summary.toUpdate === 0}
+              onChange={(e) => setAllowUpdate(e.target.checked)}
+            />
+            <span>Aktualizovať existujúce svetelné body s rovnakým inventárnym číslom ({preview.summary.toUpdate})</span>
+          </label>
           <p className={styles.muted}>
-            Predvolene je aktualizácia vypnutá: existujúce záznamy sa preskočia bez zmeny. Ak ju zapnete,
-            existujúcemu svetelnému bodu sa prepíšu súradnice. Riadky s rovnakými súradnicami sa označia ako nezmenené.
+            {preview.summary.toUpdate === 0
+              ? 'V tomto súbore sa poloha žiadneho existujúceho bodu nelíši.'
+              : 'Predvolene je aktualizácia vypnutá a existujúce body sa nezmenia. Ak ju zapnete, prepíše sa im poloha zo súboru.'}
           </p>
 
           <div className={styles.tableWrap} style={{ marginTop: 'var(--space-md)' }}>
@@ -377,9 +453,16 @@ export function AdminImportPanel({ actions }: AdminImportPanelProps = {}) {
           {paginatedResults.length === 0 && <p className={styles.muted}>Náhľad neobsahuje žiadne riadky.</p>}
           <AdminPagination page={page} totalPages={totalPages} totalRecords={preview.totalRows} disabled={loading} onPageChange={(nextPage) => updateAdminQuery(setParams, { page: nextPage === 1 ? null : nextPage })} />
 
-          {nothingToImport && (
+          {nothingToImport ? (
             <p className={styles.muted} role="status">
-              Nie je čo importovať: všetky riadky už v evidencii existujú alebo sú duplicitné či chybné.
+              {updatesWaiting
+                ? 'Nové body v súbore nie sú. Ak chcete prepísať polohu existujúcich, zapnite aktualizáciu.'
+                : 'Nie je čo importovať: všetky riadky už v evidencii existujú alebo sú preskočené či chybné.'}
+            </p>
+          ) : (
+            <p className={styles.muted}>
+              Po potvrdení sa vytvorí {preview.summary.toCreate} nových a aktualizuje {allowUpdate ? preview.summary.toUpdate : 0} existujúcich bodov.
+              {preview.summary.errors > 0 && ` Chybné riadky (${preview.summary.errors}) sa nenaimportujú.`}
             </p>
           )}
           <div className={styles.actions} style={{ marginTop: 'var(--space-md)' }}>

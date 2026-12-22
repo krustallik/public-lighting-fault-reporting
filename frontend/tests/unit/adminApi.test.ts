@@ -69,6 +69,23 @@ describe('admin API client', () => {
     expect(fetchMock.mock.calls[2][0]).not.toContain('status=');
   });
 
+  it('sends a manual column choice and keeps the error code of a refused preview', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({
+      success: false, message: 'Vyberte ich ručne.', code: 'IMPORT_COLUMNS_UNKNOWN', details: { columns: ['a'], sample: [] },
+    }), { status: 422 }));
+    const file = new File(['a'], 'odd.csv');
+
+    await expect(adminApi.importPreview(file, { number: 2, latitude: 0, longitude: 1 })).rejects.toMatchObject({
+      message: 'Vyberte ich ručne.', code: 'IMPORT_COLUMNS_UNKNOWN', details: { columns: ['a'], sample: [] },
+    });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/import\/preview\?columns=2%2C0%2C1$/);
+  });
+
+  it('explains a failed request whose body is not JSON', async () => {
+    fetchMock.mockImplementation(async () => new Response('<html>too large</html>', { status: 413 }));
+    await expect(adminApi.importPreview(new File(['a'], 'a.csv'))).rejects.toThrow('Súbor je príliš veľký');
+  });
+
   it('keeps multipart boundaries browser-managed and encodes import preview identifiers', async () => {
     fetchMock.mockImplementation(async () => response({ success: true, data: { previewId: 'preview' } }));
     const file = new File(['inventory_number,latitude,longitude\nINV-1,48.7,21.2'], 'inventory.csv', { type: 'text/csv' });

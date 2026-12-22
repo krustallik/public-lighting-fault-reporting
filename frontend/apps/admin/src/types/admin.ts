@@ -68,7 +68,24 @@ export interface ImportRowResult {
   existingId?: number;
 }
 
+/** Zero-based column positions; -1 means not chosen. */
+export interface ImportColumnMapping {
+  number: number;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ImportDetection {
+  format: 'csv' | 'json' | 'geojson';
+  encoding: string;
+  delimiter?: string;
+  columns: string[];
+  mapping: ImportColumnMapping;
+}
+
 export interface ImportPreview {
+  /** Only in the answer to an upload. */
+  detected?: ImportDetection;
   previewId: string;
   filename: string;
   totalRows: number;

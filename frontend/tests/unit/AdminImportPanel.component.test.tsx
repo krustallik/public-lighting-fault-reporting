@@ -52,6 +52,7 @@ describe('AdminImportPanel', () => {
   });
 
   it('previews, explicitly enables updates, confirms the batch, and displays bounded failure details', async () => {
+    api.importPreview.mockResolvedValue({ ...preview, summary: { ...preview.summary, toUpdate: 1 } });
     const user = userEvent.setup();
     renderImport();
     const previewButton = screen.getByRole('button', { name: 'Náhľad importu' });
@@ -216,5 +217,77 @@ describe('AdminImportPanel', () => {
   it('renders the extra controls next to the heading', () => {
     render(<MemoryRouter><AdminImportPanel actions={<button type="button">Export</button>} /></MemoryRouter>);
     expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
+  });
+
+  it('keeps the update option ticked while the preview is sorted', async () => {
+    api.importPreview.mockResolvedValue({ ...preview, summary: { ...preview.summary, toUpdate: 1 } });
+    api.getImportPreviewRows.mockResolvedValue({ ...preview, summary: { ...preview.summary, toUpdate: 1 } });
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'points.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+    await user.click(await screen.findByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
+    await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalled());
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('lets the admin pick the columns when they are not recognised', async () => {
+    api.importPreview.mockRejectedValueOnce(Object.assign(new Error('Vyberte ich ručne.'), {
+      code: 'IMPORT_COLUMNS_UNKNOWN', details: { columns: ['stlp', 'y_coord', 'x_coord'], sample: [['20557', '48,7', '21,2']] },
+    })).mockResolvedValue({ ...preview, detected: {
+      format: 'csv', encoding: 'windows-1250', delimiter: ';', columns: ['stlp', 'y_coord', 'x_coord'],
+      mapping: { number: 0, latitude: 1, longitude: 2 },
+    } });
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'odd.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+
+    expect(await screen.findByText('20557')).toBeTruthy();
+    const show = screen.getByRole('button', { name: 'Zobraziť náhľad s týmito stĺpcami' }) as HTMLButtonElement;
+    expect(show.disabled).toBe(true);
+    await user.selectOptions(screen.getByLabelText('Číslo stožiara'), '0');
+    await user.selectOptions(screen.getByLabelText('Zemepisná šírka'), '1');
+    await user.selectOptions(screen.getByLabelText('Zemepisná dĺžka'), '2');
+    await user.click(show);
+
+    expect(api.importPreview).toHaveBeenLastCalledWith(expect.any(File), { number: 0, latitude: 1, longitude: 2 });
+    expect(await screen.findByText(/CSV · oddeľovač: bodkočiarka · Windows-1250/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zmeniť stĺpce' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zobraziť náhľad s týmito stĺpcami' })).toBeNull();
+  });
+
+  it('says that only updates are waiting while the option is off', async () => {
+    api.importPreview.mockResolvedValue({ ...allKnown, summary: { toCreate: 0, toUpdate: 2, unchanged: 1, skipped: 0, errors: 0 } });
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'p.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+    expect((await screen.findByRole('status')).textContent).toContain('zapnite aktualizáciu');
+  });
+
+  it('cannot tick the option when nothing differs', async () => {
+    api.importPreview.mockResolvedValue(allKnown);
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'p.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+    expect((await screen.findByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('lists why rows were skipped after the import', async () => {
+    api.getImportStatus.mockResolvedValue({
+      id: 48, filename: 'p.csv', total_rows: 2, created_rows: 0, updated_rows: 0, skipped_rows: 1,
+      failed_rows: 0, successful_rows: 1, applied_rows: 0, unchanged_rows: 1, status: 'completed',
+    });
+    api.getImportRows.mockResolvedValue({ items: [{
+      source_row_number: 2, inventory_number: 'LP-2', outcome: 'skipped', entity_id: 7,
+      reason_code: 'existing_update_disabled', safe_reason: 'Poloha sa líši, ale aktualizácia bola vypnutá',
+    }], nextCursor: null });
+    renderImport('/panel-svietidla/?batch=48');
+    expect(await screen.findByText('Poloha sa líši, ale aktualizácia bola vypnutá')).toBeTruthy();
+    expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'skipped', limit: 50 });
   });
 });

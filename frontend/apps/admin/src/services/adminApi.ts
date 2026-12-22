@@ -1,4 +1,5 @@
 import type {
+  ImportColumnMapping,
   PaginatedAdminActivityLogs,
   PaginatedInventoryAuditLogs,
   ImportBatchHistoryPage,
@@ -97,10 +98,27 @@ async function downloadExport(url: string, format: 'csv' | 'json' | 'geojson'): 
   }
 }
 
+/** A refused request, with the machine code and details some endpoints add. */
+export class AdminApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly details?: unknown) {
+    super(message);
+    this.name = 'AdminApiError';
+  }
+}
+
 async function parseJson<T>(response: Response): Promise<T> {
-  const body = (await response.json()) as ApiResponse<T> & { message?: string };
+  let body: ApiResponse<T> & { message?: string; code?: string; details?: unknown };
+  try {
+    body = await response.json();
+  } catch {
+    // A proxy in front of the API answers in HTML.
+    throw new AdminApiError(
+      response.status === 413 ? 'Súbor je príliš veľký' : `Požiadavka zlyhala (${response.status})`,
+      response.status
+    );
+  }
   if (!response.ok) {
-    throw new Error(body.message || `Požiadavka zlyhala (${response.status})`);
+    throw new AdminApiError(body.message || `Požiadavka zlyhala (${response.status})`, response.status, body.code, body.details);
   }
   if ('success' in body && body.success && 'data' in body) {
     return body.data as T;
@@ -202,10 +220,11 @@ export const adminApi = {
       method: 'DELETE',
     }),
 
-  importPreview: (file: File) => {
+  importPreview: (file: File, columns?: ImportColumnMapping) => {
     const formData = new FormData();
     formData.append('file', file);
-    return adminRequest<ImportPreview>('/admin/street-lights/import/preview', {
+    const choice = columns && `${columns.number},${columns.latitude},${columns.longitude}`;
+    return adminRequest<ImportPreview>(`/admin/street-lights/import/preview${buildQuery({ columns: choice })}`, {
       method: 'POST',
       body: formData,
     });

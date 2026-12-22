@@ -25,13 +25,19 @@ export const importUpload = multer({
     const name = file.originalname.toLowerCase();
     const allowedExt =
       name.endsWith('.csv') ||
+      name.endsWith('.tsv') ||
+      name.endsWith('.txt') ||
       name.endsWith('.json') ||
       name.endsWith('.geojson');
 
+    if (/\.xlsx?$/.test(name)) {
+      cb(new AppError(400, 'Súbor je zošit Excel (.xlsx/.xls). Uložte ho ako CSV a nahrajte znova.'));
+      return;
+    }
     if (ALLOWED_MIMES.has(file.mimetype) || allowedExt) {
       cb(null, true);
       return;
     }
-    cb(new AppError(400, 'Povolené sú iba súbory CSV, JSON alebo GeoJSON'));
+    cb(new AppError(400, 'Povolené sú iba súbory CSV, TSV, TXT, JSON alebo GeoJSON'));
   },
 });

@@ -2,7 +2,7 @@ const ACTION_LABELS: Record<string, string> = {
   create: 'Nový bod',
   update: 'Aktualizácia',
   unchanged: 'Nezmenený',
-  skip: 'Duplicita v súbore',
+  skip: 'Preskočený',
   error: 'Chyba',
 };
 
