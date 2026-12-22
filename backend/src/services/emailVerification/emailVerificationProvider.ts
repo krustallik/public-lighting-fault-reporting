@@ -1,5 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
-import type { SmtpSettings } from '../config/smtp.js';
+import type { SmtpSettings } from '../../config/smtp.js';
 
 export interface VerificationEmail {
   email: string;

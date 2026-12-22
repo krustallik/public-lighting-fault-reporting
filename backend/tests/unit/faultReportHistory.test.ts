@@ -1,13 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
-import {
-  buildAutomaticFaultNotes,
-  buildOperatorAdditionalInfo,
-  FAULT_RECURRENCE_THRESHOLDS,
-  FaultHistoryInputError,
-  PostgresFaultHistoryStore,
-  type FaultHistorySubmissionInput,
-} from '../../src/services/faultReportHistory.service.js';
+import { buildAutomaticFaultNotes, buildOperatorAdditionalInfo, FAULT_RECURRENCE_THRESHOLDS } from '../../src/services/faultHistory/automaticNotes.js';
+import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
+import { FaultHistoryInputError, type FaultHistorySubmissionInput } from '../../src/services/faultHistory/types.js';
 
 const anchor = new Date('2026-10-26T12:00:00.000Z');
 const inventoryTarget = { kind: 'light-point' as const, lightPointId: 42 };

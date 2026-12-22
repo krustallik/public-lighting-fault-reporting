@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import {
   EMAIL_OTP_RESEND_COOLDOWN_SECONDS,
   EMAIL_OTP_TTL_SECONDS,
@@ -5,9 +6,8 @@ import {
   isValidVerificationEmail,
   normalizeVerificationEmail,
 } from './emailVerificationCrypto.js';
-import type { PoolClient } from 'pg';
 import type { EmailVerificationProvider } from './emailVerificationProvider.js';
-import type { EmailVerificationStore } from './emailVerificationStore.js';
+import type { EmailVerificationStore } from './types.js';
 
 export class EmailVerificationService {
   constructor(

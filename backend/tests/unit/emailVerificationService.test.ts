@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
-import { EmailVerificationService } from '../../src/services/emailVerification.service.js';
-import type { EmailVerificationProvider } from '../../src/services/emailVerificationProvider.js';
-import type { EmailVerificationStore } from '../../src/services/emailVerificationStore.js';
+import { EmailVerificationCrypto } from '../../src/services/emailVerification/emailVerificationCrypto.js';
+import { EmailVerificationService } from '../../src/services/emailVerification/emailVerification.service.js';
+import type { EmailVerificationProvider } from '../../src/services/emailVerification/emailVerificationProvider.js';
+import type { EmailVerificationStore } from '../../src/services/emailVerification/types.js';
 
 const intentId = '55c9af58-a37b-4f89-9039-bcc3737cd302';
 const verificationToken = 'A'.repeat(43);

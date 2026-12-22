@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
 import { inTransaction } from '../db/transaction.js';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
@@ -52,7 +53,7 @@ function safeChangedFields(before: Record<string, unknown>, after: Record<string
 }
 
 async function insertAudit(
-  client: import('pg').PoolClient,
+  client: PoolClient,
   actorAdminId: number | null,
   actorUsernameSnapshot: string | null,
   entityId: number,
@@ -105,8 +106,7 @@ export async function getLightPointById(id: string | number): Promise<LightPoint
 export async function createLightPoint(
   input: CreateLightPointInput,
   actorAdminId: number | null = null,
-  actorUsernameSnapshot: string | null = null,
-  importBatchId: number | null = null
+  actorUsernameSnapshot: string | null = null
 ): Promise<LightPointRow> {
   const inventoryNumber = normalizeIdentity(input.inventory_number);
   assertPosition(input.latitude, input.longitude);
@@ -118,15 +118,10 @@ export async function createLightPoint(
       [inventoryNumber, input.longitude, input.latitude]
     );
     const id = rows[0].id;
-    await client.query(
-      `INSERT INTO inventory_audit_events
-         (actor_admin_id, actor_username_snapshot, entity_id_snapshot, inventory_number_snapshot, action, import_batch_id, changed_fields)
-       VALUES ($1, $2, $3, $4, 'create', $5, $6)`,
-      [actorAdminId, actorUsernameSnapshot, id, inventoryNumber, importBatchId, JSON.stringify({
-        inventory_number: { before: null, after: inventoryNumber },
-        longitude: { before: null, after: input.longitude }, latitude: { before: null, after: input.latitude },
-      })]
-    );
+    await insertAudit(client, actorAdminId, actorUsernameSnapshot, id, inventoryNumber, 'create', {
+      inventory_number: { before: null, after: inventoryNumber },
+      longitude: { before: null, after: input.longitude }, latitude: { before: null, after: input.latitude },
+    });
     const { rows: result } = await client.query<LightPointRow>(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1`, [id]
     );
@@ -140,8 +135,7 @@ export async function updateLightPoint(
   id: string | number,
   input: UpdateLightPointInput,
   actorAdminId: number | null = null,
-  actorUsernameSnapshot: string | null = null,
-  importBatchId: number | null = null
+  actorUsernameSnapshot: string | null = null
 ): Promise<LightPointRow> {
   const numericId = parseRecordId(id);
   if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
@@ -168,12 +162,7 @@ export async function updateLightPoint(
        WHERE id = $1`,
       [numericId, next.inventory_number, Number(next.longitude), Number(next.latitude)]
     );
-    await client.query(
-      `INSERT INTO inventory_audit_events
-         (actor_admin_id, actor_username_snapshot, entity_id_snapshot, inventory_number_snapshot, action, import_batch_id, changed_fields)
-       VALUES ($1, $2, $3, $4, 'update', $5, $6)`,
-      [actorAdminId, actorUsernameSnapshot, numericId, next.inventory_number, importBatchId, JSON.stringify(changedFields)]
-    );
+    await insertAudit(client, actorAdminId, actorUsernameSnapshot, numericId, next.inventory_number, 'update', changedFields);
     const { rows } = await client.query<LightPointRow>(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1`, [numericId]
     );

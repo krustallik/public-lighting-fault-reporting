@@ -4,7 +4,7 @@ import { createApp } from '../../src/app.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { createAdminSettingsRouter } from '../../src/routes/adminSettings.routes.js';
 import { createAppSettingsService } from '../../src/services/appSettings.service.js';
-import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import type { FaultHistoryStore } from '../../src/services/faultHistory/types.js';
 import { listen, stopListening } from '../support/httpServer.js';
 import { reportForm } from '../support/reportForm.js';
 

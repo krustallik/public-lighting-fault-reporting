@@ -1,11 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../../src/db/pool.js';
-import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
+import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/streetLightsImport/importQueueWorker.js';
 import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
 import {
   buildImportPreview, confirmImport, getImportBatch, getImportPreviewPage, listImportBatchRows, parseImportSource,
-} from '../../src/services/streetLightsImport.service.js';
+} from '../support/streetLightsImport.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 
 const prefix = `TRUTH-${Date.now()}-`;

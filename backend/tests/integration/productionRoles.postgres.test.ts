@@ -10,9 +10,9 @@ import { createFirstAdminPool } from '../../src/db/firstAdminPool.js';
 import { createMigrationPool } from '../../src/db/migrationPool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createFirstAdmin, resetFirstAdminPassword } from '../../src/services/firstAdmin.service.js';
-import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
-import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
-import { PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import { EmailVerificationCrypto } from '../../src/services/emailVerification/emailVerificationCrypto.js';
+import { PostgresEmailVerificationStore } from '../../src/services/emailVerification/emailVerificationStore.js';
+import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 
 const { Pool } = pg;
@@ -528,8 +528,8 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
         import('../../src/db/pool.js'),
         import('../../src/services/lightPoints.service.js'),
         import('../../src/services/adminStreetLights.service.js'),
-        import('../../src/services/streetLightsImport.service.js'),
-        import('../../src/services/importQueueWorker.service.js'),
+        import('../support/streetLightsImport.js'),
+        import('../../src/services/streetLightsImport/importQueueWorker.js'),
         import('../../src/services/streetLightsExport.service.js'),
         import('../../src/services/adminActivity.service.js'),
         import('../../src/services/adminAccount.service.js'),
@@ -651,7 +651,7 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
       expect(runtimeIdentity.rows[0]?.current_user).toBe('lighting_runtime');
     } finally {
       if (workerStarted) {
-        const workerModule = await import('../../src/services/importQueueWorker.service.js');
+        const workerModule = await import('../../src/services/streetLightsImport/importQueueWorker.js');
         await workerModule.stopImportQueueWorker();
       }
       await runtimePool?.end();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EmailVerificationCrypto, EMAIL_OTP_TTL_SECONDS } from '../../src/services/emailVerificationCrypto.js';
+import { EmailVerificationCrypto, EMAIL_OTP_TTL_SECONDS } from '../../src/services/emailVerification/emailVerificationCrypto.js';
 
 const strongKey = Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 17 + 11) % 255) + 1)).toString('base64url');
 

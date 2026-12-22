@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ImportColumnsError, readImportSource } from '../../src/services/importSource/readImportSource.js';
-import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
+import { readImportSource } from '../../src/services/importSource/readImportSource.js';
+import { ImportColumnsError } from '../../src/services/importSource/readResult.js';
+import { parseImportSource } from '../support/streetLightsImport.js';
 
 const csv = (text: string) => Buffer.from(text, 'utf8');
 const read = (text: string, name = 'lamps.csv') => readImportSource(csv(text), name);

@@ -8,7 +8,7 @@ const { queryMock, releaseMock, connectMock } = vi.hoisted(() => ({
 vi.mock('../../src/db/pool.js', () => ({ pool: { connect: connectMock } }));
 
 import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
-import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
+import { parseImportSource } from '../support/streetLightsImport.js';
 
 let server: ReturnType<typeof createServer> | undefined;
 let baseUrl = '';

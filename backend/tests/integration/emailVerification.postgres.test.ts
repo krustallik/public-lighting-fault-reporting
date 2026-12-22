@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailVerificationCrypto, EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS } from '../../src/services/emailVerificationCrypto.js';
+import { EmailVerificationCrypto, EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS } from '../../src/services/emailVerification/emailVerificationCrypto.js';
 import { createAppSettingsService } from '../../src/services/appSettings.service.js';
-import { PostgresEmailVerificationStore, type NewEmailChallenge, type VerifyChallengeInput } from '../../src/services/emailVerificationStore.js';
+import { PostgresEmailVerificationStore } from '../../src/services/emailVerification/emailVerificationStore.js';
+import type { NewEmailChallenge, VerifyChallengeInput } from '../../src/services/emailVerification/types.js';
 import { config } from '../../src/config/index.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 

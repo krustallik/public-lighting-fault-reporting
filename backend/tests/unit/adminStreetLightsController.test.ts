@@ -13,17 +13,18 @@ vi.mock('../../src/services/adminStreetLights.service.js', () => ({
   updateLightPoint: dependencies.updateLightPoint,
   deleteLightPoint: dependencies.deleteLightPoint,
 }));
-vi.mock('../../src/services/streetLightsImport.service.js', () => ({
-  buildImportPreview: dependencies.buildImportPreview,
-  confirmImport: dependencies.confirmImport,
+vi.mock('../../src/services/streetLightsImport/importPreview.js', () => ({ buildImportPreview: dependencies.buildImportPreview }));
+vi.mock('../../src/services/streetLightsImport/previewPage.js', () => ({ getImportPreviewPage: dependencies.getImportPreviewPage }));
+vi.mock('../../src/services/streetLightsImport/confirmImport.js', () => ({ confirmImport: dependencies.confirmImport }));
+vi.mock('../../src/services/streetLightsImport/importBatches.js', () => ({
   getImportBatch: dependencies.getImportBatch,
-  getImportPreviewPage: dependencies.getImportPreviewPage,
   listImportBatchRows: dependencies.listImportBatchRows,
 }));
 vi.mock('../../src/services/importSource/readImportSource.js', () => ({ readImportSource: dependencies.readImportSource }));
 vi.mock('../../src/services/streetLightsExport.service.js', () => ({ streamStreetLightsExport: dependencies.streamStreetLightsExport }));
 
 import * as controller from '../../src/controllers/adminStreetLights.controller.js';
+import * as importController from '../../src/controllers/adminStreetLightsImport.controller.js';
 
 function response() {
   return { status: vi.fn().mockReturnThis(), json: vi.fn() };
@@ -88,10 +89,10 @@ describe('admin street-light HTTP controller contracts', () => {
 
   it('validates import upload and pagination inputs before delegating', async () => {
     const next = middleware();
-    await controller.importPreview({ body: {}, query: {} } as never, response() as never, next);
+    await importController.importPreview({ body: {}, query: {} } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Vyberte súbor na import' }));
 
-    await controller.importPreview({
+    await importController.importPreview({
       file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'x.csv' },
       query: { columns: '1,x,3' }, admin: { id: 2, username: 'operator' },
     } as never, response() as never, next);
@@ -99,7 +100,7 @@ describe('admin street-light HTTP controller contracts', () => {
 
     dependencies.buildImportPreview.mockResolvedValue({ previewId: 'preview-1' });
     const uploadResponse = response();
-    await controller.importPreview({
+    await importController.importPreview({
       file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'valid.json' },
       query: { page: '2', limit: '10', columns: '0,2,1' }, admin: { id: 2, username: 'operator' },
     } as never, uploadResponse as never, next);
@@ -108,51 +109,51 @@ describe('admin street-light HTTP controller contracts', () => {
     expect(dependencies.buildImportPreview).toHaveBeenCalledWith(2, 'valid.json', [{ inventory_number: 'INV-1' }], 'operator', 2, 10);
     expect(uploadResponse.json).toHaveBeenCalledWith({ success: true, data: { previewId: 'preview-1', detected: { format: 'json' } } });
 
-    await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: { page: '1.5' }, admin: { id: 2 } } as never, response() as never, next);
+    await importController.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: { page: '1.5' }, admin: { id: 2 } } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatné stránkovanie náhľadu' }));
     dependencies.getImportPreviewPage.mockResolvedValue({ results: [] });
     const previewRowsResponse = response();
-    await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: {}, admin: { id: 2 } } as never, previewRowsResponse as never, next);
+    await importController.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: {}, admin: { id: 2 } } as never, previewRowsResponse as never, next);
     expect(dependencies.getImportPreviewPage).toHaveBeenCalledWith(2, 'preview-1', 1, 25, 'rowIndex', 'asc');
     expect(previewRowsResponse.json).toHaveBeenCalledWith({ success: true, data: { results: [] } });
   });
 
   it('requires explicit import confirmation and validates batch IDs and row pagination', async () => {
     const next = middleware();
-    await controller.importConfirm({ body: { previewId: 'preview-1' }, admin: { id: 2 } } as never, response() as never, next);
+    await importController.importConfirm({ body: { previewId: 'preview-1' }, admin: { id: 2 } } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400 }));
     dependencies.confirmImport.mockResolvedValue({ batchId: 8 });
     const confirmResponse = response();
-    await controller.importConfirm({ body: { previewId: 'preview-1', allowUpdate: false }, admin: { id: 2 } } as never, confirmResponse as never, next);
+    await importController.importConfirm({ body: { previewId: 'preview-1', allowUpdate: false }, admin: { id: 2 } } as never, confirmResponse as never, next);
     expect(dependencies.confirmImport).toHaveBeenCalledWith(2, 'preview-1', false);
     expect(confirmResponse.status).toHaveBeenCalledWith(202);
 
-    await controller.getImportStatus({ params: { id: '-1' } } as never, response() as never, next);
+    await importController.getImportStatus({ params: { id: '-1' } } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400 }));
     dependencies.getImportBatch.mockResolvedValueOnce(null).mockResolvedValue({ batchId: 8 });
-    await controller.getImportStatus({ params: { id: '8' } } as never, response() as never, next);
+    await importController.getImportStatus({ params: { id: '8' } } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 404 }));
     const statusResponse = response();
-    await controller.getImportStatus({ params: { id: '8' } } as never, statusResponse as never, next);
+    await importController.getImportStatus({ params: { id: '8' } } as never, statusResponse as never, next);
     expect(statusResponse.json).toHaveBeenCalledWith({ success: true, data: { batchId: 8 } });
 
-    await controller.getImportRows({ params: { id: '0' }, query: {} } as never, response() as never, next);
+    await importController.getImportRows({ params: { id: '0' }, query: {} } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400 }));
     dependencies.getImportBatch.mockResolvedValueOnce(null).mockResolvedValue({ batchId: 8 });
-    await controller.getImportRows({ params: { id: '8' }, query: {} } as never, response() as never, next);
+    await importController.getImportRows({ params: { id: '8' }, query: {} } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 404 }));
     dependencies.listImportBatchRows.mockResolvedValue({ rows: [] });
     const invalidPaginationNext = middleware();
-    await controller.getImportRows({ params: { id: '8' }, query: { limit: 'x' } } as never, response() as never, invalidPaginationNext);
+    await importController.getImportRows({ params: { id: '8' }, query: { limit: 'x' } } as never, response() as never, invalidPaginationNext);
     expect(invalidPaginationNext).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
     const rowsResponse = response();
-    await controller.getImportRows({ params: { id: '8' }, query: { outcome: 'created', limit: '10', cursor: '2' } } as never, rowsResponse as never, next);
+    await importController.getImportRows({ params: { id: '8' }, query: { outcome: 'created', limit: '10', cursor: '2' } } as never, rowsResponse as never, next);
     expect(dependencies.listImportBatchRows).toHaveBeenCalledWith(8, 'created', 10, 2, 1);
-    await controller.getImportRows({ params: { id: '8' }, query: { page: '3' } } as never, response() as never, next);
+    await importController.getImportRows({ params: { id: '8' }, query: { page: '3' } } as never, response() as never, next);
     expect(dependencies.listImportBatchRows).toHaveBeenLastCalledWith(8, undefined, 50, 0, 3);
     for (const page of ['0', '-1', '1.5', 'x']) {
       const invalidPageNext = middleware();
-      await controller.getImportRows({ params: { id: '8' }, query: { page } } as never, response() as never, invalidPageNext);
+      await importController.getImportRows({ params: { id: '8' }, query: { page } } as never, response() as never, invalidPageNext);
       expect(invalidPageNext, page).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
     }
     expect(rowsResponse.json).toHaveBeenCalledWith({ success: true, data: { rows: [] } });

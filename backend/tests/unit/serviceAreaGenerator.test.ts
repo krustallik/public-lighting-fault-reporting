@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { runServiceAreaGenerator, validatePosition, validateRings } from '../../src/scripts/generateKosiceServiceArea.js';
+import { runServiceAreaGenerator } from '../../src/scripts/generateKosiceServiceArea.js';
+import { validatePosition, validateRings } from '../../src/scripts/serviceArea/sourceSnapshot.js';
 
 const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 const hasPinnedGeoToolchain = spawnSync(python, ['-c', 'import pyproj; assert pyproj.__version__ == "3.7.2"'], {

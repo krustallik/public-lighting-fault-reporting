@@ -6,9 +6,10 @@ import { buildReportMultipart } from '../integrations/ausemio/buildReportMultipa
 import { readReportDraft, type ReportDraft } from '../integrations/ausemio/reportDraft.js';
 import { createReportRateLimit } from '../middleware/reportRateLimit.js';
 import { ReportUploadError, type ReportUpload } from '../middleware/reportUpload.js';
-import type { EmailVerificationService } from '../services/emailVerification.service.js';
-import { FaultHistoryInputError, type FaultHistoryStore } from '../services/faultReportHistory.service.js';
+import type { EmailVerificationService } from '../services/emailVerification/emailVerification.service.js';
+import { FaultHistoryInputError, type FaultHistoryStore } from '../services/faultHistory/types.js';
 import { logUnhandledError } from '../utils/logUnhandledError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
 /** Each delivery holds one database connection while the city answers; the pool has ten. */
 const MAX_PARALLEL_DELIVERIES = 4;
@@ -121,12 +122,8 @@ export function createReportsRouter({ faultHistory, emailVerification, forwardin
   const router = Router();
   router.post('/', createReportRateLimit(), handleSubmit);
   // The public form asks this to word its notice and consent correctly.
-  router.get('/submission/status', async (_request, response, next) => {
-    try {
-      response.json({ forwarding: forwarding !== undefined && await forwarding.isEnabled() });
-    } catch (error) {
-      next(error);
-    }
-  });
+  router.get('/submission/status', asyncHandler(async (_request, response) => {
+    response.json({ forwarding: forwarding !== undefined && await forwarding.isEnabled() });
+  }));
   return router;
 }

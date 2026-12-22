@@ -5,10 +5,11 @@ vi.mock('../../src/db/pool.js', () => ({ pool: { query, connect: vi.fn(async () 
 vi.mock('../../src/db/transaction.js', () => ({ inTransaction }));
 
 import * as controller from '../../src/controllers/adminStreetLights.controller.js';
+import * as importController from '../../src/controllers/adminStreetLightsImport.controller.js';
 import { getStreetLightDetail, listStreetLights } from '../../src/services/adminStreetLights.service.js';
 import { buildStreetLightFilters } from '../../src/services/adminStreetLightsFilters.js';
 import { createLightPoint, deleteLightPoint, getLightPointById, updateLightPoint } from '../../src/services/lightPoints.service.js';
-import { confirmImport, getImportPreviewPage } from '../../src/services/streetLightsImport.service.js';
+import { confirmImport, getImportPreviewPage } from '../support/streetLightsImport.js';
 
 const TOO_BIG = '99999999999';
 const good = { inventory_number: 'L-1', latitude: 48.7, longitude: 21.2 };
@@ -92,10 +93,10 @@ describe('numbers a database column cannot hold', () => {
   });
 
   it('refuses such a number of an import', async () => {
-    expect(await send(controller.getImportStatus, { params: { id: TOO_BIG } })).toMatchObject({ status: 400 });
-    expect(await send(controller.getImportRows, { params: { id: TOO_BIG } })).toMatchObject({ status: 400 });
+    expect(await send(importController.getImportStatus, { params: { id: TOO_BIG } })).toMatchObject({ status: 400 });
+    expect(await send(importController.getImportRows, { params: { id: TOO_BIG } })).toMatchObject({ status: 400 });
     query.mockResolvedValue({ rows: [{ id: 1 }] });
-    expect(await send(controller.getImportRows, { params: { id: '1' }, query: { cursor: TOO_BIG } })).toMatchObject({ status: 400 });
+    expect(await send(importController.getImportRows, { params: { id: '1' }, query: { cursor: TOO_BIG } })).toMatchObject({ status: 400 });
   });
 
   it.each([[{ page: 1e30 }, 1_000_000, 20], [{ limit: 2.5 }, 1, 2], [{ page: 1.5 }, 1, 20], [{ page: NaN, limit: NaN }, 1, 20]])(
@@ -125,6 +126,6 @@ describe('text that means something to the database or to JavaScript', () => {
   it('answers that a preview was not found when its identifier is not one', async () => {
     await expect(getImportPreviewPage(1, 'abc')).rejects.toMatchObject({ status: 404 });
     await expect(confirmImport(1, 'abc', false)).rejects.toMatchObject({ status: 400 });
-    expect(await send(controller.importConfirm, { admin: { id: 1 }, body: { previewId: { a: 1 }, allowUpdate: false } })).toMatchObject({ status: 400 });
+    expect(await send(importController.importConfirm, { admin: { id: 1 }, body: { previewId: { a: 1 }, allowUpdate: false } })).toMatchObject({ status: 400 });
   });
 });

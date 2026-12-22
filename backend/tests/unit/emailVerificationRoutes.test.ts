@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { EmailVerificationService } from '../../src/services/emailVerification.service.js';
+import type { EmailVerificationService } from '../../src/services/emailVerification/emailVerification.service.js';
 import { createEmailVerificationRouter } from '../../src/routes/emailVerification.routes.js';
 
 let server: Server | undefined;

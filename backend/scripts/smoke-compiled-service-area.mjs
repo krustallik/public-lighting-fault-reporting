@@ -1,4 +1,4 @@
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -15,17 +15,11 @@ for (const assetName of runtimeAssets) {
 }
 
 const compiledModuleUrl = pathToFileURL(join(backendRoot, 'dist', 'domain', 'serviceArea.js')).href;
-const { KOSICE_REPRESENTATIVE_POINT, kosiceServiceAreaClassifier } = await import(compiledModuleUrl);
+const { kosiceServiceAreaClassifier } = await import(compiledModuleUrl);
 
-if (
-  !Array.isArray(KOSICE_REPRESENTATIVE_POINT) ||
-  KOSICE_REPRESENTATIVE_POINT.length !== 2 ||
-  !KOSICE_REPRESENTATIVE_POINT.every(Number.isFinite)
-) {
-  throw new Error('Compiled service-area module did not load a finite representative point.');
-}
-
-const [longitude, latitude] = KOSICE_REPRESENTATIVE_POINT;
+// A point inside the city, stored beside the boundary by the script that generates both.
+const manifest = JSON.parse(await readFile(join(runtimeDirectory, 'kosice-city.manifest.json'), 'utf8'));
+const [longitude, latitude] = manifest.output.representativePoint;
 const representativeResult = kosiceServiceAreaClassifier({ longitude, latitude });
 if (representativeResult !== 'inside') {
   throw new Error(`Representative point should be inside Košice, received: ${representativeResult}`);

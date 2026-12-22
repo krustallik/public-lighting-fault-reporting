@@ -2,8 +2,8 @@ import { createServer } from 'node:http';
 import { createApp } from '../../src/app.js';
 import { assertMigrationsCurrent } from '../../src/db/migrate.js';
 import { pool } from '../../src/db/pool.js';
-import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
-import type { VerificationEmail } from '../../src/services/emailVerificationProvider.js';
+import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/streetLightsImport/importQueueWorker.js';
+import type { VerificationEmail } from '../../src/services/emailVerification/emailVerificationProvider.js';
 import { assertDisposableDatabase } from './disposableDatabase.js';
 
 assertDisposableDatabase(process.env);

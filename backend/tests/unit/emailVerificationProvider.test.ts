@@ -1,6 +1,6 @@
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EmailDeliveryError, SmtpEmailVerificationProvider } from '../../src/services/emailVerificationProvider.js';
+import { EmailDeliveryError, SmtpEmailVerificationProvider } from '../../src/services/emailVerification/emailVerificationProvider.js';
 
 let server: Server;
 

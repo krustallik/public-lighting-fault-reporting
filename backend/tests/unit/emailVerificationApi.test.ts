@@ -4,18 +4,11 @@ import express from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createEmailVerificationRouter } from '../../src/routes/emailVerification.routes.js';
-import type { EmailVerificationService } from '../../src/services/emailVerification.service.js';
-import { EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS, digestMatches } from '../../src/services/emailVerificationCrypto.js';
-import type { EmailVerificationProvider, VerificationEmail } from '../../src/services/emailVerificationProvider.js';
-import type {
-  CreateChallengeResult,
-  EmailVerificationStore,
-  NewEmailChallenge,
-  ResendChallengeResult,
-  VerifyChallengeInput,
-  VerifyChallengeResult,
-} from '../../src/services/emailVerificationStore.js';
-import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import type { EmailVerificationService } from '../../src/services/emailVerification/emailVerification.service.js';
+import { EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS, digestMatches } from '../../src/services/emailVerification/emailVerificationCrypto.js';
+import type { EmailVerificationProvider, VerificationEmail } from '../../src/services/emailVerification/emailVerificationProvider.js';
+import type { CreateChallengeResult, EmailVerificationStore, NewEmailChallenge, ResendChallengeResult, VerifyChallengeInput, VerifyChallengeResult } from '../../src/services/emailVerification/types.js';
+import type { FaultHistoryStore } from '../../src/services/faultHistory/types.js';
 import type { PoolClient } from 'pg';
 import type { AppSettingsService } from '../../src/services/appSettings.service.js';
 

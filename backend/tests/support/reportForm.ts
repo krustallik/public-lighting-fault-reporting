@@ -1,4 +1,4 @@
-import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import type { FaultHistoryStore } from '../../src/services/faultHistory/types.js';
 
 export const ATTEMPT_ID = '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf';
 

@@ -2,9 +2,9 @@ import { config } from './config/index.js';
 import { pool } from './db/pool.js';
 import { assertMigrationsCurrent } from './db/migrate.js';
 import { createApp } from './app.js';
-import { startImportQueueWorker, stopImportQueueWorker } from './services/importQueueWorker.service.js';
-import { PostgresEmailVerificationStore } from './services/emailVerificationStore.js';
-import { PostgresFaultHistoryStore } from './services/faultReportHistory.service.js';
+import { startImportQueueWorker, stopImportQueueWorker } from './services/streetLightsImport/importQueueWorker.js';
+import { PostgresEmailVerificationStore } from './services/emailVerification/emailVerificationStore.js';
+import { PostgresFaultHistoryStore } from './services/faultHistory/faultHistoryStore.js';
 
 const app = createApp(process.env);
 

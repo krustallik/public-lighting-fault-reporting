@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
+import { parseImportSource } from '../support/streetLightsImport.js';
 
 describe('import source parser', () => {
   it.each(['csv', 'json', 'geojson'])('reads the published %s example', (format) => {

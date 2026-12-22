@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/db/pool.js', () => ({ pool: {} }));
-vi.mock('../../src/services/faultReportHistory.service.js', () => ({
+vi.mock('../../src/services/faultHistory/faultHistoryStore.js', () => ({
   PostgresFaultHistoryStore: class {
     listHistory = mocks.listHistory;
   },

@@ -5,8 +5,8 @@ import { pool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { canonicalizeInventoryNumber } from '../../src/domain/inventoryIdentity.js';
 import { getLightPointsInViewport, createLightPoint, deleteLightPoint, updateLightPoint } from '../../src/services/lightPoints.service.js';
-import { buildImportPreview, confirmImport, getImportBatch, getImportPreviewPage, listImportBatchRows, parseImportSource } from '../../src/services/streetLightsImport.service.js';
-import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
+import { buildImportPreview, confirmImport, getImportBatch, getImportPreviewPage, listImportBatchRows, parseImportSource } from '../support/streetLightsImport.js';
+import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/streetLightsImport/importQueueWorker.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 
 const prefix = `persistence-${process.pid}-${Date.now()}-`;
@@ -393,7 +393,7 @@ describe.skipIf(!databaseTestsEnabled)('inventory persistence and import jobs', 
     let child: ReturnType<typeof spawn> | undefined;
     let childOutput = '';
     try {
-      const childScript = `import { startImportQueueWorker } from './src/services/importQueueWorker.service.ts'; await startImportQueueWorker(); console.log('WORKER_CHILD_READY'); setInterval(() => {}, 1000);`;
+      const childScript = `import { startImportQueueWorker } from './src/services/streetLightsImport/importQueueWorker.ts'; await startImportQueueWorker(); console.log('WORKER_CHILD_READY'); setInterval(() => {}, 1000);`;
       child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', childScript], {
         cwd: process.cwd(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
       });

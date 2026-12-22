@@ -1,7 +1,7 @@
 import { canonicalizeInventoryNumber } from '../../domain/inventoryIdentity.js';
 import { inventoryNumberProblem, positionProblem } from '../../domain/lampRules.js';
 import { kosiceServiceAreaClassifier } from '../../domain/serviceArea.js';
-import type { ParsedImportRow } from '../streetLightsImport.service.js';
+import type { ParsedImportRow } from '../streetLightsImport/types.js';
 
 const PLACEHOLDER_NUMBER = 'ID';
 

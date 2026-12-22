@@ -5,7 +5,7 @@ const dependencies = vi.hoisted(() => ({
 }));
 vi.mock('../../src/db/pool.js', () => ({ pool: { query: dependencies.query } }));
 vi.mock('../../src/services/adminActivity.service.js', () => ({ listAdminActivityLogs: dependencies.listAdminActivityLogs }));
-vi.mock('../../src/services/streetLightsImport.service.js', () => ({ listImportBatches: dependencies.listImportBatches }));
+vi.mock('../../src/services/streetLightsImport/importBatches.js', () => ({ listImportBatches: dependencies.listImportBatches }));
 
 import * as controller from '../../src/controllers/adminLogs.controller.js';
 

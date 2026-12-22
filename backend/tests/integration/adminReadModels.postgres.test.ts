@@ -7,7 +7,7 @@ import { createPostgresDeliveryLog } from '../../src/integrations/ausemio/delive
 import { listAdminActivityLogs, logAdminActivity } from '../../src/services/adminActivity.service.js';
 import { getAdminDashboardOverview } from '../../src/services/adminDashboard.service.js';
 import { getStreetLightDetail, listStreetLights, type ListStreetLightsQuery } from '../../src/services/adminStreetLights.service.js';
-import { PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
 import { deleteLightPoint, getLightPointById, getLightPointsInViewport, updateLightPoint } from '../../src/services/lightPoints.service.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 

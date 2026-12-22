@@ -5,7 +5,7 @@ import type { DeliveryOutcome } from '../../src/integrations/ausemio/ausemioSubm
 import type { AusemioParts } from '../../src/integrations/ausemio/buildReportMultipart.js';
 import { createReportUpload } from '../../src/middleware/reportUpload.js';
 import { createReportsRouter, type ReportsRouterOptions } from '../../src/routes/reports.routes.js';
-import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import type { FaultHistoryStore } from '../../src/services/faultHistory/types.js';
 import { listen, stopListening } from '../support/httpServer.js';
 import { acceptingHistory, ATTEMPT_ID, reportForm } from '../support/reportForm.js';
 

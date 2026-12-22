@@ -1,9 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pool } from '../../src/db/pool.js';
-import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
-import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
-import { FAULT_HISTORY_SUMMARY_SQL, PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import { EmailVerificationCrypto } from '../../src/services/emailVerification/emailVerificationCrypto.js';
+import { PostgresEmailVerificationStore } from '../../src/services/emailVerification/emailVerificationStore.js';
+import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
+import { FAULT_HISTORY_SUMMARY_SQL } from '../../src/services/faultHistory/previousReports.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 
 const suite = databaseTestsEnabled ? describe : describe.skip;
