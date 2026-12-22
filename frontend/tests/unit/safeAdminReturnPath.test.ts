@@ -16,6 +16,9 @@ describe('safeAdminReturnPath', () => {
     'javascript:alert(1)',
     '/bad%zz',
     '/path\nnext',
+    '/path%0anext',
+    '/.//attacker.example/path',
+    '/street-lights/..//attacker.example/path',
   ])('falls back for hostile or malformed target %s', (target) => {
     expect(safeAdminReturnPath(target, '/')).toBe('/');
   });

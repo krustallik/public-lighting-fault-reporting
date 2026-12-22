@@ -16,7 +16,11 @@ describe('AdminPagination', () => {
     expect(screen.getByRole('button', { name: '6' })).toBeTruthy();
     expect(screen.getByText('Strana 5 z 11 · 255 záznamov')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Posledná strana' }));
-    expect(onPageChange).toHaveBeenCalledWith(11);
+    await user.click(screen.getByRole('button', { name: 'Prvá strana' }));
+    await user.click(screen.getByRole('button', { name: 'Predchádzajúca strana' }));
+    await user.click(screen.getByRole('button', { name: 'Ďalšia strana' }));
+    await user.click(screen.getByRole('button', { name: '4' }));
+    expect(onPageChange.mock.calls).toEqual([[11], [1], [4], [6], [4]]);
   });
 
   it('disables unavailable navigation on the first and only page, including empty results', () => {
@@ -29,5 +33,9 @@ describe('AdminPagination', () => {
 
     rerender(<AdminPagination page={1} totalPages={1} totalRecords={1} onPageChange={vi.fn()} />);
     expect(screen.getByText('Strana 1 z 1 · 1 záznam')).toBeTruthy();
+    for (const [count, text] of [[2, '2 záznamy'], [4, '4 záznamy'], [5, '5 záznamov']] as const) {
+      rerender(<AdminPagination page={1} totalPages={1} totalRecords={count} onPageChange={vi.fn()} />);
+      expect(screen.getByText(`Strana 1 z 1 · ${text}`)).toBeTruthy();
+    }
   });
 });

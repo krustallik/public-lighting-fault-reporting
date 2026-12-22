@@ -179,13 +179,17 @@ describe('local test submission transport', () => {
     expectSingleLocalPost(fetchMock);
   });
 
-  it('requires an explicit duplicate marker on successful responses', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ success: true, status: 'local_test_received', filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    );
+  it.each([
+    ['no duplicate marker', { duplicate: undefined }],
+    ['a negative file count', { filesReceived: -1 }],
+    ['no receipt number', { receiptId: undefined }],
+    ['a receipt number of another shape', { receiptId: '31' }],
+    ['no success flag', { success: undefined }],
+    ['an unknown status', { status: 'accepted_by_city' }],
+  ])('does not take an answer with %s for a stored report', async (_case, change) => {
+    const accepted = { success: true, status: 'local_test_received', duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' };
+    const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const fetchMock = vi.fn().mockImplementation(async () => answer({ ...accepted, ...change }));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(api.sendLocalTestSubmission(new FormData())).rejects.toMatchObject({
@@ -193,5 +197,8 @@ describe('local test submission transport', () => {
       code: 'LOCAL_TEST_ENDPOINT_RESPONSE_ERROR',
     });
     expectSingleLocalPost(fetchMock);
+
+    fetchMock.mockImplementation(async () => answer(accepted));
+    await expect(api.sendLocalTestSubmission(new FormData())).resolves.toEqual(accepted);
   });
 });

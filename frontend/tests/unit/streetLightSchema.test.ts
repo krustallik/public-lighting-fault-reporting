@@ -42,6 +42,16 @@ describe('streetLightSchema', () => {
     if (result.success) expect(result.data.inventoryNumber).toBe('SOL 001, Aténska');
   });
 
+  it.each([
+    ['a blank pole number', { inventoryNumber: '   ' }, 'inventoryNumber'],
+    ['a latitude past the pole', { latitude: '90.1' }, 'latitude'],
+    ['a longitude past the date line', { longitude: '-180.1' }, 'longitude'],
+    ['a blank coordinate, which is not zero', { latitude: ' ' }, 'latitude'],
+  ])('refuses %s', (_case, change, field) => {
+    const result = streetLightSchema.safeParse({ inventoryNumber: 'X-1', latitude: '48.7', longitude: '21.2', ...change });
+    expect(result.error?.issues.map(({ path }) => path[0])).toEqual([field]);
+  });
+
   it('drops removed lamp fields instead of passing them to the API', () => {
     const result = streetLightSchema.safeParse({
       inventoryNumber: 'X-1', latitude: '48.7', longitude: '21.2',

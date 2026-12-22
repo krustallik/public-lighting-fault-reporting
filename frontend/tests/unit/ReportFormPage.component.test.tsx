@@ -230,6 +230,27 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(formData.get('emailVerificationToken')).toBe('A'.repeat(43));
   });
 
+  it('shows the failure page, not a verification problem, when the server fails on a verified report', async () => {
+    getLightPointMock.mockResolvedValue(point(42, 'LP-42'));
+    getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
+    sendLocalTestMock.mockRejectedValue(new LocalTestEndpointError('Hlásenie sa nepodarilo uložiť', 500, 'LOCAL_TEST_FAILED'));
+    saveReportDraft(persistedDraftId, {
+      target: { kind: 'light-point', lightPointId: 42 }, formValues: persistedReportValues, step: 3, attachmentCount: 0,
+    });
+    saveReportVerification(persistedDraftId, {
+      intentId: 'intent-verified-42', email: 'resident@example.test', expiresAt: Date.now() + 5 * 60_000, retryAt: null, verificationToken: 'A'.repeat(43),
+    });
+    const user = userEvent.setup();
+    render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
+    await screen.findByText('Skontrolujte hlásenie');
+    const consent = screen.getByRole('checkbox') as HTMLInputElement;
+    if (!consent.checked) await user.click(consent);
+    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await waitFor(() => expect(screen.queryByText('Skontrolujte hlásenie')).toBeNull());
+    expect(screen.queryByText('Overenie e-mailu je dočasne nedostupné.')).toBeNull();
+    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+  });
+
   it('clears a verified capability when the email changes after returning from review', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
     getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });

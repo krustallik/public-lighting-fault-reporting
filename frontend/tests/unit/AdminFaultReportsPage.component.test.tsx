@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
@@ -83,6 +83,46 @@ describe('AdminFaultReportsPage', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie' }), '7d');
     await waitFor(() => expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '7d', page: 1 })));
     expect(await screen.findByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeTruthy();
+  });
+
+  it('says it is loading, then why the lamps did not load, and loads them on another try', async () => {
+    let refuse!: (cause: Error) => void;
+    listStreetLights.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
+    const user = userEvent.setup();
+    renderReports();
+    expect(screen.getByText('Načítavam svetelné body…')).toBeTruthy();
+    expect(screen.queryByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeNull();
+
+    refuse(new Error('Server neodpovedá.'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Server neodpovedá.');
+    expect(screen.queryByText('Načítavam svetelné body…')).toBeNull();
+    expect(screen.queryByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeNull();
+
+    listStreetLights.mockResolvedValueOnce({
+      items: [{ id: 7, inventory_number: '20557', latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 3, last_report: null }],
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    });
+    await user.click(screen.getByRole('button', { name: 'Skúsiť znova' }));
+    expect(await screen.findByRole('link', { name: '20557' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('ignores the lamps of an earlier period that arrive after those of the chosen one', async () => {
+    const answers: Array<(number: string) => void> = [];
+    listStreetLights.mockImplementation(() => new Promise((resolve) => {
+      answers.push((number) => resolve({
+        items: [{ id: 1, inventory_number: number, latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 1, last_report: null }],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      }));
+    }));
+    const user = userEvent.setup();
+    renderReports();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie' }), '7d');
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]('NEW'));
+    await act(async () => answers[0]('OLD'));
+    expect(screen.getByRole('link', { name: 'NEW' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'OLD' })).toBeNull();
   });
 
   it('formats lamp, legacy coordinate and legacy manual locations and operator notes', async () => {

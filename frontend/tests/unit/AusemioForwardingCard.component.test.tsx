@@ -68,6 +68,13 @@ describe('AusemioForwardingCard', () => {
     expect(screen.getByText('Vypnuté')).toBeTruthy();
   });
 
+  it('offers no switch when its state is unknown', async () => {
+    getAusemioForwardingSetting.mockRejectedValue(new Error('offline'));
+    render(<AusemioForwardingCard />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Nastavenie odosielania sa nepodarilo načítať');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('warns on every admin page while on, and one click turns it off everywhere', async () => {
     getAusemioForwardingSetting.mockResolvedValue({ enabled: true, allowed: true, target });
     setAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: true, target });

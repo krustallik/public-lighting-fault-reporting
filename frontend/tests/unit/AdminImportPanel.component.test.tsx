@@ -115,6 +115,21 @@ describe('AdminImportPanel', () => {
     expect(screen.queryByRole('heading', { name: /Náhľad:/ })).toBeNull();
   });
 
+  it('keeps asking about a waiting import until it is done, then reports it once', async () => {
+    const done = await api.getImportStatus(48);
+    api.getImportStatus.mockClear();
+    api.getImportStatus.mockResolvedValueOnce({ ...done, status: 'queued' }).mockResolvedValueOnce({ ...done, status: 'processing' });
+    const onImported = vi.fn();
+    render(<MemoryRouter initialEntries={['/panel-svietidla/?batch=48']}><AdminImportPanel onImported={onImported} /></MemoryRouter>);
+
+    expect(await screen.findByRole('heading', { name: 'Dávka #48: vo fronte' })).toBeTruthy();
+    expect(onImported).not.toHaveBeenCalled();
+    expect(api.getImportRows).not.toHaveBeenCalled();
+    expect(await screen.findByRole('heading', { name: 'Dávka #48: dokončená s chybami' }, { timeout: 4000 })).toBeTruthy();
+    expect(api.getImportStatus).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+  });
+
   it('loads import status from the batch URL and safely renders an unavailable status', async () => {
     api.getImportStatus.mockRejectedValueOnce({ internal: 'not rendered' });
     renderImport('/panel-svietidla/?batch=48');

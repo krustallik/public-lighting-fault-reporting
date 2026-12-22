@@ -221,6 +221,16 @@ describe('admin API client', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/admin/logs/activity')).length).toBe(2);
   });
 
+  it('tries the refresh again on the next call when the first one got no answer', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).includes('/admin/auth/refresh')) throw new TypeError('Failed to fetch');
+      return response({ message: 'expired' }, 401);
+    });
+    await expect(adminApi.me()).rejects.toMatchObject({ status: 401 });
+    await expect(adminApi.me()).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/admin/auth/refresh'))).toHaveLength(2);
+  });
+
   it('does not refresh login responses, reports server errors, and keeps silent session probes from redirecting', async () => {
     fetchMock
       .mockResolvedValueOnce(response({ message: 'Nesprávne používateľské meno alebo heslo' }, 401))
