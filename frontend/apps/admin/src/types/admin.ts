@@ -207,6 +207,10 @@ export interface FaultReportHistoryRow {
   latitude: number | null;
   longitude: number | null;
   automatic_notes: string[];
+  /** Null when the report was not sent to the city system. */
+  delivery_status: 'sent' | 'unconfirmed' | null;
+  /** Stands in the text of the report in AUSEMIO as well. */
+  delivery_code: string | null;
 }
 
 export interface FaultReportHistoryPage {

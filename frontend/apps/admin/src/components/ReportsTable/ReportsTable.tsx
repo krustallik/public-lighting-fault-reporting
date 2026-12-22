@@ -14,6 +14,15 @@ function ReportPlace({ row }: { row: FaultReportHistoryRow }) {
   return <>Miesto zadané ručne</>;
 }
 
+function OperatorNote({ row }: { row: FaultReportHistoryRow }) {
+  const notes = row.automatic_notes.join(' ');
+  if (row.delivery_status === 'unconfirmed') {
+    return <><strong>Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód {row.delivery_code}.</strong>{notes && ` ${notes}`}</>;
+  }
+  if (row.delivery_status === 'sent') return <>Odoslané do AUSEMIO, kód {row.delivery_code}.{notes && ` ${notes}`}</>;
+  return <>{notes || '—'}</>;
+}
+
 /** Reports as the operator sees them; the pole number leads to the lamp. Times are Slovak local time. */
 export function ReportsTable({ rows }: { rows: FaultReportHistoryRow[] }) {
   return (
@@ -25,7 +34,7 @@ export function ReportsTable({ rows }: { rows: FaultReportHistoryRow[] }) {
             <td data-label="Čas" className={styles.noWrap}>{formatOperatorDateTime(row.submitted_at)}</td>
             <td data-label="Svetelný bod"><ReportPlace row={row} /></td>
             <td data-label="Typ poruchy">{faultTypeLabel(row.fault_type_code)}</td>
-            <td data-label="Poznámka pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
+            <td data-label="Poznámka pre operátora"><OperatorNote row={row} /></td>
           </tr>
         ))}</tbody>
       </table>

@@ -353,9 +353,7 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
-        // Runs only for a new attempt, inside its transaction: a repeat must not create a second issue.
-        const active = live ? forwarding.submitter : submitter;
-        const deliver = active ? async ({ lamp }: OperatorReportPayload) => (await active.submit(buildVoMultipart({
+        const send = async (to: AusemioSubmitter, { lamp, deliveryCode }: OperatorReportPayload) => (await to.submit(buildVoMultipart({
           draft: {
             faultType: mapping.draft.faultType,
             otherFaultText: mapping.draft.otherFaultText,
@@ -365,12 +363,13 @@ export function mountLocalTestSubmitRoutes(
             locale: mapping.draft.locale,
           },
           lamp,
+          code: deliveryCode,
           files: uploadedFiles.map((file) => ({
             name: file.originalname,
             type: file.mimetype || 'application/octet-stream',
             data: new File([new Uint8Array(file.buffer ?? Buffer.alloc(0))], file.originalname, { type: file.mimetype || 'application/octet-stream' }),
           })),
-        }))).ok : undefined;
+        }))).outcome;
 
         if (live && deliveries >= MAX_PARALLEL_DELIVERIES) {
           sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'Too many reports are being forwarded. Try again shortly.');
@@ -395,7 +394,7 @@ export function mountLocalTestSubmitRoutes(
               verificationToken,
             }, client)
             : false;
-        } : undefined, deliver);
+        } : undefined, live ? (payload) => send(forwarding.submitter, payload) : undefined);
 
         if (!historyResult.authorized) {
           sendError(
@@ -412,14 +411,20 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
-        const filesReceived = mapping.draft.attachments.length;
+        if (!live && submitter && historyResult.operatorPayload && historyResult.duplicate !== true) {
+          await send(submitter, historyResult.operatorPayload);
+        }
 
-        response.status(200).json({
+        const filesReceived = mapping.draft.attachments.length;
+        const unconfirmed = historyResult.delivery === 'unconfirmed';
+
+        response.status(unconfirmed ? 202 : 200).json({
           success: true,
           status: productionLocalPersistence ? 'locally_recorded' : 'local_test_received',
           duplicate: historyResult.duplicate === true,
-          // A repeat says nothing about whether the first try was sent.
-          forwarded: live && historyResult.duplicate !== true,
+          forwarded: historyResult.delivery === 'sent',
+          // The city may or may not have it: the resident waits for its e-mail before trying again.
+          ...(unconfirmed ? { unconfirmed, retryAfterSeconds: historyResult.retryAfterSeconds } : {}),
           filesReceived,
           receiptId: historyResult.receiptId ?? fields[FIELD.submissionAttemptId],
         });

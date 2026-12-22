@@ -31,9 +31,11 @@ export async function getAdminDashboardOverview() {
     pool.query<AdminDashboardRecentReport>(
       `SELECT history.id::text, history.submitted_at, history.light_point_id, lamp.inventory_number,
               ST_Y(history.target_geom)::float8 AS latitude, ST_X(history.target_geom)::float8 AS longitude,
-              history.fault_type_code, history.automatic_notes
+              history.fault_type_code, history.automatic_notes,
+              delivery.status AS delivery_status, delivery.code AS delivery_code
          FROM fault_report_history history
          LEFT JOIN light_points lamp ON lamp.id = history.light_point_id
+         LEFT JOIN report_deliveries delivery ON delivery.history_id = history.id
         ORDER BY history.submitted_at DESC, history.id DESC
         LIMIT 8`
     ),

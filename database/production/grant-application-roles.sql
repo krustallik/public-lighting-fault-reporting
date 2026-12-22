@@ -62,7 +62,7 @@ BEGIN
     'schema_migrations', 'light_points', 'admins', 'admin_refresh_sessions',
     'integration_logs', 'import_batches', 'admin_activity_logs',
     'import_batch_rows', 'inventory_audit_events', 'fault_report_history',
-    'report_submission_attempts',
+    'report_submission_attempts', 'report_deliveries',
     'email_verification_challenges', 'email_verification_rate_limits',
     'app_settings'
   ] LOOP
@@ -146,6 +146,9 @@ BEGIN
   END IF;
   IF to_regclass('public.report_submission_attempts') IS NOT NULL THEN
     GRANT SELECT, INSERT, DELETE ON TABLE public.report_submission_attempts TO lighting_runtime;
+  END IF;
+  IF to_regclass('public.report_deliveries') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.report_deliveries TO lighting_runtime;
   END IF;
   IF to_regclass('public.email_verification_challenges') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.email_verification_challenges TO lighting_runtime;

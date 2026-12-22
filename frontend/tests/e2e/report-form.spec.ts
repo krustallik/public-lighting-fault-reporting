@@ -52,6 +52,7 @@ async function submitAndReadLocalResponse(page: Page): Promise<Response> {
   const responsePromise = page.waitForResponse((response) =>
     response.url() === LOCAL_SUBMIT && response.request().method() === 'POST'
   );
+  await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
   await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }).click();
   return responsePromise;
 }
@@ -314,6 +315,40 @@ test('required-field errors are associated, recover after correction, and work a
   await expect(page.getByRole('radio', { name: 'Svietidlo sa rozsvieti a po určitom čase / niekoľkých minútach zhasne' })).toBeChecked();
 });
 
+test('a report the city did not confirm sends the resident to the mailbox and survives a reload', async ({ page, requestLedger }) => {
+  await page.route('**/api/reports/submission/status', async (route) => {
+    markRequestIntercepted(requestLedger, route.request());
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ forwarding: true }) });
+  });
+  await page.route(LOCAL_SUBMIT, async (route) => {
+    markRequestIntercepted(requestLedger, route.request());
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5173', 'Access-Control-Allow-Credentials': 'true' },
+      body: JSON.stringify({
+        success: true, status: 'local_test_received', duplicate: false, forwarded: false, unconfirmed: true,
+        retryAfterSeconds: 600, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+      }),
+    });
+  });
+  await openLamp(page, { width: 320, height: 720 });
+  await fillStepOne(page);
+  await page.getByLabel('E-mail *').fill('synthetic-user@example.test');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
+  await page.getByRole('button', { name: 'Odoslať hlásenie' }).click();
+  await expect(page.getByRole('heading', { name: 'Čakáme na potvrdenie od mesta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Odoslať znova o 9:/ })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await scanAccessibility(page, 'waiting for the city');
+
+  await page.reload();
+  await expect(page.getByText('Skontrolujte poštu synthetic-user@example.test')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Odoslať znova o 9:/ })).toBeDisabled();
+  expect(requestLedger.filter((entry) => entry.method === 'POST')).toHaveLength(1);
+});
+
 test('contact-step footer wraps without horizontal overflow at a narrow mobile viewport', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openLamp(page, { width: 320, height: 720 });
@@ -330,9 +365,22 @@ test('contact-step footer wraps without horizontal overflow at a narrow mobile v
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
   expect(dimensions.clientWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
   expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
-  expect(await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' })
+  expect(await page.getByRole('button', { name: 'Pokračovať na kontrolu' })
     .evaluate((button) => getComputedStyle(button).transitionDuration)).toBe('0s');
   await scanAccessibility(page, 'narrow mobile contact step');
+
+  await fillContact(page);
+  await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
+  const summary = page.getByRole('dialog', { name: 'Zhrnutie hlásenia' });
+  await expect(summary).toContainText('synthetic-user@example.test');
+  const box = (await summary.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await summary.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' })).toBeInViewport();
+  await scanAccessibility(page, 'summary before sending');
+  await page.keyboard.press('Escape');
+  await expect(summary).toHaveCount(0);
 });
 
 function lampJson(id: number, inventoryNumber: string) {
@@ -462,6 +510,7 @@ test('unavailable local sink is reported and no alternate report path is attempt
   const requestPromise = page.waitForRequest((request) =>
     request.url() === LOCAL_SUBMIT && request.method() === 'POST'
   );
+  await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
   await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }).click();
   await requestPromise;
   await expect(page.getByRole('heading', { name: 'Hlásenie sa nepodarilo odoslať' })).toBeVisible();

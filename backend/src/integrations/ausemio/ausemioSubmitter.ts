@@ -9,8 +9,11 @@ export const AUSEMIO_LIVE_CONFIRMATION = 'SEND_REAL_REPORTS';
 
 export type AusemioParts = Array<[string, string | Blob]>;
 
+/** `refused`: the city certainly does not have the report. `unknown`: it may have it, so do not simply send it again. */
+export type DeliveryOutcome = 'accepted' | 'refused' | 'unknown';
+
 export interface AusemioSubmitResult {
-  ok: boolean;
+  outcome: DeliveryOutcome;
   /** HTTP status of the upstream answer; `null` for a dry run or a network failure. */
   status: number | null;
   dryRun: boolean;
@@ -22,7 +25,7 @@ export interface AusemioSubmitter {
 
 export interface IntegrationLogEntry {
   integrationType: AusemioSubmitMode;
-  status: 'dry_run' | 'sent' | 'failed';
+  status: 'dry_run' | 'sent' | 'failed' | 'unconfirmed';
   requestPayload: unknown;
   responsePayload?: unknown;
   errorMessage?: string;
@@ -96,6 +99,24 @@ async function siteHeaders(url: string, fetchImpl: typeof fetch): Promise<Record
   return headers;
 }
 
+const LOG_STATUS = { accepted: 'sent', refused: 'failed', unknown: 'unconfirmed' } as const;
+
+/** A redirect or a server error can follow a stored report just as well as a lost one. */
+function outcomeOfStatus(status: number): DeliveryOutcome {
+  if (status >= 200 && status < 300) return 'accepted';
+  return status >= 400 && status < 500 && status !== 408 ? 'refused' : 'unknown';
+}
+
+const NEVER_CONNECTED = new Set([
+  'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/** `fetch` puts the network error into `cause`. */
+function neverConnected(error: unknown): boolean {
+  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === 'string' && NEVER_CONNECTED.has(code);
+}
+
 /** Only the names of refused fields: upstream messages can repeat what the resident typed. */
 async function errorFieldNames(response: Response): Promise<string[] | undefined> {
   try {
@@ -113,8 +134,7 @@ async function errorFieldNames(response: Response): Promise<string[] | undefined
 
 /**
  * Sends a built AUSEMIO multipart (see `buildVoMultipart`). Dry-run only logs a masked copy and never
- * touches the network. Live needs `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`. A redirect counts as a
- * failure. No real send has happened yet, so what the city server accepts is still unconfirmed.
+ * touches the network. Live needs `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`. No real send has happened yet, so what the city server accepts is still unconfirmed.
  */
 export function createAusemioSubmitter(
   mode: AusemioSubmitMode,
@@ -132,7 +152,7 @@ export function createAusemioSubmitter(
 
       if (mode === 'ausemio-dry-run') {
         await logSink?.({ integrationType: mode, status: 'dry_run', requestPayload });
-        return { ok: true, status: null, dryRun: true };
+        return { outcome: 'accepted', status: null, dryRun: true };
       }
 
       let result: AusemioSubmitResult;
@@ -146,19 +166,21 @@ export function createAusemioSubmitter(
           redirect: 'manual',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
-        result = { ok: response.status >= 200 && response.status < 300, status: response.status, dryRun: false };
-        if (!result.ok) errorMessage = `HTTP ${response.status}`;
-        if (!result.ok) errorFields = await errorFieldNames(response);
+        result = { outcome: outcomeOfStatus(response.status), status: response.status, dryRun: false };
+        if (result.outcome !== 'accepted') {
+          errorMessage = `HTTP ${response.status}`;
+          errorFields = await errorFieldNames(response);
+        }
         await response.body?.cancel().catch(() => undefined);
-      } catch {
-        result = { ok: false, status: null, dryRun: false };
+      } catch (error) {
+        result = { outcome: neverConnected(error) ? 'refused' : 'unknown', status: null, dryRun: false };
         errorMessage = 'Network error';
       }
 
       try {
         await logSink?.({
           integrationType: mode,
-          status: result.ok ? 'sent' : 'failed',
+          status: LOG_STATUS[result.outcome],
           requestPayload,
           responsePayload: { status: result.status, ...(errorFields ? { errorFields } : {}) },
           ...(errorMessage ? { errorMessage } : {}),

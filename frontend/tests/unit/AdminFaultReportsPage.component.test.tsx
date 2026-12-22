@@ -17,7 +17,7 @@ function report(overrides: Partial<FaultReportHistoryRow> = {}): FaultReportHist
   return {
     id: 'report-default', submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
     fault_type_code: 'Q1',
-    light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], ...overrides,
+    light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], delivery_status: null, delivery_code: null, ...overrides,
   };
 }
 
@@ -34,6 +34,25 @@ describe('AdminFaultReportsPage', () => {
   beforeEach(() => {
     getFaultReportHistory.mockResolvedValue({ items: [], total: 0 });
     listStreetLights.mockResolvedValue({ items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } });
+  });
+
+  it('marks a report the city has not confirmed, with the code to look it up', async () => {
+    getFaultReportHistory.mockResolvedValueOnce({
+      items: [
+        report({ id: 'open', delivery_status: 'unconfirmed', delivery_code: '7F3A-21', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
+        report({ id: 'sent', delivery_status: 'sent', delivery_code: '0B11-C4' }),
+        report({ id: 'stored' }),
+      ],
+      total: 3,
+    });
+    renderReports();
+    await screen.findByText('Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód 7F3A-21.');
+    const notes = [...document.querySelectorAll('td[data-label="Poznámka pre operátora"]')].map((cell) => cell.textContent);
+    expect(notes).toEqual([
+      'Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód 7F3A-21. Predchádzajúce hlásenie: 1.',
+      'Odoslané do AUSEMIO, kód 0B11-C4.',
+      '—',
+    ]);
   });
 
   it('shows readable fault-type names instead of the AUSEMIO codes', async () => {

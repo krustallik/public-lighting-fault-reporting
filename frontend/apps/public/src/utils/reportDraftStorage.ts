@@ -18,6 +18,8 @@ export interface StoredReportDraft {
   submissionPending: boolean;
   submissionPendingSince: number | null;
   submissionRetryBlocked: boolean;
+  /** Set while the city has not confirmed the report: the resident should wait for its e-mail until then. */
+  submissionRetryNotBefore: number | null;
   preparedSubmission: PreparedReportSubmission | null;
   updatedAt: number;
 }
@@ -25,6 +27,8 @@ export interface StoredReportDraft {
 export interface PreparedReportSubmission {
   formValues: ReportFormValues;
   locale: ReportFormLocale;
+  /** The resident agreed to forwarding for exactly these values, so a repeat need not ask again. */
+  forwardingConsent?: boolean;
 }
 
 export interface StoredReportVerification {
@@ -35,10 +39,11 @@ export interface StoredReportVerification {
   verificationToken: string | null;
 }
 
-type ReportDraftInput = Omit<StoredReportDraft, 'updatedAt' | 'submissionPending' | 'submissionPendingSince' | 'submissionRetryBlocked' | 'preparedSubmission'> & {
+type ReportDraftInput = Omit<StoredReportDraft, 'updatedAt' | 'submissionPending' | 'submissionPendingSince' | 'submissionRetryBlocked' | 'submissionRetryNotBefore' | 'preparedSubmission'> & {
   submissionPending?: boolean;
   submissionPendingSince?: number | null;
   submissionRetryBlocked?: boolean;
+  submissionRetryNotBefore?: number | null;
   preparedSubmission?: PreparedReportSubmission | null;
 };
 
@@ -108,7 +113,11 @@ function parseReportDraft(value: unknown, now: number): StoredReportDraft | null
     const prepared = rawPrepared as Record<string, unknown>;
     const preparedValues = parseFormValues(prepared.formValues);
     if (preparedValues && (prepared.locale === 'sk' || prepared.locale === 'en')) {
-      preparedSubmission = { formValues: preparedValues, locale: prepared.locale };
+      preparedSubmission = {
+        formValues: preparedValues,
+        locale: prepared.locale,
+        ...(prepared.forwardingConsent === true ? { forwardingConsent: true } : {}),
+      };
     }
   }
   const pendingSince = candidate.submissionPendingSince;
@@ -134,6 +143,9 @@ function parseReportDraft(value: unknown, now: number): StoredReportDraft | null
     submissionPending,
     submissionPendingSince: submissionPending && validPendingSince ? pendingSince as number : null,
     submissionRetryBlocked,
+    submissionRetryNotBefore: submissionPending && Number.isSafeInteger(candidate.submissionRetryNotBefore)
+      ? candidate.submissionRetryNotBefore as number
+      : null,
     preparedSubmission,
     updatedAt: candidate.updatedAt,
   };
@@ -196,6 +208,9 @@ export function saveReportDraft(
       submissionPending,
       submissionPendingSince,
       submissionRetryBlocked: draft.submissionRetryBlocked ?? (existing?.submissionRetryBlocked === true),
+      submissionRetryNotBefore: submissionPending
+        ? draft.submissionRetryNotBefore ?? existing?.submissionRetryNotBefore ?? null
+        : null,
       preparedSubmission: submissionPending
         ? draft.preparedSubmission ?? existing?.preparedSubmission ?? null
         : null,

@@ -6,6 +6,7 @@ export async function resetE2EDatabase(pool: Pick<Pool, 'query'>): Promise<void>
       email_verification_challenges,
       email_verification_rate_limits,
       report_submission_attempts,
+      report_deliveries,
       import_batch_rows,
       inventory_audit_events,
       import_batches,

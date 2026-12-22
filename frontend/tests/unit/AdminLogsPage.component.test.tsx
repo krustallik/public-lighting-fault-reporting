@@ -80,19 +80,20 @@ beforeEach(() => {
   it('shows which reports the city took and why others failed', async () => {
     const entry = { reference_code: null, integration_type: 'ausemio-live', created_at: '2026-10-30T10:00:00Z' };
     api.getIntegrationLogs.mockResolvedValue([
-      { ...entry, id: 4, status: 'failed', error_message: 'Network error' }, { ...entry, id: 3, status: 'failed', error_message: 'HTTP 503' },
+      { ...entry, id: 4, status: 'failed', error_message: 'Network error' }, { ...entry, id: 3, status: 'unconfirmed', error_message: 'HTTP 503' },
       { ...entry, id: 2, status: 'failed', error_message: 'HTTP 422' }, { ...entry, id: 1, status: 'sent', error_message: null },
     ]);
     renderLogs('/panel-svietidla/logs?tab=forwarding');
     await screen.findByText('Odoslané');
     const reasons = [...document.querySelectorAll('td[data-label="Dôvod"]')].map((cell) => cell.textContent);
     expect(reasons).toEqual([
-      'Systém mesta neodpovedal. Obyvateľ môže hlásenie odoslať znova.',
-      'Chyba na strane systému mesta. Obyvateľ môže hlásenie odoslať znova.',
+      'So systémom mesta sa nepodarilo spojiť. Obyvateľ môže hlásenie odoslať znova.',
+      'Mesto prijatie nepotvrdilo. Overte hlásenie v AUSEMIO podľa kódu, ktorý je pri ňom v časti Hlásenia.',
       'Systém mesta hlásenie odmietol. Dajte vedieť správcovi aplikácie.',
       '—',
     ]);
     expect(screen.getByText('Odoslané')).toBeTruthy();
+    expect(screen.getByText('Nepotvrdené')).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Stránkovanie' })).toBeNull();
   });
 

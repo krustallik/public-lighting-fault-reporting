@@ -33,7 +33,7 @@ describe('AUSEMIO submitter', () => {
 
     const result = await submitter.submit(parts([{ name: 'face-of-neighbour.jpg', bytes: 'SECRET-BYTES' }]));
 
-    expect(result).toEqual({ ok: true, status: null, dryRun: true });
+    expect(result).toEqual({ outcome: 'accepted', status: null, dryRun: true });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ integrationType: 'ausemio-dry-run', status: 'dry_run' });
@@ -64,7 +64,7 @@ describe('AUSEMIO submitter', () => {
 
     const result = await submitter.submit(parts([{ name: 'lamp.jpg', bytes: 'JPEGDATA' }]));
 
-    expect(result).toEqual({ ok: true, status: 201, dryRun: false });
+    expect(result).toEqual({ outcome: 'accepted', status: 201, dryRun: false });
     // One GET for the site's XSRF cookie, then exactly one POST.
     expect(fetchImpl.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'POST']);
     const [calledUrl, init] = fetchImpl.mock.calls[1];
@@ -81,23 +81,23 @@ describe('AUSEMIO submitter', () => {
     expect(JSON.stringify(entries[0])).not.toContain('resident@example.test');
   });
 
-  it('maps a non-2xx answer to ok:false without putting the response body into the log or throwing', async () => {
+  it('maps a non-2xx answer to an unknown outcome without putting the response body into the log or throwing', async () => {
     const fetchImpl = vi.fn(async () => new Response('INTERNAL SERVER SECRET <stack trace>', { status: 503 }));
     const { entries, sink } = collectingSink();
     const submitter = createAusemioSubmitter('ausemio-live', { url: URL, liveConfirm: 'SEND_REAL_REPORTS' }, fetchImpl as never, sink);
 
-    await expect(submitter.submit(parts())).resolves.toEqual({ ok: false, status: 503, dryRun: false });
-    expect(entries[0]).toMatchObject({ status: 'failed', errorMessage: 'HTTP 503' });
+    await expect(submitter.submit(parts())).resolves.toEqual({ outcome: 'unknown', status: 503, dryRun: false });
+    expect(entries[0]).toMatchObject({ status: 'unconfirmed', errorMessage: 'HTTP 503' });
     expect(JSON.stringify(entries[0])).not.toContain('SERVER SECRET');
   });
 
-  it('maps a network failure to ok:false with no status and a generic message', async () => {
+  it('maps a network failure to an unknown outcome with no status and a generic message', async () => {
     const fetchImpl = vi.fn(async () => { throw new Error('connect ECONNREFUSED 10.0.0.5:443 secret-host'); });
     const { entries, sink } = collectingSink();
     const submitter = createAusemioSubmitter('ausemio-live', { url: URL, liveConfirm: 'SEND_REAL_REPORTS' }, fetchImpl as never, sink);
 
-    await expect(submitter.submit(parts())).resolves.toEqual({ ok: false, status: null, dryRun: false });
-    expect(entries[0]).toMatchObject({ status: 'failed', errorMessage: 'Network error' });
+    await expect(submitter.submit(parts())).resolves.toEqual({ outcome: 'unknown', status: null, dryRun: false });
+    expect(entries[0]).toMatchObject({ status: 'unconfirmed', errorMessage: 'Network error' });
   });
 
   it('does not lose a sent report when the log sink fails after a live send', async () => {
@@ -106,7 +106,7 @@ describe('AUSEMIO submitter', () => {
       (async () => new Response('', { status: 200 })) as never,
       async () => { throw new Error('db down'); }
     );
-    await expect(submitter.submit(parts())).resolves.toEqual({ ok: true, status: 200, dryRun: false });
+    await expect(submitter.submit(parts())).resolves.toEqual({ outcome: 'accepted', status: 200, dryRun: false });
   });
 
   it.each([
