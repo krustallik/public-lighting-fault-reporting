@@ -645,9 +645,17 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       .rejects.toMatchObject({ code: '42501' });
     await expect(pools!.runtime.query('CREATE SCHEMA runtime_must_not_ddl'))
       .rejects.toMatchObject({ code: '42501' });
-    await expect(pools!.runtime.query(
-      "INSERT INTO admins (username, password_hash) VALUES ('forbidden', 'synthetic')"
-    )).rejects.toMatchObject({ code: '42501' });
+    // The runtime may add an administrator, but not choose the id or change and remove existing ones.
+    for (const statement of [
+      "INSERT INTO admins (id, username, password_hash) VALUES (999, 'forbidden', 'synthetic')",
+      "UPDATE admins SET password_hash = 'synthetic' WHERE false",
+      'UPDATE admins SET is_active = TRUE WHERE false',
+      'DELETE FROM admins WHERE false',
+      'TRUNCATE admins CASCADE',
+      "SELECT setval('admins_id_seq', 1)",
+    ]) {
+      await expect(pools!.runtime.query(statement), statement).rejects.toMatchObject({ code: '42501' });
+    }
     await expect(pools!.bootstrap.query('SELECT * FROM light_points'))
       .rejects.toMatchObject({ code: '42501' });
     await expect(pools!.bootstrap.query('CREATE TABLE public.bootstrap_must_not_ddl (id integer)'))
@@ -907,7 +915,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
     let workerStarted = false;
     let runtimePool: pg.Pool | undefined;
     try {
-      const [{ pool }, inventory, adminInventory, imports, worker, exports, activity] = await Promise.all([
+      const [{ pool }, inventory, adminInventory, imports, worker, exports, activity, accounts] = await Promise.all([
         import('../../src/db/pool.js'),
         import('../../src/services/lightPoints.service.js'),
         import('../../src/services/adminStreetLights.service.js'),
@@ -915,6 +923,7 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
         import('../../src/services/importQueueWorker.service.js'),
         import('../../src/services/streetLightsExport.service.js'),
         import('../../src/services/adminActivity.service.js'),
+        import('../../src/services/adminAccount.service.js'),
       ]);
       runtimePool = pool;
       const inventoryNumber = `PF-RUNTIME-${process.pid}-${Date.now()}`;
@@ -935,6 +944,16 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       });
       expect((await activity.listAdminActivityLogs(20)).items.some((entry) => entry.action === 'production_foundation_runtime_probe'))
         .toBe(true);
+
+      const secondAdmin = { username: 'synthetic.second', password: 'synthetic-second-password-123', fullName: 'Synthetic Second' };
+      const actor = { id: firstAdminId!, username: 'synthetic.first' };
+      const createdAdmin = await accounts.provisionAdmin(secondAdmin, actor);
+      expect((await pool.query(
+        'SELECT id, username, full_name, is_active FROM admins WHERE id = $1', [createdAdmin.id]
+      )).rows).toEqual([{ id: createdAdmin.id, username: 'synthetic.second', full_name: 'Synthetic Second', is_active: true }]);
+      expect((await activity.listAdminActivityLogs(20)).items.find((entry) => entry.action === 'admin_created'))
+        .toMatchObject({ entity_id: createdAdmin.id, admin_username: 'synthetic.first' });
+      await expect(accounts.provisionAdmin(secondAdmin, actor)).rejects.toMatchObject({ status: 409 });
 
       const importNumber = `${inventoryNumber}-IMPORT`;
       const parsedRows = imports.parseImportSource(Buffer.from(JSON.stringify([{
