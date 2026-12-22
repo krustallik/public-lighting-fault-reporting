@@ -20,7 +20,7 @@ if [[ ! -e "$root/.env" ]]; then
       DB_*PASSWORD=|JWT_SECRET=) echo "$line$(secret)" ;;
       *) echo "$line" ;;
     esac
-  done < "$source_dir/.env.production.example" > "$root/.env"
+  done < <(tr -d '\r' < "$source_dir/.env.production.example") > "$root/.env" # a copy from Windows has CRLF
 fi
 
 # The key can do one thing: release a commit of master. The commit id arrives as the SSH command.
