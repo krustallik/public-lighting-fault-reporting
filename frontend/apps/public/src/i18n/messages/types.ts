@@ -65,7 +65,7 @@ export interface ReportFormMessages {
     reviewEmail: string;
     reviewLocation: string;
     reviewPhone: string;
-    reviewFinalHint: string;
+    dataNotice: string;
     reviewFaultType: string;
     reviewDescription: string;
     reviewAttachments: string;
@@ -81,9 +81,6 @@ export interface ReportFormMessages {
     unconfirmedArrived: string;
     consentCheckbox: string;
     consentPrivacyLink: string;
-    consentDataNoticeBefore: string;
-    consentDataNoticeLinkLabel: string;
-    consentDataNoticeAfter: string;
     back: string;
     backToMap: string;
     next: string;

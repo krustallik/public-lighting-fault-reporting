@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ReportSummary, ReportSummaryDialog } from '@/components/ReportSummary/ReportSummary';
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
-import { AUSEMIO_INFO_URL, KOSICE_PRIVACY_POLICY_URL } from '@/config/externalLinks';
+import { KOSICE_PRIVACY_POLICY_URL } from '@/config/externalLinks';
 import { AUSEMIO_FAULT_TYPE_CODES } from '@/config/ausemioForm';
 import {
   useReportFormLocale,
@@ -1251,18 +1251,7 @@ function ReportFormPageContent() {
                 {t.consentPrivacyLink}
               </a>
             </p>
-            <p className={styles.consentNotice}>
-              {t.consentDataNoticeBefore}
-              <a
-                href={AUSEMIO_INFO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.consentLink}
-              >
-                {t.consentDataNoticeLinkLabel}
-              </a>
-              {t.consentDataNoticeAfter}
-            </p>
+            <p className={styles.consentNotice}>{t.dataNotice}</p>
             {errors.consent && <span className={styles.error} id="consent-error">{errors.consent.message}</span>}
           </div>
         )}
@@ -1291,7 +1280,6 @@ function ReportFormPageContent() {
           <fieldset className={styles.fieldset}>
             <legend>{t.reviewTitle}</legend>
             <ReportSummary {...summary} emailLabel={t.reviewEmail} />
-            <p className={styles.hint}>{t.reviewFinalHint}</p>
             {verificationExpiresIn === 0 && (
               <p className={styles.error} role="alert">{t.emailVerificationExpired}</p>
             )}

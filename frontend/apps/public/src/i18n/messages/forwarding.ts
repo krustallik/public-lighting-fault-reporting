@@ -6,10 +6,7 @@ export const FORWARDING: Record<ReportFormLocale, { form: Partial<ReportFormMess
   sk: {
     form: {
       destinationHint: 'Hlásenie sa odošle do systému mesta AUSEMIO.',
-      reviewFinalHint: 'Popis, telefón, e-mail a prílohy sa odošlú do systému AUSEMIO. V našej histórii zostane iba čas, typ a poloha poruchy.',
-      consentCheckbox: 'Súhlasím s odoslaním hlásenia a mojich kontaktných údajov do systému mesta AUSEMIO.',
-      consentDataNoticeBefore: 'Popis, telefón, e-mail a prílohy sa odošlú do systému ',
-      consentDataNoticeAfter: '. V našej histórii zostane iba čas, typ a poloha poruchy.',
+      dataNotice: 'Popis, telefón, e-mail a prílohy sa odošlú do systému AUSEMIO. V našej histórii zostane iba čas, typ a poloha poruchy.',
       submit: 'Odoslať hlásenie',
       submitFailed: 'Hlásenie sa nepodarilo odoslať',
     },
@@ -24,10 +21,7 @@ export const FORWARDING: Record<ReportFormLocale, { form: Partial<ReportFormMess
   en: {
     form: {
       destinationHint: 'The report will be sent to the city system AUSEMIO.',
-      reviewFinalHint: 'Your description, phone, e-mail and attachments are sent to AUSEMIO. Our history keeps only the time, type and location of the fault.',
-      consentCheckbox: 'I agree that the report and my contact details are sent to the city system AUSEMIO.',
-      consentDataNoticeBefore: 'Your description, phone, e-mail and attachments are sent to ',
-      consentDataNoticeAfter: '. Our history keeps only the time, type and location of the fault.',
+      dataNotice: 'Your description, phone, e-mail and attachments are sent to AUSEMIO. Our history keeps only the time, type and location of the fault.',
       submit: 'Send report',
       submitFailed: 'The report could not be sent',
     },

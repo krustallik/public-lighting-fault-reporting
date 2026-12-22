@@ -1454,7 +1454,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
         expect(retryButton().disabled).toBe(true);
         await waitFor(() => expect(retryButton().disabled).toBe(false), { timeout: 4000 });
         expect(retryButton().textContent).toBe('Odoslať znova');
-        await waitFor(() => expect(screen.getByText(/Súhlasím s odoslaním|Ak potvrdenie/)).not.toBeNull());
+        await waitFor(() => expect(screen.getByText(/sa odošlú do systému AUSEMIO|Ak potvrdenie/)).not.toBeNull());
         await user.click(retryButton());
         expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
         const [first, second] = submitReportMock.mock.calls.map(([data]) => data);

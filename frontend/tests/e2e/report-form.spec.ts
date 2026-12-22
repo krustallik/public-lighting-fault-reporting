@@ -45,7 +45,7 @@ async function fillStepOne(page: Page, faultName = 'Svietidlo vôbec nesvieti') 
 
 async function fillContact(page: Page) {
   await page.getByLabel('E-mail *').fill('synthetic-user@example.test');
-  await page.getByRole('checkbox', { name: 'Rozumiem, že hlásenie sa uloží lokálne a nepovažuje sa za oficiálne prijaté mestom.' }).check();
+  await page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' }).check();
 }
 
 async function submitReport(page: Page): Promise<Response> {
@@ -137,7 +137,7 @@ test('restores the in-progress report and selected files after a browser reload'
   expect(new URL(page.url()).searchParams.get('step')).toBe('2');
   await expect(page.getByText('Krok 2 z 2')).toBeVisible();
   await expect(page.getByLabel('E-mail *')).toHaveValue('synthetic-user@example.test');
-  await expect(page.getByRole('checkbox', { name: 'Rozumiem, že hlásenie sa uloží lokálne a nepovažuje sa za oficiálne prijaté mestom.' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' })).toBeChecked();
   await expect(page.getByText('reload-fixture.txt')).toBeVisible();
   const restoredAttachmentContents = await page.evaluate(async (draftId) => {
     if (!draftId) throw new Error('The report draft ID is missing after reload.');
@@ -186,7 +186,7 @@ test('enabled OTP uses the fake mail provider and gates the final submit', async
   await openLamp(page);
   await fillStepOne(page);
   await page.getByLabel('E-mail *').fill('otp-e2e@example.test');
-  await page.getByRole('checkbox', { name: 'Rozumiem, že hlásenie sa uloží lokálne a nepovažuje sa za oficiálne prijaté mestom.' }).check();
+  await page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' }).check();
   await scanAccessibility(page, 'email verification requested');
 
   const sendResponse = page.waitForResponse((response) =>

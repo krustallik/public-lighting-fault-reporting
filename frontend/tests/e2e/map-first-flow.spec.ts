@@ -306,7 +306,7 @@ test('lamp → bilingual form → result', async ({ page, requestLedger }) => {
   await page.getByLabel('Phone number *').fill('+421901234567');
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByLabel('Email *').fill('synthetic-full-flow@example.test');
-  await page.getByRole('checkbox', { name: 'I understand that this report is stored locally and is not officially accepted by the city.' }).check();
+  await page.getByRole('checkbox', { name: 'I agree to the further processing of my personal data' }).check();
 
   const responsePromise = page.waitForResponse((response) =>
     response.url() === 'http://127.0.0.1:5173/api/reports' && response.request().method() === 'POST'
