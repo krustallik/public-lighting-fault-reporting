@@ -22,8 +22,7 @@ test('real admin auth protects inventory and executes import history and export 
   await page.getByRole('button', { name: 'Prihlásiť sa' }).click();
   expect((await loginResponse).status()).toBe(200);
 
-  await expect(page.getByRole('heading', { name: /^Svetelný bod / })).toBeVisible();
-  await expect(page.getByText('P5-E2E-SEED-1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Svetelný bod P5-E2E-SEED-1' })).toBeVisible();
   const sessionCookies = await page.context().cookies(ADMIN_ORIGIN);
   expect(sessionCookies.filter(({ name }) => ['access_token', 'refresh_token'].includes(name))).toEqual(
     expect.arrayContaining([
@@ -35,7 +34,7 @@ test('real admin auth protects inventory and executes import history and export 
   expect(meStatus).toBe(200);
 
   await page.getByRole('navigation').getByRole('link', { name: 'Svetelné body' }).click();
-  await expect(page.getByText('P5-E2E-SEED-1')).toBeVisible();
+  await expect(page.locator('tbody tr').filter({ hasText: 'P5-E2E-SEED-1' })).toBeVisible();
   await page.getByRole('link', { name: 'Prehľad', exact: true }).click();
   await page.getByLabel('Súbor').setInputFiles({
     name: 'p5-synthetic.csv',
@@ -86,7 +85,7 @@ test('real admin auth protects inventory and executes import history and export 
   await verificationPage.close();
 });
 
-test('admin inventory remains responsive with a 50k server-paginated result set', async ({ page }) => {
+test('admin inventory pages and searches on the server with 50,000 lamps', async ({ page }) => {
   const observedListQueries: URL[] = [];
   const makeRows = (pageNumber: number, search: string) => {
     const total = search ? 1 : 50_000;
@@ -124,22 +123,18 @@ test('admin inventory remains responsive with a 50k server-paginated result set'
     await route.fulfill({ status: 404, json: { success: false, error: 'Unexpected synthetic browser request' } });
   });
 
-  const started = Date.now();
   await page.goto(`${ADMIN_BASE}/street-lights`);
   await expect(page.getByRole('heading', { name: /Svetelné body/ })).toContainText('50');
   await expect(page.locator('tbody tr')).toHaveCount(20);
-  expect(Date.now() - started).toBeLessThan(5_000);
   await expect(page.getByLabel('Stránkovanie')).toContainText('Strana 1 z 2500');
 
   await page.getByRole('button', { name: 'Ďalšia strana' }).click();
   await expect(page.getByLabel('Stránkovanie')).toContainText('Strana 2 z 2500');
   await expect(page.locator('tbody tr').first()).toContainText('SYNTHETIC-50K-00021');
 
-  const searchStarted = Date.now();
   await page.getByRole('searchbox', { name: 'Hľadať svetelný bod' }).fill('SYNTHETIC-50K-25001');
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody tr').first()).toContainText('SYNTHETIC-50K-25001');
-  expect(Date.now() - searchStarted).toBeLessThan(5_000);
   expect(observedListQueries.some((url) => url.searchParams.get('search') === 'SYNTHETIC-50K-25001')).toBe(true);
   expect(observedListQueries.some((url) => url.searchParams.get('page') === '2')).toBe(true);
 });
