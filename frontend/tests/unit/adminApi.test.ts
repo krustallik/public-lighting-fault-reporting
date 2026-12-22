@@ -65,7 +65,7 @@ describe('admin API client', () => {
     expect(new URL(fetchMock.mock.calls[0][0] as string, 'http://site.test').search).toBe('?search=LP');
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/logs\/inventory$/);
-    expect(new URL(fetchMock.mock.calls[2][0] as string, 'http://site.test').search).toBe('?sortBy=report_count&sortOrder=desc&period=7d');
+    expect(Object.fromEntries(new URL(fetchMock.mock.calls[2][0] as string, 'http://site.test').searchParams)).toEqual({ sortBy: 'report_count', sortOrder: 'desc', period: '7d' });
     expect(fetchMock.mock.calls[2][0]).not.toContain('status=');
   });
 

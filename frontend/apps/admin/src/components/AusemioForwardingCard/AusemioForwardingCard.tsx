@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useAusemioForwarding } from '@admin/hooks/useAusemioForwarding';
 import styles from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
 import cardStyles from './AusemioForwardingCard.module.css';
 
 const CONFIRMATION = 'ODOSLAT';
@@ -22,7 +23,7 @@ export function AusemioForwardingCard() {
       await change(enabled, enabled ? typed : undefined);
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Zmenu sa nepodarilo uložiť');
+      setError(errorMessage(err, 'Zmenu sa nepodarilo uložiť'));
     } finally {
       setSaving(false);
     }

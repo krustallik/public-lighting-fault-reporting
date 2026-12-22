@@ -1,0 +1,101 @@
+.wrap {
+  overflow-x: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.busy {
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+  pointer-events: none;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: var(--space-sm) var(--space-md);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table th {
+  background: var(--color-bg);
+  font-weight: 600;
+}
+
+.table th[aria-sort='ascending'],
+.table th[aria-sort='descending'] { box-shadow: inset 0 -2px var(--color-primary); }
+
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--color-bg) 78%, var(--color-surface)); }
+:global(:root[data-theme='dark']) .table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--color-surface) 88%, #ffffff 12%);
+}
+.table tbody tr:hover { background: var(--color-hover-bg); }
+.table tbody tr:focus-within { outline: 3px solid var(--color-primary); outline-offset: -3px; }
+.table a:focus-visible,
+.table button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+
+.noWrap,
+.actions { white-space: nowrap; }
+.actions > * + * { margin-left: var(--space-md); }
+
+/* Tablets: tighter cells, so the widest table fits without sideways scrolling. */
+@media (max-width: 64rem) {
+  .table th,
+  .table td { padding: var(--space-sm) 0.55rem; font-size: 0.9rem; }
+}
+
+@media (min-width: 40.0625rem) and (max-width: 56rem) {
+  .table th,
+  .table td { padding: var(--space-sm) 0.4rem; font-size: 0.85rem; }
+  .table th button { font-size: 0.85rem; }
+  .table .actions { white-space: normal; }
+}
+
+/* On phones every row becomes a labelled card, so no sideways scrolling is needed. */
+@media (max-width: 40rem) {
+  .table,
+  .table tbody { display: block; width: 100%; }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xs) var(--space-md);
+    padding: var(--space-sm);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table td {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .table td::before { content: attr(data-label); color: var(--color-muted); font-size: 0.75rem; }
+  .table td a,
+  .table td button { display: inline-flex; align-items: center; min-height: 1.75rem; }
+
+  .table td:last-child:nth-child(odd),
+  .table .actions { grid-column: 1 / -1; }
+  .table .actions { display: block; padding-top: var(--space-xs); }
+  .table .actions::before { content: none; }
+}

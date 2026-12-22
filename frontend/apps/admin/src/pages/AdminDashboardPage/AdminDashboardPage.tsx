@@ -9,6 +9,7 @@ import { ReportsTable } from '@admin/components/ReportsTable/ReportsTable';
 import { adminApi } from '@admin/services/adminApi';
 import type { AdminDashboardOverview } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
 import pageStyles from './AdminDashboardPage.module.css';
 
 export function AdminDashboardPage() {
@@ -24,7 +25,7 @@ export function AdminDashboardPage() {
     let cancelled = false;
     adminApi.getDashboardOverview()
       .then((data) => { if (!cancelled) setOverview(data); })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Prehľad sa nepodarilo načítať'); })
+      .catch((err) => { if (!cancelled) setError(errorMessage(err, 'Prehľad sa nepodarilo načítať')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);

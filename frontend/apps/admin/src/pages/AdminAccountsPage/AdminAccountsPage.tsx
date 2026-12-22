@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DataTable, type Column } from '@admin/components/DataTable/DataTable';
 import { adminPath } from '@admin/config/adminRoutes';
 import { useAdminAuth } from '@admin/context/AdminAuthContext';
 import { adminApi } from '@admin/services/adminApi';
 import styles from '@admin/styles/adminShared.module.css';
 import type { AdminAccount } from '@admin/types/admin';
 import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
+import { errorMessage } from '@admin/utils/errorMessage';
 import { ChangePasswordForm } from './ChangePasswordForm';
 import { NewAccountForm } from './NewAccountForm';
 
@@ -23,7 +25,7 @@ export function AdminAccountsPage() {
       setAccounts(await adminApi.listAdminAccounts());
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Účty sa nepodarilo načítať.');
+      setError(errorMessage(cause, 'Účty sa nepodarilo načítať.'));
     }
   }, [isMain]);
 
@@ -42,7 +44,7 @@ export function AdminAccountsPage() {
       if (changing?.id === account.id) setChanging(null);
       announce(`Účet ${account.username} bol zmazaný.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Účet sa nepodarilo zmazať.');
+      setError(errorMessage(cause, 'Účet sa nepodarilo zmazať.'));
     }
   };
 
@@ -52,6 +54,30 @@ export function AdminAccountsPage() {
     if (account.id === admin?.id) window.location.assign(adminPath('login'));
     else announce(`Heslo účtu ${account.username} bolo zmenené.`);
   };
+
+  const columns: ReadonlyArray<Column<AdminAccount>> = [
+    { label: 'Používateľské meno', cell: ({ username, isMain: first }) => `${username}${first ? ' (prvý administrátor)' : ''}` },
+    { label: 'Meno', cell: ({ fullName }) => fullName ?? '—' },
+    { label: 'Vytvorený', cell: ({ createdAt }) => formatOperatorDateTime(createdAt) },
+    {
+      label: 'Akcie',
+      actions: true,
+      cell: (account) => (
+        <>
+          <button
+            type="button" className={styles.linkButton} aria-label={`Zmeniť heslo účtu ${account.username}`}
+            onClick={() => { setMessage(null); setChanging(account); }}
+          >Zmeniť heslo</button>
+          {!account.isMain && (
+            <button
+              type="button" className={styles.linkButton} aria-label={`Zmazať účet ${account.username}`}
+              onClick={() => void remove(account)}
+            >Zmazať</button>
+          )}
+        </>
+      ),
+    },
+  ];
 
   return (
     <section className={`${styles.page} ${styles.widePage}`}>
@@ -72,32 +98,7 @@ export function AdminAccountsPage() {
         />
       )}
       {accounts && (
-        <div className={styles.tableWrap}>
-          <table className={`${styles.table} ${styles.stackTable}`}>
-            <thead><tr><th>Používateľské meno</th><th>Meno</th><th>Vytvorený</th><th>Akcie</th></tr></thead>
-            <tbody>
-              {accounts.map((account) => (
-                <tr key={account.id}>
-                  <td data-label="Používateľské meno">{account.username}{account.isMain && ' (prvý administrátor)'}</td>
-                  <td data-label="Meno">{account.fullName ?? '—'}</td>
-                  <td data-label="Vytvorený">{formatOperatorDateTime(account.createdAt)}</td>
-                  <td data-label="Akcie" className={styles.rowActions}>
-                    <button
-                      type="button" className={styles.linkButton} aria-label={`Zmeniť heslo účtu ${account.username}`}
-                      onClick={() => { setMessage(null); setChanging(account); }}
-                    >Zmeniť heslo</button>
-                    {!account.isMain && (
-                      <button
-                        type="button" className={styles.linkButton} aria-label={`Zmazať účet ${account.username}`}
-                        onClick={() => void remove(account)}
-                      >Zmazať</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable columns={columns} rows={accounts} rowKey={(account) => account.id} />
       )}
     </section>
   );

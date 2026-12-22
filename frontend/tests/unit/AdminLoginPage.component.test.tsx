@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { AdminApiError } from '@admin/services/adminApi';
+import { AdminApiError } from '@admin/services/adminHttp';
 import { AdminLoginPage } from '@admin/pages/AdminLoginPage/AdminLoginPage';
 
 const { login } = vi.hoisted(() => ({ login: vi.fn() }));

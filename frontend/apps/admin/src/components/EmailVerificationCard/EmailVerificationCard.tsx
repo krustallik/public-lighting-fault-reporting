@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { adminApi } from '@admin/services/adminApi';
 import type { EmailVerificationSetting } from '@admin/types/admin';
-import styles from '@admin/styles/adminShared.module.css';
+import shared from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
+import styles from './EmailVerificationCard.module.css';
 
 /** Runtime switch for the one-time e-mail code check on the public report form. */
 export function EmailVerificationCard() {
@@ -29,18 +31,18 @@ export function EmailVerificationCard() {
     try {
       setVerification(await adminApi.setEmailVerificationSetting(enabled));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Zmenu sa nepodarilo uložiť');
+      setError(errorMessage(err, 'Zmenu sa nepodarilo uložiť'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <section className={`${styles.card} ${styles.settingCard}`} aria-labelledby="email-verification-heading">
+    <section className={`${shared.card} ${styles.card}`} aria-labelledby="email-verification-heading">
       <h2 id="email-verification-heading">Overenie e-mailu</h2>
       {verification && (
         <label
-          className={styles.checkboxRow}
+          className={shared.checkboxRow}
           title={verification.mailConfigured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
         >
           <input
@@ -53,9 +55,9 @@ export function EmailVerificationCard() {
         </label>
       )}
       {verification && !verification.enabled && !verification.mailConfigured && (
-        <p className={styles.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
+        <p className={shared.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
       )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && <p className={shared.error} role="alert">{error}</p>}
       {!verification && !loadFailed && <p>Načítavam…</p>}
     </section>
   );

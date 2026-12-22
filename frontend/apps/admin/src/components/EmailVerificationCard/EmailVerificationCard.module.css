@@ -1,0 +1,2 @@
+.card h2 { margin: 0 0 var(--space-sm); font-size: 1.1rem; }
+.card label + p { margin: var(--space-sm) 0 0; }

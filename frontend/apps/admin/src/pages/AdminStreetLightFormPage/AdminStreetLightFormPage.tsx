@@ -10,6 +10,7 @@ import {
   type StreetLightFormValues,
 } from '@admin/schemas/streetLightSchema';
 import styles from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
 
 export function AdminStreetLightFormPage() {
   const { id } = useParams();
@@ -46,7 +47,7 @@ export function AdminStreetLightFormPage() {
         setLoaded(true);
       })
       .catch((err) =>
-        setLoadError(err instanceof Error ? err.message : 'Načítanie zlyhalo')
+        setLoadError(errorMessage(err, 'Načítanie zlyhalo'))
       );
   }, [id, reset]);
 
@@ -61,7 +62,7 @@ export function AdminStreetLightFormPage() {
       }
     } catch (err) {
       setError('root', {
-        message: err instanceof Error ? err.message : 'Uloženie zlyhalo',
+        message: errorMessage(err, 'Uloženie zlyhalo'),
       });
     }
   };

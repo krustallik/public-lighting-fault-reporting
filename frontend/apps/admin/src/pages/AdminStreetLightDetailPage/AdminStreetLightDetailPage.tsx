@@ -5,6 +5,7 @@ import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
 import { adminApi } from '@admin/services/adminApi';
 import { mapAdminStreetLight } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
 
 export function AdminStreetLightDetailPage() {
   const { id } = useParams();
@@ -19,7 +20,7 @@ export function AdminStreetLightDetailPage() {
     adminApi
       .getStreetLight(Number(id))
       .then((row) => setPoint(mapAdminStreetLight(row)))
-      .catch((err) => setError(err instanceof Error ? err.message : 'Načítanie zlyhalo'));
+      .catch((err) => setError(errorMessage(err, 'Načítanie zlyhalo')));
   }, [id]);
 
   const handleDelete = async () => {
@@ -30,7 +31,7 @@ export function AdminStreetLightDetailPage() {
       await adminApi.deleteStreetLight(Number(id));
       navigate(adminPath('street-lights'));
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Zmazanie zlyhalo');
+      setDeleteError(errorMessage(err, 'Zmazanie zlyhalo'));
       setDeleting(false);
     }
   };

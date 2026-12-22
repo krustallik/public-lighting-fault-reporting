@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { adminApi } from '@admin/services/adminApi';
-import styles from '@admin/styles/adminShared.module.css';
+import shared from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
 import { PASSWORD_HINT, PasswordFields, passwordProblem } from './PasswordFields';
+import styles from './AdminAccountsPage.module.css';
 
 export function NewAccountForm({ onCreated }: { onCreated: (username: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -24,17 +26,17 @@ export function NewAccountForm({ onCreated }: { onCreated: (username: string) =>
       setOpen(false);
       onCreated(account.username);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Účet sa nepodarilo vytvoriť.');
+      setError(errorMessage(cause, 'Účet sa nepodarilo vytvoriť.'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <details className={styles.provisionPanel} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className={styles.panel} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Pridať administrátorský účet</summary>
-      <p className={styles.muted}>Meno: aspoň 3 znaky bez diakritiky a medzier. {PASSWORD_HINT}</p>
-      <form className={styles.accountForm} onSubmit={(event) => void submit(event)}>
+      <p className={shared.muted}>Meno: aspoň 3 znaky bez diakritiky a medzier. {PASSWORD_HINT}</p>
+      <form className={styles.form} onSubmit={(event) => void submit(event)}>
         <label>Používateľské meno
           <input
             autoComplete="off" required minLength={3} maxLength={80} pattern="[A-Za-z0-9._\-]{3,80}"
@@ -45,9 +47,9 @@ export function NewAccountForm({ onCreated }: { onCreated: (username: string) =>
           <input autoComplete="off" maxLength={200} value={fullName} onChange={(event) => setFullName(event.target.value)} />
         </label>
         <PasswordFields value={password} repeated={repeated} onChange={setPassword} onRepeatedChange={setRepeated} />
-        <button type="submit" className={styles.button} disabled={saving}>{saving ? 'Vytváram…' : 'Vytvoriť účet'}</button>
+        <button type="submit" className={shared.button} disabled={saving}>{saving ? 'Vytváram…' : 'Vytvoriť účet'}</button>
       </form>
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && <p className={shared.error} role="alert">{error}</p>}
     </details>
   );
 }

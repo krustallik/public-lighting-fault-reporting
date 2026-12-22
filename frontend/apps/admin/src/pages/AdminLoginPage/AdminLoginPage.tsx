@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AdminApiError } from '@admin/services/adminApi';
+import { AdminApiError } from '@admin/services/adminHttp';
 import { useAdminAuth } from '@admin/context/AdminAuthContext';
 import { adminPath } from '@admin/config/adminRoutes';
 import { adminLoginSchema, type AdminLoginValues } from '@admin/schemas/adminSchema';
