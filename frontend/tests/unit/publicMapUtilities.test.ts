@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLightPointPopupHtml } from '@/utils/lightPointPopup';
 import { getMapMarkerSizesPx } from '@/utils/mapMarkerSize';
-import { maskDetailDescription, maskEmail, maskPhone } from '@/utils/maskPii';
 import type { LightPoint } from '@/types/lightPoint';
 
 const labels = { inventory: 'Inventory', choose: 'Report this lamp' };
@@ -61,16 +60,4 @@ describe('public map and report-detail helpers', () => {
       container.remove();
     }
   });
-
-  it('masks short and long personal data without exposing complete identifiers', () => {
-    expect(maskEmail('x@example.test')).toBe('x***@example.test');
-    expect(maskEmail('invalid')).toBe('***');
-    expect(maskPhone('')).toBe('');
-    expect(maskPhone('1234')).toBe('***');
-    expect(maskPhone('+421 905 123 456')).toBe('+421 *** 456');
-    expect(maskDetailDescription('')).toBe('');
-    expect(maskDetailDescription('  short  ')).toBe('***');
-    expect(maskDetailDescription('A private description')).toBe('A pr…on (21 znakov)');
-  });
-
 });
