@@ -1,26 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-
-export type ColorScheme = 'light' | 'dark';
-export const MAP_THEME_STORAGE_KEY = 'public-map-theme';
-
-function readStoredScheme(): ColorScheme | null {
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    const stored = localStorage.getItem(MAP_THEME_STORAGE_KEY);
-    return stored === 'light' || stored === 'dark' ? stored : null;
-  } catch {
-    return null;
-  }
-}
-
-function getSystemScheme(): ColorScheme {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
+import { applyScheme, getSystemScheme, readStoredScheme, storeScheme, type ColorScheme } from '@/utils/colorScheme';
 
 /** Uses the system preference until the user explicitly chooses a map theme. */
 export function usePrefersColorScheme(): [ColorScheme, (scheme: ColorScheme) => void] {
@@ -30,11 +9,7 @@ export function usePrefersColorScheme(): [ColorScheme, (scheme: ColorScheme) => 
   const chooseScheme = useCallback((next: ColorScheme) => {
     setScheme(next);
     setExplicitlyChosen(true);
-    try {
-      localStorage.setItem(MAP_THEME_STORAGE_KEY, next);
-    } catch {
-      // A browser with storage disabled can still use the in-memory theme.
-    }
+    storeScheme(next);
   }, []);
 
   useEffect(() => {
@@ -56,10 +31,16 @@ export function usePrefersColorScheme(): [ColorScheme, (scheme: ColorScheme) => 
     return () => media.removeListener(onChange);
   }, [explicitlyChosen]);
 
+  useEffect(() => applyScheme(scheme), [scheme]);
+
+  // "Back" in the browser may show the page as it was before the theme was changed on the guide.
   useEffect(() => {
-    document.documentElement.dataset.theme = scheme;
-    document.documentElement.style.colorScheme = scheme;
-  }, [scheme]);
+    const onRestored = (event: PageTransitionEvent) => {
+      if (event.persisted) setScheme((current) => readStoredScheme() ?? current);
+    };
+    window.addEventListener('pageshow', onRestored);
+    return () => window.removeEventListener('pageshow', onRestored);
+  }, []);
 
   return [scheme, chooseScheme];
 }

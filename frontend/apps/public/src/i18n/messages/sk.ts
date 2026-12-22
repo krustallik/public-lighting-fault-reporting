@@ -123,6 +123,7 @@ export const sk: ReportFormMessages = {
     regionLabel: 'Mapa Košíc a evidovaných svetelných bodov',
     hint: 'Vyberte svetelný bod na mape a nahláste jeho poruchu.',
     guideLink: 'Ako na to',
+    guideAddress: '/ako-nahlasit-poruchu',
     languageControlLabel: 'Jazyk rozhrania',
     slovakLanguageLabel: 'SK – Slovenčina',
     englishLanguageLabel: 'EN – Angličtina',

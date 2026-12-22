@@ -47,7 +47,7 @@ expect 404 unknown.example /
 
 echo "Search engines get full addresses of the public pages and stay out of the admin."
 page() { compose exec -T web curl -s -i -H "Host: $1" "http://$name-web:8080$2"; }
-for path in / /ako-nahlasit-poruchu; do
+for path in / /ako-nahlasit-poruchu /how-to-report-a-fault; do
   page "$PUBLIC_HOST" "$path" | grep -q "rel=\"canonical\" href=\"https://$PUBLIC_HOST$path\""
   page "$PUBLIC_HOST" /sitemap.xml | grep -q "<loc>https://$PUBLIC_HOST$path</loc>"
 done

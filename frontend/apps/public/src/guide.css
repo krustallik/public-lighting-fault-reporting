@@ -1,5 +1,53 @@
 @import '@shared/styles/base.css';
 
+/* The same look as the buttons above the map. */
+.guide-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0.75rem var(--space-md) 0;
+}
+
+.guide-bar nav,
+.guide-bar button {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.guide-bar nav {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+}
+
+.guide-bar a {
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 2.5rem;
+  place-items: center;
+  color: var(--color-text);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.guide-bar a[aria-current] {
+  color: var(--color-primary-contrast);
+  background: var(--color-primary);
+}
+
+.guide-bar button {
+  width: 2.875rem;
+  color: var(--color-text);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .guide {
   max-width: 42rem;
   margin: 0 auto;
@@ -16,15 +64,6 @@
   font-size: 1.25rem;
 }
 
-.guide h3 {
-  margin-bottom: var(--space-xs);
-  font-size: 1rem;
-}
-
-.guide h3 + p {
-  margin-top: 0;
-}
-
 .guide li {
   margin-bottom: var(--space-sm);
 }
@@ -39,6 +78,7 @@
   text-decoration: none;
 }
 
+.guide-bar :focus-visible,
 .guide a:focus-visible {
   outline: 3px solid var(--color-primary);
   outline-offset: 2px;

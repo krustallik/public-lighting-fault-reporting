@@ -7,6 +7,10 @@ const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 export default defineConfig(({ mode }) =>
   mergeConfig(viteAppConfig('public', { port: 5173, alias: '@' }, mode), {
     // The guide is plain HTML, so that every search engine can read it.
-    build: { rollupOptions: { input: [page('index.html'), page('ako-nahlasit-poruchu.html')] } },
+    build: {
+      rollupOptions: {
+        input: [page('index.html'), page('ako-nahlasit-poruchu.html'), page('how-to-report-a-fault.html')],
+      },
+    },
   }),
 );
