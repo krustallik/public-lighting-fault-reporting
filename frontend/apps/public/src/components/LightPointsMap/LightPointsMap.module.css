@@ -599,6 +599,13 @@
   }
 }
 
+/* The narrowest phones have no room for the text beside the zoom buttons; the button keeps its accessible name. */
+@media (max-width: 21.25rem) {
+  .recenterButton span {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .iconButton,
   .continueButton,

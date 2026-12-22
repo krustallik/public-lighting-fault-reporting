@@ -135,6 +135,9 @@ test('mobile map controls fit at 390×844 and 320×700 in both themes without co
   await expect(page.getByRole('region', { name: 'Map of Košice and recorded street lights' })).toBeVisible();
   await expect(page.getByText('Select a street light on the map to report its fault.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+  await assertMapLayout(page, 320);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await assertMapLayout(page, 360);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
