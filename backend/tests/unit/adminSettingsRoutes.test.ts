@@ -13,7 +13,10 @@ let baseUrl = '';
 
 async function listen(app: express.Express): Promise<void> {
   server = createServer(app);
-  await new Promise<void>((resolve, reject) => { server?.once('error', reject); server?.listen(0, '127.0.0.1', resolve); });
+  await new Promise<void>((resolve, reject) => {
+    server?.once('error', reject);
+    server?.listen(0, '127.0.0.1', resolve);
+  });
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 afterEach(async () => {
@@ -27,31 +30,34 @@ function fakeSettings(initial: boolean): AppSettingsService & { enabled: boolean
     getAusemioForwardingEnabled: vi.fn(async () => false),
     setAusemioForwardingEnabled: vi.fn(async () => undefined),
     getEmailVerificationEnabled: vi.fn(async () => state.enabled),
-    setEmailVerificationEnabled: vi.fn(async (enabled: boolean, options: { resendConfigured: boolean }) => {
-      if (enabled && !options.resendConfigured) throw new AppError(409, 'no key');
+    setEmailVerificationEnabled: vi.fn(async (enabled: boolean, options: { mailConfigured: boolean }) => {
+      if (enabled && !options.mailConfigured) throw new AppError(409, 'no key');
       state.enabled = enabled;
     }),
   });
 }
 
-async function mountRouter(settings: AppSettingsService, resendConfigured: boolean): Promise<void> {
+async function mountRouter(settings: AppSettingsService, mailConfigured: boolean): Promise<void> {
   const app = express();
   app.use(express.json());
-  app.use('/settings', createAdminSettingsRouter(settings, resendConfigured));
+  app.use('/settings', createAdminSettingsRouter(settings, mailConfigured));
   app.use(errorHandler);
   await listen(app);
 }
 
-const put = (body: unknown) => fetch(`${baseUrl}/settings/email-verification`, {
-  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+const put = (body: unknown) =>
+  fetch(`${baseUrl}/settings/email-verification`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 
 describe('admin email-verification setting routes', () => {
-  it('reports the live flag and whether a Resend key is configured', async () => {
+  it('reports the live flag and whether a mail server is configured', async () => {
     await mountRouter(fakeSettings(true), true);
     const response = await fetch(`${baseUrl}/settings/email-verification`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, data: { enabled: true, resendConfigured: true } });
+    expect(await response.json()).toEqual({ success: true, data: { enabled: true, mailConfigured: true } });
   });
 
   it('toggles the flag and returns the new state', async () => {
@@ -59,13 +65,13 @@ describe('admin email-verification setting routes', () => {
     await mountRouter(settings, true);
     const response = await put({ enabled: true });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, data: { enabled: true, resendConfigured: true } });
-    expect(settings.setEmailVerificationEnabled).toHaveBeenCalledWith(true, { resendConfigured: true });
+    expect(await response.json()).toEqual({ success: true, data: { enabled: true, mailConfigured: true } });
+    expect(settings.setEmailVerificationEnabled).toHaveBeenCalledWith(true, { mailConfigured: true });
     expect((await put({ enabled: false })).status).toBe(200);
     expect(settings.enabled).toBe(false);
   });
 
-  it('refuses to enable without a Resend key with 409 and leaves the flag off', async () => {
+  it('refuses to enable without a mail server with 409 and leaves the flag off', async () => {
     const settings = fakeSettings(false);
     await mountRouter(settings, false);
     const response = await put({ enabled: true });
@@ -75,12 +81,13 @@ describe('admin email-verification setting routes', () => {
   });
 
   it.each([undefined, null, [], {}, { enabled: 'true' }, { enabled: true, extra: 1 }])(
-    'rejects an invalid body %j with 400 and does not call the service', async (body) => {
+    'rejects an invalid body %j with 400 and does not call the service',
+    async (body) => {
       const settings = fakeSettings(false);
       await mountRouter(settings, true);
       expect((await put(body)).status).toBe(400);
       expect(settings.setEmailVerificationEnabled).not.toHaveBeenCalled();
-    }
+    },
   );
 
   it('is protected by the admin session when mounted in the real application', async () => {

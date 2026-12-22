@@ -3,14 +3,18 @@ import { coverageConfigDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
-    fileParallelism: false,
+    projects: [
+      { extends: true, test: { name: 'unit', include: ['tests/unit/**/*.test.ts'] } },
+      // The database suites share one database.
+      {
+        extends: true,
+        test: { name: 'database', include: ['tests/integration/**/*.test.ts'], fileParallelism: false },
+      },
+    ],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      // One-shot operator CLIs (migrations, seeding, admin bootstrap, geodata generation).
-      // They call process.exit and read the environment; CI exercises them through the
-      // smoke and database-operation steps instead of unit coverage.
+      // Commands run by hand or by the release script; the release job of CI runs them for real.
       exclude: [...coverageConfigDefaults.exclude, 'src/scripts/**'],
       reporter: ['text', 'lcov', 'html'],
       reportsDirectory: 'coverage',

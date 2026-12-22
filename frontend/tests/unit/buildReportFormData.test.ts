@@ -68,9 +68,10 @@ describe('buildReportFormData for the lamp-id-only report', () => {
   it.each([0, -3, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
     'refuses to build a report without a valid selected lamp id (%s)',
     (lightPointId) => {
-      expect(() => buildReportFormData(validValues, [], 'sk', lightPointId, submissionAttemptId))
-        .toThrow('A report needs a selected lamp.');
-    }
+      expect(() => buildReportFormData(validValues, [], 'sk', lightPointId, submissionAttemptId)).toThrow(
+        'A report needs a selected lamp.',
+      );
+    },
   );
 
   it('preserves international phone bytes and never infers a Slovak prefix', () => {
@@ -83,7 +84,10 @@ describe('buildReportFormData for the lamp-id-only report', () => {
     const second = new File(['two'], 'two.bin', { type: 'application/octet-stream' });
     const data = buildReportFormData(
       { ...validValues, faultType: 'Q99', otherFaultText: '  Damaged cable  ' },
-      [first, second], 'en', 1, submissionAttemptId
+      [first, second],
+      'en',
+      1,
+      submissionAttemptId,
     );
 
     expect(data.get('properties[typ_poruchy]')).toBe('Q99');
@@ -94,10 +98,16 @@ describe('buildReportFormData for the lamp-id-only report', () => {
   it.each(['Q', 'Q1', 'Q2', 'Q3', 'Q4', 'Q6', 'Q10', 'Q61'])(
     'drops stale other-fault text for the non-Q99 code %s',
     (faultType) => {
-      const data = buildReportFormData({ ...validValues, faultType, otherFaultText: 'stale' }, [], 'sk', 1, submissionAttemptId);
+      const data = buildReportFormData(
+        { ...validValues, faultType, otherFaultText: 'stale' },
+        [],
+        'sk',
+        1,
+        submissionAttemptId,
+      );
       expect(data.get('properties[typ_poruchy]')).toBe(faultType);
       expect(data.has('properties[iny_druh_poruchy]')).toBe(false);
-    }
+    },
   );
 
   it('rejects a lamp id that is not a positive safe integer', () => {

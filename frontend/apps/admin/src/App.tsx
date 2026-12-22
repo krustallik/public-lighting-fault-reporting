@@ -1,7 +1,8 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@admin/components/AdminLayout/AdminLayout';
 import { AdminProtectedRoute } from '@admin/components/AdminProtectedRoute/AdminProtectedRoute';
-import { ADMIN_BASE_PATH, ADMIN_ROUTE_SEGMENT, adminPath } from '@admin/config/adminRoutes';
+import { adminPath } from '@admin/config/adminRoutes';
+import { AdminAccountsPage } from '@admin/pages/AdminAccountsPage/AdminAccountsPage';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 import { AdminLoginPage } from '@admin/pages/AdminLoginPage/AdminLoginPage';
 import { AdminLogsPage } from '@admin/pages/AdminLogsPage/AdminLogsPage';
@@ -11,17 +12,18 @@ import { AdminStreetLightFormPage } from '@admin/pages/AdminStreetLightFormPage/
 import { AdminStreetLightsPage } from '@admin/pages/AdminStreetLightsPage/AdminStreetLightsPage';
 import styles from './App.module.css';
 
-const adminRootPath = ADMIN_ROUTE_SEGMENT || '/';
-
 export default function AdminApp() {
   return (
     <Routes>
-      {ADMIN_BASE_PATH !== '/' && <Route index element={<Navigate to={adminPath('login')} replace />} />}
       <Route
-        path={adminPath('login').replace(/^\//, '')}
-        element={<div className={styles.loginFrame}><AdminLoginPage /></div>}
+        path="login"
+        element={
+          <div className={styles.loginFrame}>
+            <AdminLoginPage />
+          </div>
+        }
       />
-      <Route path={adminRootPath} element={<AdminProtectedRoute />}>
+      <Route path="/" element={<AdminProtectedRoute />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminDashboardPage />} />
           <Route path="street-lights" element={<AdminStreetLightsPage />} />
@@ -34,7 +36,18 @@ export default function AdminApp() {
           <Route path="import" element={<Navigate to={adminPath()} replace />} />
           <Route path="settings" element={<Navigate to={adminPath()} replace />} />
           <Route path="logs" element={<AdminLogsPage />} />
-          <Route path="*" element={<section><h1>Stránka neexistuje</h1><p><Link to={adminPath()}>Späť na prehľad</Link></p></section>} />
+          <Route path="accounts" element={<AdminAccountsPage />} />
+          <Route
+            path="*"
+            element={
+              <section>
+                <h1>Stránka neexistuje</h1>
+                <p>
+                  <Link to={adminPath()}>Späť na prehľad</Link>
+                </p>
+              </section>
+            }
+          />
         </Route>
       </Route>
     </Routes>

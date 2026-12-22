@@ -4,7 +4,10 @@ export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1250';
 
 /** Turns the uploaded bytes into text: BOM first, then strict UTF-8, then the Slovak Excel code page. */
 export function decodeImportBuffer(buffer: Buffer): { text: string; encoding: ImportEncoding } {
-  if (buffer.subarray(0, 2).toString('latin1') === 'PK' || buffer.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]))) {
+  if (
+    buffer.subarray(0, 2).toString('latin1') === 'PK' ||
+    buffer.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]))
+  ) {
     throw new AppError(400, 'Súbor je zošit Excel (.xlsx/.xls). Uložte ho ako CSV a nahrajte znova.');
   }
   const decode = (encoding: ImportEncoding, fatal = false) => new TextDecoder(encoding, { fatal }).decode(buffer);

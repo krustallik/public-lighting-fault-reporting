@@ -2,10 +2,7 @@
 import { StrictMode, useEffect } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  useMapEntryGeolocation,
-  type MapEntryGeolocationState,
-} from '@/hooks/useMapEntryGeolocation';
+import { useMapEntryGeolocation, type MapEntryGeolocationState } from '@/hooks/useMapEntryGeolocation';
 
 type SuccessCallback = PositionCallback;
 type ErrorCallback = PositionErrorCallback;
@@ -24,15 +21,24 @@ const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissi
 function setPermission(state: PermissionState | 'missing' | 'rejects') {
   Object.defineProperty(navigator, 'permissions', {
     configurable: true,
-    value: state === 'missing' ? undefined : {
-      query: vi.fn(() => (state === 'rejects'
-        ? Promise.reject(new Error('Synthetic permissions failure'))
-        : Promise.resolve({ state }))),
-    },
+    value:
+      state === 'missing'
+        ? undefined
+        : {
+            query: vi.fn(() =>
+              state === 'rejects'
+                ? Promise.reject(new Error('Synthetic permissions failure'))
+                : Promise.resolve({ state }),
+            ),
+          },
   });
 }
 
-function Harness({ onState }: { onState: (state: MapEntryGeolocationState & { requestPosition: () => void }) => void }) {
+function Harness({
+  onState,
+}: {
+  onState: (state: MapEntryGeolocationState & { requestPosition: () => void }) => void;
+}) {
   const state = useMapEntryGeolocation();
   useEffect(() => onState(state), [onState, state]);
   return <output aria-label="Geolocation status">{state.status}</output>;
@@ -82,33 +88,56 @@ describe('useMapEntryGeolocation', () => {
       setPermission(permission);
       let success: SuccessCallback | undefined;
       let ask: (() => void) | undefined;
-      const getCurrentPosition = vi.fn((onSuccess: SuccessCallback) => { success = onSuccess; });
+      const getCurrentPosition = vi.fn((onSuccess: SuccessCallback) => {
+        success = onSuccess;
+      });
       setGeolocation({ getCurrentPosition } as unknown as Geolocation);
-      render(<Harness onState={(state) => { ask = state.requestPosition; }} />);
+      render(
+        <Harness
+          onState={(state) => {
+            ask = state.requestPosition;
+          }}
+        />,
+      );
 
-      await act(async () => { vi.runOnlyPendingTimers(); });
+      await act(async () => {
+        vi.runOnlyPendingTimers();
+      });
       expect(screen.getByLabelText('Geolocation status').textContent).toBe('idle');
       expect(getCurrentPosition).not.toHaveBeenCalled();
 
-      await act(async () => { ask?.(); });
+      await act(async () => {
+        ask?.();
+      });
       expect(getCurrentPosition).toHaveBeenCalledTimes(1);
       await act(async () => success?.(position()));
       expect(screen.getByLabelText('Geolocation status').textContent).toBe('available');
-    }
+    },
   );
 
   it('does not ask for the position when the permission answer arrives after unmounting', async () => {
     let answer: ((value: { state: PermissionState }) => void) | undefined;
     Object.defineProperty(navigator, 'permissions', {
       configurable: true,
-      value: { query: vi.fn(() => new Promise((resolve) => { answer = resolve; })) },
+      value: {
+        query: vi.fn(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        ),
+      },
     });
     const getCurrentPosition = vi.fn();
     setGeolocation({ getCurrentPosition } as unknown as Geolocation);
     const view = render(<Harness onState={vi.fn()} />);
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
     view.unmount();
-    await act(async () => { answer?.({ state: 'granted' }); });
+    await act(async () => {
+      answer?.({ state: 'granted' });
+    });
     expect(getCurrentPosition).not.toHaveBeenCalled();
   });
 
@@ -120,15 +149,21 @@ describe('useMapEntryGeolocation', () => {
     setGeolocation({ getCurrentPosition } as unknown as Geolocation);
     const onState = vi.fn();
 
-    render(<StrictMode><Harness onState={onState} /></StrictMode>);
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    render(
+      <StrictMode>
+        <Harness onState={onState} />
+      </StrictMode>,
+    );
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
 
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
-    expect(getCurrentPosition).toHaveBeenCalledWith(
-      expect.any(Function),
-      expect.any(Function),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 10_000 }
-    );
+    expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 10_000,
+    });
 
     await act(async () => success?.(position()));
     expect(screen.getByLabelText('Geolocation status').textContent).toBe('available');
@@ -151,7 +186,9 @@ describe('useMapEntryGeolocation', () => {
     const onState = vi.fn();
     render(<Harness onState={onState} />);
 
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
 
     expect(screen.getByLabelText('Geolocation status').textContent).toBe(expectedStatus);
   });
@@ -172,11 +209,15 @@ describe('useMapEntryGeolocation', () => {
     });
     render(<Harness onState={onState} />);
 
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
     expect(screen.getByLabelText('Geolocation status').textContent).toBe('timeout');
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
 
-    await act(async () => { retry?.(); });
+    await act(async () => {
+      retry?.();
+    });
     expect(screen.getByLabelText('Geolocation status').textContent).toBe('requesting');
     expect(getCurrentPosition).toHaveBeenCalledTimes(2);
     await act(async () => success?.(position(48.72, 21.27)));
@@ -189,26 +230,38 @@ describe('useMapEntryGeolocation', () => {
     setGeolocation(undefined);
     const onState = vi.fn();
     const view = render(<Harness onState={onState} />);
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
     expect(screen.getByLabelText('Geolocation status').textContent).toBe('unsupported');
 
     view.unmount();
     let success: SuccessCallback | undefined;
-    setGeolocation({ getCurrentPosition: vi.fn((callback: SuccessCallback) => { success = callback; }) } as unknown as Geolocation);
+    setGeolocation({
+      getCurrentPosition: vi.fn((callback: SuccessCallback) => {
+        success = callback;
+      }),
+    } as unknown as Geolocation);
     render(<Harness onState={onState} />);
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
     await act(async () => success?.(position(91, 21.25)));
     expect(screen.getByLabelText('Geolocation status').textContent).toBe('unavailable');
   });
 
   it('falls back when the browser geolocation call throws synchronously', async () => {
     setGeolocation({
-      getCurrentPosition: vi.fn(() => { throw new Error('Synthetic insecure-context failure'); }),
+      getCurrentPosition: vi.fn(() => {
+        throw new Error('Synthetic insecure-context failure');
+      }),
     } as unknown as Geolocation);
     const onState = vi.fn();
     render(<Harness onState={onState} />);
 
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
 
     expect(screen.getByLabelText('Geolocation status').textContent).toBe('unavailable');
     expect(onState.mock.calls.at(-1)?.[0].position).toBeNull();
@@ -216,11 +269,15 @@ describe('useMapEntryGeolocation', () => {
 
   it('ignores a late success callback after the map owner has unmounted', async () => {
     let success: SuccessCallback | undefined;
-    const getCurrentPosition = vi.fn((callback: SuccessCallback) => { success = callback; });
+    const getCurrentPosition = vi.fn((callback: SuccessCallback) => {
+      success = callback;
+    });
     setGeolocation({ getCurrentPosition } as unknown as Geolocation);
     const onState = vi.fn();
     const view = render(<Harness onState={onState} />);
-    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
     const callsBeforeUnmount = onState.mock.calls.length;
 
     view.unmount();

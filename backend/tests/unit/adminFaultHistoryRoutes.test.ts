@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/db/pool.js', () => ({ pool: {} }));
-vi.mock('../../src/services/faultReportHistory.service.js', () => ({
+vi.mock('../../src/services/faultHistory/faultHistoryStore.js', () => ({
   PostgresFaultHistoryStore: class {
     listHistory = mocks.listHistory;
   },
@@ -38,7 +38,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (server?.listening) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  if (server?.listening)
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
 });
 
 beforeEach(() => {
@@ -68,8 +69,12 @@ describe('admin report history routes', () => {
     const pageResponse = await get('/history?page=3&limit=10');
     expect(pageResponse.status).toBe(200);
     expect(mocks.listHistory).toHaveBeenNthCalledWith(1, { limit: 10, offset: 20 });
-    expect((await pageResponse.json() as { data: { pagination: unknown } }).data.pagination)
-      .toEqual({ page: 3, limit: 10, total: 26, totalPages: 3 });
+    expect(((await pageResponse.json()) as { data: { pagination: unknown } }).data.pagination).toEqual({
+      page: 3,
+      limit: 10,
+      total: 26,
+      totalPages: 3,
+    });
 
     const offsetResponse = await get('/history?offset=20&limit=10');
     expect(offsetResponse.status).toBe(200);

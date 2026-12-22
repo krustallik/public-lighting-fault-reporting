@@ -2,6 +2,12 @@ export interface AdminUser {
   id: number;
   username: string;
   fullName: string | null;
+  /** The first administrator, who manages the accounts of the others. */
+  isMain: boolean;
+}
+
+export interface AdminAccount extends AdminUser {
+  createdAt: string;
 }
 
 /** A lamp is its city pole ID and coordinates; nothing else is stored. */
@@ -60,7 +66,7 @@ export interface InventoryAuditLog {
   created_at: string;
 }
 
-export interface ImportRowResult {
+interface ImportRowResult {
   rowIndex: number;
   inventoryNumber: string;
   action: 'create' | 'update' | 'unchanged' | 'skip' | 'error';
@@ -109,8 +115,8 @@ export interface ImportConfirmResult {
 
 export interface EmailVerificationSetting {
   enabled: boolean;
-  /** Without a Resend API key on the server the switch can only be turned off. */
-  resendConfigured: boolean;
+  /** Without a mail server set on the server the switch can only be turned off. */
+  mailConfigured: boolean;
 }
 
 export interface AusemioForwardingSetting {
@@ -125,7 +131,8 @@ export interface AdminActivityLog {
   action: string;
   entity_type: string | null;
   entity_id: number | null;
-  details: Record<string, unknown> | null;
+  /** The user name, when the entry is about an account. */
+  entity_name: string | null;
   created_at: string;
   admin_username: string | null;
 }

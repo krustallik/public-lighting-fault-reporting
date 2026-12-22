@@ -3,7 +3,7 @@ import { config } from '../config/index.js';
 
 const { Pool } = pg;
 
-export function createPool(settings: {
+function createPool(settings: {
   host: string;
   port: number;
   database: string;

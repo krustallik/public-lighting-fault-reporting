@@ -7,7 +7,8 @@ import { AusemioForwardingCard } from '@admin/components/AusemioForwardingCard/A
 import { AdminLayout } from '@admin/components/AdminLayout/AdminLayout';
 
 const { getAusemioForwardingSetting, setAusemioForwardingSetting } = vi.hoisted(() => ({
-  getAusemioForwardingSetting: vi.fn(), setAusemioForwardingSetting: vi.fn(),
+  getAusemioForwardingSetting: vi.fn(),
+  setAusemioForwardingSetting: vi.fn(),
 }));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: { getAusemioForwardingSetting, setAusemioForwardingSetting } }));
 vi.mock('@admin/context/AdminAuthContext', () => ({ useAdminAuth: () => ({ admin: null, logout: vi.fn() }) }));
@@ -15,8 +16,13 @@ vi.mock('@admin/context/AdminAuthContext', () => ({ useAdminAuth: () => ({ admin
 const target = 'https://city.test/public_issues';
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
-beforeEach(() => { getAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: true, target }); });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => {
+  getAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: true, target });
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 describe('AusemioForwardingCard', () => {
   it('turns on only after the explanation and the typed word', async () => {
@@ -53,7 +59,9 @@ describe('AusemioForwardingCard', () => {
   it('cannot be started on a server without the permission', async () => {
     getAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: false, target });
     render(<AusemioForwardingCard />);
-    expect(((await screen.findByRole('button', { name: 'Zapnúť odosielanie…' })) as HTMLButtonElement).disabled).toBe(true);
+    expect(((await screen.findByRole('button', { name: 'Zapnúť odosielanie…' })) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(screen.getByText('Zapnúť sa dá až vtedy, keď to povolí správca servera.')).toBeTruthy();
   });
 
@@ -79,7 +87,12 @@ describe('AusemioForwardingCard', () => {
     getAusemioForwardingSetting.mockResolvedValue({ enabled: true, allowed: true, target });
     setAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: true, target });
     const user = userEvent.setup();
-    render(<MemoryRouter><AdminLayout /><AusemioForwardingCard /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <AdminLayout />
+        <AusemioForwardingCard />
+      </MemoryRouter>,
+    );
     expect(await screen.findByText('Odosielanie do AUSEMIO je zapnuté.')).toBeTruthy();
     await user.click(await screen.findByRole('button', { name: 'Vypnúť odosielanie' }));
     expect(setAusemioForwardingSetting).toHaveBeenCalledWith(false, undefined);

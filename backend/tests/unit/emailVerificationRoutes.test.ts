@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { EmailVerificationService } from '../../src/services/emailVerification.service.js';
+import type { EmailVerificationService } from '../../src/services/emailVerification/emailVerification.service.js';
 import { createEmailVerificationRouter } from '../../src/routes/emailVerification.routes.js';
 
 let server: Server | undefined;
@@ -11,11 +11,14 @@ let baseUrl = '';
 
 async function startRouter(
   service?: EmailVerificationService,
-  enabled: boolean | (() => Promise<boolean>) = true
+  enabled: boolean | (() => Promise<boolean>) = true,
 ): Promise<void> {
   const app = express();
   app.use(express.json());
-  app.use('/reports', createEmailVerificationRouter(typeof enabled === 'function' ? enabled : async () => enabled, service));
+  app.use(
+    '/reports',
+    createEmailVerificationRouter(typeof enabled === 'function' ? enabled : async () => enabled, service),
+  );
   server = createServer(app);
   await new Promise<void>((resolve, reject) => {
     server?.once('error', reject);
@@ -25,7 +28,8 @@ async function startRouter(
 }
 
 async function stopRouter(): Promise<void> {
-  if (server?.listening) await new Promise<void>((resolve, reject) => server?.close((error) => error ? reject(error) : resolve()));
+  if (server?.listening)
+    await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
   server = undefined;
 }
 
@@ -39,19 +43,27 @@ function fakeService() {
       expiresInSeconds: 600,
       retryAfterSeconds: 60,
     })),
-    verifyCode: vi.fn(async () => ({ status: 'verified' as const, verificationToken: 'v'.repeat(43), expiresInSeconds: 600 })),
+    verifyCode: vi.fn(async () => ({
+      status: 'verified' as const,
+      verificationToken: 'v'.repeat(43),
+      expiresInSeconds: 600,
+    })),
   };
 }
 
 async function request(payload: unknown): Promise<Response> {
   return fetch(`${baseUrl}/reports/email-verification/request`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 
 async function verify(payload: unknown): Promise<Response> {
   return fetch(`${baseUrl}/reports/email-verification/verify`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 
@@ -60,14 +72,17 @@ describe('email verification HTTP request contract', () => {
     await startRouter(undefined, false);
     expect(await (await fetch(`${baseUrl}/reports/email-verification/status`)).json()).toEqual({ enabled: false });
     expect(await request({ email: 'resident@example.test', locale: 'en' })).toMatchObject({ status: 404 });
-    expect(await verify({ intentId: randomUUID(), email: 'resident@example.test', code: '123456' })).toMatchObject({ status: 404 });
+    expect(await verify({ intentId: randomUUID(), email: 'resident@example.test', code: '123456' })).toMatchObject({
+      status: 404,
+    });
   });
 
   it('follows the live flag per request: flipping it needs no restart and never leaves a stale answer', async () => {
     let enabled = false;
     const service = fakeService();
     await startRouter(service as unknown as EmailVerificationService, async () => enabled);
-    const status = async () => (await (await fetch(`${baseUrl}/reports/email-verification/status`)).json()) as { enabled: boolean };
+    const status = async () =>
+      (await (await fetch(`${baseUrl}/reports/email-verification/status`)).json()) as { enabled: boolean };
 
     expect(await status()).toEqual({ enabled: false });
     expect((await request({ email: 'resident@example.test', locale: 'en' })).status).toBe(404);
@@ -84,7 +99,9 @@ describe('email verification HTTP request contract', () => {
     expect(await (await fetch(`${baseUrl}/reports/email-verification/status`)).json()).toEqual({ enabled: false });
     await stopRouter();
 
-    await startRouter(fakeService() as unknown as EmailVerificationService, async () => { throw new Error('db down'); });
+    await startRouter(fakeService() as unknown as EmailVerificationService, async () => {
+      throw new Error('db down');
+    });
     expect((await fetch(`${baseUrl}/reports/email-verification/status`)).status).toBe(503);
     const failed = await request({ email: 'resident@example.test', locale: 'en' });
     expect(failed.status).toBe(503);
@@ -111,7 +128,9 @@ describe('email verification HTTP request contract', () => {
     expect(success.headers.get('cache-control')).toBe('no-store');
     expect(payload).toMatchObject({ success: true, expiresInSeconds: 600, retryAfterSeconds: 60 });
     expect(service.requestCode).toHaveBeenCalledWith({
-      email: 'resident@example.test', locale: 'sk', ipAddress: '127.0.0.1',
+      email: 'resident@example.test',
+      locale: 'sk',
+      ipAddress: '127.0.0.1',
     });
   });
 
@@ -138,8 +157,10 @@ describe('email verification HTTP request contract', () => {
     const service = fakeService();
     service.requestCode.mockRejectedValueOnce(new Error('synthetic provider/database failure'));
     await startRouter(service as unknown as EmailVerificationService);
-    expect(await (await request({ email: 'resident@example.test', locale: 'en' })).json())
-      .toEqual({ success: false, error: { code: 'EMAIL_VERIFICATION_UNAVAILABLE' } });
+    expect(await (await request({ email: 'resident@example.test', locale: 'en' })).json()).toEqual({
+      success: false,
+      error: { code: 'EMAIL_VERIFICATION_UNAVAILABLE' },
+    });
   });
 
   it('validates verify payloads, returns a capability, and maps every store outcome', async () => {
@@ -159,7 +180,11 @@ describe('email verification HTTP request contract', () => {
     const success = await verify({ intentId, email: 'resident@example.test', code: '012345' });
     expect(success.status).toBe(200);
     expect(success.headers.get('cache-control')).toBe('no-store');
-    expect(await success.json()).toMatchObject({ success: true, verificationToken: 'v'.repeat(43), expiresInSeconds: 600 });
+    expect(await success.json()).toMatchObject({
+      success: true,
+      verificationToken: 'v'.repeat(43),
+      expiresInSeconds: 600,
+    });
   });
 
   it.each([
@@ -184,7 +209,8 @@ describe('email verification HTTP request contract', () => {
     const service = fakeService();
     service.verifyCode.mockRejectedValueOnce(new Error('synthetic database failure'));
     await startRouter(service as unknown as EmailVerificationService);
-    expect(await (await verify({ intentId: randomUUID(), email: 'resident@example.test', code: '123456' })).json())
-      .toEqual({ success: false, error: { code: 'EMAIL_VERIFICATION_UNAVAILABLE' } });
+    expect(
+      await (await verify({ intentId: randomUUID(), email: 'resident@example.test', code: '123456' })).json(),
+    ).toEqual({ success: false, error: { code: 'EMAIL_VERIFICATION_UNAVAILABLE' } });
   });
 });

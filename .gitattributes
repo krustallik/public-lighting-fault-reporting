@@ -1,5 +1,2 @@
-backend/src/data/service-area/kosice-city.geojson text eol=lf
-backend/src/data/service-area/kosice-city.manifest.json text eol=lf
-backend/src/data/service-area/source/kosice-okres-802-805.epsg8353.json text eol=lf
-*.sh text eol=lf
-.env.production.example text eol=lf
+# The same line endings on every computer; shell scripts and SQL checksums depend on them.
+* text=auto eol=lf

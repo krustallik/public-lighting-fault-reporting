@@ -5,17 +5,27 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminStreetLightDetailPage } from '@admin/pages/AdminStreetLightDetailPage/AdminStreetLightDetailPage';
 
-const { api } = vi.hoisted(() => ({ api: {
-  getStreetLight: vi.fn(), deleteStreetLight: vi.fn(),
-} }));
+const { api } = vi.hoisted(() => ({
+  api: {
+    getStreetLight: vi.fn(),
+    deleteStreetLight: vi.fn(),
+  },
+}));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
 const light = {
-  id: 19, inventory_number: 'SYN-LP-19',
-  latitude: '48.7164', longitude: '21.2611',
-  created_at: '2026-10-01T10:00:00.000Z', updated_at: '2026-10-01T10:00:00.000Z',
+  id: 19,
+  inventory_number: 'SYN-LP-19',
+  latitude: '48.7164',
+  longitude: '21.2611',
+  created_at: '2026-10-01T10:00:00.000Z',
+  updated_at: '2026-10-01T10:00:00.000Z',
 };
 
 function LocationProbe() {
@@ -23,15 +33,15 @@ function LocationProbe() {
   return <output aria-label="Aktuálna URL">{location.pathname}</output>;
 }
 
-function renderDetail(path = '/panel-svietidla/street-lights/19') {
+function renderDetail(path = '/street-lights/19') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
       <Routes>
-        <Route path="/panel-svietidla/street-lights" element={<p>Zoznam svetelných bodov</p>} />
-        <Route path="/panel-svietidla/street-lights/:id" element={<AdminStreetLightDetailPage />} />
+        <Route path="/street-lights" element={<p>Zoznam svetelných bodov</p>} />
+        <Route path="/street-lights/:id" element={<AdminStreetLightDetailPage />} />
       </Routes>
-    </MemoryRouter>
+    </MemoryRouter>,
   );
 }
 

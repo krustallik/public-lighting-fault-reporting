@@ -4,10 +4,9 @@ import {
   buildAutomaticFaultNotes,
   buildOperatorAdditionalInfo,
   FAULT_RECURRENCE_THRESHOLDS,
-  FaultHistoryInputError,
-  PostgresFaultHistoryStore,
-  type FaultHistorySubmissionInput,
-} from '../../src/services/faultReportHistory.service.js';
+} from '../../src/services/faultHistory/automaticNotes.js';
+import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
+import { FaultHistoryInputError, type FaultHistorySubmissionInput } from '../../src/services/faultHistory/types.js';
 
 const anchor = new Date('2026-10-26T12:00:00.000Z');
 const inventoryTarget = { kind: 'light-point' as const, lightPointId: 42 };
@@ -21,86 +20,184 @@ function validationStore() {
 describe('privacy-safe operator recurrence notes', () => {
   it('uses the owner-approved inclusive count thresholds and combines overlapping windows once', () => {
     expect(FAULT_RECURRENCE_THRESHOLDS).toEqual({
-      recentDays: 3, recentMinimum: 2, recurringDays: 30, recurringMinimum: 5, previousDays: 7,
+      recentDays: 3,
+      recentMinimum: 2,
+      recurringDays: 30,
+      recurringMinimum: 5,
+      previousDays: 7,
     });
-    expect(buildAutomaticFaultNotes({
-      recentCount: 2, recurringCount: 5, latestPreviousAt: new Date('2026-10-25T12:00:00Z'),
-    }, anchor, inventoryTarget)).toEqual([
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 2,
+          recurringCount: 5,
+          latestPreviousAt: new Date('2026-10-25T12:00:00Z'),
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([
       'Opakované hlásenia na evidovanom svietidle #42: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.',
     ]);
   });
 
   it('omits the recent-count clause below its threshold in a recurring note', () => {
-    expect(buildAutomaticFaultNotes({
-      recentCount: 1, recurringCount: 5, latestPreviousAt: null,
-    }, anchor, inventoryTarget)).toEqual([
-      'Opakované hlásenia na evidovanom svietidle #42: 5 predchádzajúcich hlásení za posledných 30 dní.',
-    ]);
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 1,
+          recurringCount: 5,
+          latestPreviousAt: null,
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual(['Opakované hlásenia na evidovanom svietidle #42: 5 predchádzajúcich hlásení za posledných 30 dní.']);
   });
 
   it('adds a recent-window note at two previous reports and no note below threshold', () => {
-    expect(buildAutomaticFaultNotes({ recentCount: 2, recurringCount: 2, latestPreviousAt: null }, anchor, inventoryTarget))
-      .toEqual(['2 predchádzajúce hlásenia na evidovanom svietidle #42 za posledné 3 dni.']);
-    expect(buildAutomaticFaultNotes({ recentCount: 1, recurringCount: 4, latestPreviousAt: null }, anchor, inventoryTarget))
-      .toEqual([]);
+    expect(
+      buildAutomaticFaultNotes({ recentCount: 2, recurringCount: 2, latestPreviousAt: null }, anchor, inventoryTarget),
+    ).toEqual(['2 predchádzajúce hlásenia na evidovanom svietidle #42 za posledné 3 dni.']);
+    expect(
+      buildAutomaticFaultNotes({ recentCount: 1, recurringCount: 4, latestPreviousAt: null }, anchor, inventoryTarget),
+    ).toEqual([]);
   });
 
   it('reports a previous event within seven days only when count notes do not already cover it', () => {
-    expect(buildAutomaticFaultNotes({
-      recentCount: 1, recurringCount: 1, latestPreviousAt: new Date('2026-10-20T10:15:00.000Z'),
-    }, anchor, inventoryTarget)).toEqual([
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 1,
+          recurringCount: 1,
+          latestPreviousAt: new Date('2026-10-20T10:15:00.000Z'),
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([
       'Posledné predchádzajúce hlásenie na evidovanom svietidle #42: 20. 10. 2026, 12:15:00 (Europe/Bratislava).',
     ]);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 1, recurringCount: 1, latestPreviousAt: new Date('2026-10-18T11:59:59.999Z'),
-    }, anchor, inventoryTarget)).toEqual([]);
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 1,
+          recurringCount: 1,
+          latestPreviousAt: new Date('2026-10-18T11:59:59.999Z'),
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([]);
   });
 
   it('honors the database evaluated rolling seven-day boundary', () => {
     const exactBoundary = new Date(anchor.getTime() - 7 * 24 * 60 * 60 * 1000);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0, latestPreviousAt: exactBoundary,
-      latestPreviousWithinDays: true,
-    }, anchor, inventoryTarget)).toEqual([
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: exactBoundary,
+          latestPreviousWithinDays: true,
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([
       'Posledné predchádzajúce hlásenie na evidovanom svietidle #42: 19. 10. 2026, 14:00:00 (Europe/Bratislava).',
     ]);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0, latestPreviousAt: new Date(exactBoundary.getTime() - 1),
-      latestPreviousWithinDays: false,
-    }, anchor, inventoryTarget)).toEqual([]);
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: new Date(exactBoundary.getTime() - 1),
+          latestPreviousWithinDays: false,
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([]);
   });
 
   it('formats a PostgreSQL string timestamp in the operator timezone', () => {
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0, latestPreviousAt: '2026-10-26T10:15:00.000Z',
-    }, anchor, inventoryTarget)).toEqual([
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: '2026-10-26T10:15:00.000Z',
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([
       'Posledné predchádzajúce hlásenie na evidovanom svietidle #42: 26. 10. 2026, 11:15:00 (Europe/Bratislava).',
     ]);
   });
 
   it('uses inclusive fallback seven-day boundaries and excludes future timestamps', () => {
     const exactBoundary = new Date(anchor.getTime() - 7 * 24 * 60 * 60 * 1000);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0, latestPreviousAt: anchor,
-    }, anchor, inventoryTarget)).toEqual([
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: anchor,
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([
       'Posledné predchádzajúce hlásenie na evidovanom svietidle #42: 26. 10. 2026, 13:00:00 (Europe/Bratislava).',
     ]);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0, latestPreviousAt: exactBoundary,
-    }, anchor, inventoryTarget)).toEqual([
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: exactBoundary,
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([
       'Posledné predchádzajúce hlásenie na evidovanom svietidle #42: 19. 10. 2026, 14:00:00 (Europe/Bratislava).',
     ]);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0,
-      latestPreviousAt: new Date(exactBoundary.getTime() - 1),
-    }, anchor, inventoryTarget)).toEqual([]);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0,
-      latestPreviousAt: new Date(anchor.getTime() + 1),
-    }, anchor, inventoryTarget)).toEqual([]);
-    expect(buildAutomaticFaultNotes({
-      recentCount: 0, recurringCount: 0, latestPreviousAt: null,
-    }, new Date('1970-01-03T00:00:00.000Z'), inventoryTarget)).toEqual([]);
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: new Date(exactBoundary.getTime() - 1),
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([]);
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: new Date(anchor.getTime() + 1),
+        },
+        anchor,
+        inventoryTarget,
+      ),
+    ).toEqual([]);
+    expect(
+      buildAutomaticFaultNotes(
+        {
+          recentCount: 0,
+          recurringCount: 0,
+          latestPreviousAt: null,
+        },
+        new Date('1970-01-03T00:00:00.000Z'),
+        inventoryTarget,
+      ),
+    ).toEqual([]);
   });
 
   it('keeps original description unchanged and appends only operator notes in memory', () => {
@@ -110,8 +207,9 @@ describe('privacy-safe operator recurrence notes', () => {
     expect(composed.startsWith(original)).toBe(true);
     expect(buildOperatorAdditionalInfo('  ', [])).toBe('');
     expect(buildOperatorAdditionalInfo(undefined, [])).toBe('');
-    expect(buildOperatorAdditionalInfo(undefined, ['First fact.', 'Second fact.']))
-      .toBe('Automatické poznámky pre operátora: First fact. Second fact.');
+    expect(buildOperatorAdditionalInfo(undefined, ['First fact.', 'Second fact.'])).toBe(
+      'Automatické poznámky pre operátora: First fact. Second fact.',
+    );
   });
 
   it('emits no automatic notes for an unspecified target', () => {

@@ -14,7 +14,10 @@ interface ExportRow {
 const CHUNK_ROWS = 250;
 const WRITE_CHARS = 8_192;
 const CSV_HEADER = 'inventory_number,latitude,longitude\r\n';
-type ExportResponse = Pick<ServerResponse, 'statusCode' | 'setHeader' | 'write' | 'once' | 'off' | 'destroyed' | 'writableEnded' | 'socket' | 'end' | 'destroy'>;
+type ExportResponse = Pick<
+  ServerResponse,
+  'statusCode' | 'setHeader' | 'write' | 'once' | 'off' | 'destroyed' | 'writableEnded' | 'socket' | 'end' | 'destroy'
+>;
 
 function buildFilterSql(filters: ListStreetLightsQuery): { where: string; params: unknown[] } {
   return buildStreetLightFilters(filters);
@@ -23,7 +26,8 @@ function buildFilterSql(filters: ListStreetLightsQuery): { where: string; params
 function itemFields(row: ExportRow): Array<[string, string | number | null]> {
   return [
     ['inventory_number', row.inventory_number],
-    ['latitude', Number(row.latitude)], ['longitude', Number(row.longitude)],
+    ['latitude', Number(row.latitude)],
+    ['longitude', Number(row.longitude)],
   ];
 }
 
@@ -31,9 +35,18 @@ async function write(response: ExportResponse, value: string): Promise<void> {
   if (response.destroyed || response.writableEnded) throw new Error('Export client disconnected');
   if (response.write(value)) return;
   await new Promise<void>((resolve, reject) => {
-    const onDrain = () => { cleanup(); resolve(); };
-    const onClose = () => { cleanup(); reject(new Error('Export client disconnected')); };
-    const cleanup = () => { response.off('drain', onDrain); response.off('close', onClose); };
+    const onDrain = () => {
+      cleanup();
+      resolve();
+    };
+    const onClose = () => {
+      cleanup();
+      reject(new Error('Export client disconnected'));
+    };
+    const cleanup = () => {
+      response.off('drain', onDrain);
+      response.off('close', onClose);
+    };
     response.once('drain', onDrain);
     response.once('close', onClose);
   });
@@ -95,7 +108,7 @@ function clientDisconnected(response: ExportResponse): boolean {
 export async function streamStreetLightsExport(
   format: ExportFormat,
   filters: ListStreetLightsQuery,
-  response: ExportResponse
+  response: ExportResponse,
 ): Promise<void> {
   const { where, params } = buildFilterSql(filters);
   const client: PoolClient = await pool.connect();
@@ -114,14 +127,24 @@ export async function streamStreetLightsExport(
                 ST_Y(geom)::double precision AS latitude
            FROM light_points ${where} ${after}
           ORDER BY inventory_number COLLATE "C" LIMIT ${CHUNK_ROWS}`,
-        pageParams
+        pageParams,
       );
       return result.rows;
     };
     let chunk = await readChunk(null);
     response.statusCode = 200;
-    response.setHeader('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : format === 'geojson' ? 'application/geo+json; charset=utf-8' : 'application/json; charset=utf-8');
-    response.setHeader('Content-Disposition', `attachment; filename="street-lights-${new Date().toISOString().slice(0, 10)}.${format}"`);
+    response.setHeader(
+      'Content-Type',
+      format === 'csv'
+        ? 'text/csv; charset=utf-8'
+        : format === 'geojson'
+          ? 'application/geo+json; charset=utf-8'
+          : 'application/json; charset=utf-8',
+    );
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename="street-lights-${new Date().toISOString().slice(0, 10)}.${format}"`,
+    );
     started = true;
     if (format === 'csv') await write(response, CSV_HEADER);
     else if (format === 'json') await write(response, '{"schemaVersion":1,"items":[');
@@ -155,14 +178,17 @@ export async function streamStreetLightsExport(
       inTransaction = false;
       return;
     }
-    if (format !== 'csv') await write(response, format === 'json' ? ']}' : ']}');
+    if (format !== 'csv') await write(response, ']}');
     await client.query('COMMIT');
     inTransaction = false;
     response.end();
   } catch (error) {
     if (inTransaction) {
-      try { await client.query('ROLLBACK'); } catch { /* connection may already be gone */ }
-      inTransaction = false;
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        /* connection may already be gone */
+      }
     }
     if (started) response.destroy(error instanceof Error ? error : undefined);
     else throw error;

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": { "entry": ["scripts/quality/*.mjs"] },
+    "backend": {
+      "entry": ["src/scripts/*.ts", "scripts/*.mjs", "tests/e2e-support/*.ts", "tests/**/*.test.ts"]
+    },
+    "frontend": {
+      "entry": ["apps/*/src/main.tsx", "apps/public/src/guide.css", "tests/**/*.{test,spec}.{ts,tsx}", "scripts/*.ts"]
+    }
+  }
+}

@@ -16,9 +16,29 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: '24.22.2'
+  NODE_VERSION: '24.24.0'
 
 jobs:
+  # Style, unused code, files that grew too large, and secrets.
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      # The checks follow the types and the imports into the packages of both applications.
+      - run: npm ci --prefix backend --ignore-scripts
+      - run: npm ci --prefix frontend --ignore-scripts
+      - run: npm run check
+      - run: scripts/quality/find-secrets.sh
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,25 +65,21 @@ jobs:
     env:
       DB_HOST: 127.0.0.1
       DB_PORT: '5432'
-      DB_NAME: p3_ci_test
+      DB_NAME: lighting_test
       DB_USER: ci_test
       DB_PASSWORD: ci_test
-      # The PostgreSQL suites skip themselves without these.
-      P2C_POSTGRES_INTEGRATION: 'true'
-      P3_POSTGRES_INTEGRATION: 'true'
-      PRODUCTION_FOUNDATION_POSTGRES: 'true'
-      P5_E2E_ALLOW_DB_RESET: 'true'
-      EMAIL_VERIFICATION_TEST_DATABASE_URL: postgresql://ci_test:ci_test@127.0.0.1:5432/p5_e2e_email_otp
+      # The database suites skip themselves without this.
+      DATABASE_TESTS: 'true'
     services:
       postgis: &postgis
-        image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+        image: postgis/postgis:16-3.6@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201
         env:
-          POSTGRES_DB: p3_ci_test
+          POSTGRES_DB: lighting_test
           POSTGRES_USER: ci_test
           POSTGRES_PASSWORD: ci_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U ci_test -d p3_ci_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci_test -d lighting_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,10 +90,10 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run typecheck:tests
-      - name: Prepare the test databases
+      - name: Prepare the test database
         run: |
           export PGPASSWORD="$DB_PASSWORD"
-          psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm' -c 'CREATE DATABASE p5_e2e_email_otp'
+          psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
           npm run db:migrate
       - run: npm test
 
@@ -121,7 +137,7 @@ jobs:
 
   deploy:
     if: github.event_name == 'push' && vars.DEPLOY_HOST != ''
-    needs: [frontend, backend, browser, release]
+    needs: [quality, frontend, backend, browser, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production

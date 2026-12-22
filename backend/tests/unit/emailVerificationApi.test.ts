@@ -4,9 +4,18 @@ import express from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createEmailVerificationRouter } from '../../src/routes/emailVerification.routes.js';
-import type { EmailVerificationService } from '../../src/services/emailVerification.service.js';
-import { EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS, digestMatches } from '../../src/services/emailVerificationCrypto.js';
-import type { EmailVerificationProvider, VerificationEmail } from '../../src/services/emailVerificationProvider.js';
+import type { EmailVerificationService } from '../../src/services/emailVerification/emailVerification.service.js';
+import {
+  EMAIL_OTP_MAX_ATTEMPTS,
+  EMAIL_OTP_MAX_SENDS,
+  EMAIL_OTP_RESEND_COOLDOWN_SECONDS,
+  EMAIL_OTP_TTL_SECONDS,
+  digestMatches,
+} from '../../src/services/emailVerification/emailVerificationCrypto.js';
+import type {
+  EmailVerificationProvider,
+  VerificationEmail,
+} from '../../src/services/emailVerification/emailVerificationProvider.js';
 import type {
   CreateChallengeResult,
   EmailVerificationStore,
@@ -14,18 +23,19 @@ import type {
   ResendChallengeResult,
   VerifyChallengeInput,
   VerifyChallengeResult,
-} from '../../src/services/emailVerificationStore.js';
-import type { FaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+} from '../../src/services/emailVerification/types.js';
+import type { FaultHistoryStore } from '../../src/services/faultHistory/types.js';
 import type { PoolClient } from 'pg';
 import type { AppSettingsService } from '../../src/services/appSettings.service.js';
 
-const testKey = Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 37 + 19) % 255) + 1)).toString('base64url');
+const testKey = Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 37 + 19) % 255) + 1)).toString(
+  'base64url',
+);
 const env: Record<string, string> = {
   NODE_ENV: 'test',
-  LOCAL_TEST_SUBMIT_ENABLED: 'true',
   EMAIL_VERIFICATION_ENABLED: 'true',
-  RESEND_API_KEY: 'synthetic-resend-key',
-  RESEND_FROM_EMAIL: 'lighting@example.test',
+  SMTP_HOST: 'never-used.invalid',
+  MAIL_FROM: 'lighting@example.test',
   JWT_SECRET: testKey,
 };
 
@@ -54,9 +64,7 @@ class MemoryEmailVerificationStore implements EmailVerificationStore {
       return 0;
     }
     existing.attempts += 1;
-    return existing.attempts <= max
-      ? 0
-      : Math.max(1, Math.ceil((existing.startedAt + 60 * 60 * 1000 - now) / 1000));
+    return existing.attempts <= max ? 0 : Math.max(1, Math.ceil((existing.startedAt + 60 * 60 * 1000 - now) / 1000));
   }
 
   private consumeSendRate(challenge: NewEmailChallenge): number {
@@ -132,9 +140,15 @@ class MemoryEmailVerificationStore implements EmailVerificationStore {
 
   async consumeVerification(intentId: string, emailDigest: Buffer, tokenDigest: Buffer): Promise<boolean> {
     const current = this.challenges.get(intentId);
-    if (!current || current.expiresAt <= Date.now() || current.consumed ||
-      !current.verificationTokenDigest || !digestMatches(current.emailDigest, emailDigest) ||
-      !digestMatches(current.verificationTokenDigest, tokenDigest)) return false;
+    if (
+      !current ||
+      current.expiresAt <= Date.now() ||
+      current.consumed ||
+      !current.verificationTokenDigest ||
+      !digestMatches(current.emailDigest, emailDigest) ||
+      !digestMatches(current.verificationTokenDigest, tokenDigest)
+    )
+      return false;
     current.consumed = true;
     return true;
   }
@@ -142,8 +156,8 @@ class MemoryEmailVerificationStore implements EmailVerificationStore {
   async cleanupExpired(): Promise<void> {
     const retention = 60 * 60 * 1000;
     for (const [intentId, challenge] of this.challenges) {
-      if (challenge.expiresAt < Date.now() - retention ||
-        (challenge.consumed && challenge.expiresAt < Date.now())) this.challenges.delete(intentId);
+      if (challenge.expiresAt < Date.now() - retention || (challenge.consumed && challenge.expiresAt < Date.now()))
+        this.challenges.delete(intentId);
     }
   }
 }
@@ -163,7 +177,9 @@ function memorySettings(enabled: boolean): AppSettingsService {
   let current = enabled;
   return {
     getEmailVerificationEnabled: async () => current,
-    setEmailVerificationEnabled: async (next) => { current = next; },
+    setEmailVerificationEnabled: async (next) => {
+      current = next;
+    },
     getAusemioForwardingEnabled: async () => false,
     setAusemioForwardingEnabled: async () => {},
   };
@@ -171,12 +187,14 @@ function memorySettings(enabled: boolean): AppSettingsService {
 
 const fakeFaultHistory: FaultHistoryStore = {
   async recordSubmission(_input, authorize) {
-    if (authorize && !await authorize({ query: async () => ({ rows: [], rowCount: 1 }) } as unknown as PoolClient)) {
+    if (authorize && !(await authorize({ query: async () => ({ rows: [], rowCount: 1 }) } as unknown as PoolClient))) {
       return { authorized: false };
     }
     return { authorized: true, automaticNotes: [] };
   },
-  async listHistory() { return { items: [], total: 0 }; },
+  async listHistory() {
+    return { items: [], total: 0 };
+  },
 };
 
 let server: Server | undefined;
@@ -189,12 +207,14 @@ async function startServer(): Promise<void> {
   store = new MemoryEmailVerificationStore();
   provider = new FakeEmailProvider();
   settings = memorySettings(true);
-  server = createServer(createApp(env, {
-    emailVerificationStore: store,
-    emailVerificationProvider: provider,
-    faultHistoryStore: fakeFaultHistory,
-    appSettings: settings,
-  }));
+  server = createServer(
+    createApp(env, {
+      emailVerificationStore: store,
+      emailVerificationProvider: provider,
+      faultHistoryStore: fakeFaultHistory,
+      appSettings: settings,
+    }),
+  );
   await new Promise<void>((resolve, reject) => {
     server?.once('error', reject);
     server?.listen(0, '127.0.0.1', resolve);
@@ -205,16 +225,19 @@ async function startServer(): Promise<void> {
 
 async function stopServer(): Promise<void> {
   if (!server?.listening) return;
-  await new Promise<void>((resolve, reject) => server?.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
 }
 
-async function requestCode(email = 'resident@example.test', intentId?: string): Promise<{ intentId: string; code: string }> {
+async function requestCode(
+  email = 'resident@example.test',
+  intentId?: string,
+): Promise<{ intentId: string; code: string }> {
   const response = await fetch(`${baseUrl}/api/reports/email-verification/request`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, locale: 'en', ...(intentId ? { intentId } : {}) }),
   });
-  const body = await response.json() as { intentId?: string; error?: { code?: string } };
+  const body = (await response.json()) as { intentId?: string; error?: { code?: string } };
   if (!response.ok || !body.intentId) throw new Error(`OTP request failed: ${response.status} ${body.error?.code}`);
   return { intentId: body.intentId, code: provider.deliveries.at(-1)?.code ?? '' };
 }
@@ -241,7 +264,7 @@ function submission(email: string, intentId?: string, verificationToken?: string
 }
 
 async function submit(email: string, intentId?: string, token?: string): Promise<Response> {
-  return fetch(`${baseUrl}/api/dev/ausemio-test-submit`, {
+  return fetch(`${baseUrl}/api/reports`, {
     method: 'POST',
     body: submission(email, intentId, token),
   });
@@ -250,13 +273,18 @@ async function submit(email: string, intentId?: string, token?: string): Promise
 beforeEach(startServer);
 afterEach(stopServer);
 
-describe('email verification API and local submission boundary', () => {
+describe('email verification API and the report that uses it', () => {
   it('uses socket IP and then the unknown fallback when request IP metadata is absent', async () => {
     const observedIps: string[] = [];
     const service = {
       async requestCode(input: { ipAddress: string }) {
         observedIps.push(input.ipAddress);
-        return { status: 'sent' as const, intentId: '9b6d92f6-5ad0-4a55-9cb0-7528cb7a13ab', expiresInSeconds: 600, retryAfterSeconds: 60 };
+        return {
+          status: 'sent' as const,
+          intentId: '9b6d92f6-5ad0-4a55-9cb0-7528cb7a13ab',
+          expiresInSeconds: 600,
+          retryAfterSeconds: 60,
+        };
       },
     } as unknown as EmailVerificationService;
     const app = express();
@@ -268,7 +296,10 @@ describe('email verification API and local submission boundary', () => {
       }
       next();
     });
-    app.use('/api/reports', createEmailVerificationRouter(async () => true, service));
+    app.use(
+      '/api/reports',
+      createEmailVerificationRouter(async () => true, service),
+    );
 
     const server = createServer(app);
     await new Promise<void>((resolve, reject) => {
@@ -278,14 +309,15 @@ describe('email verification API and local submission boundary', () => {
     const address = server.address() as AddressInfo;
     try {
       const endpoint = `http://127.0.0.1:${address.port}/api/reports/email-verification/request`;
-      const requestCode = (noRemoteAddress = false) => fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(noRemoteAddress ? { 'x-test-no-remote-address': 'true' } : {}),
-        },
-        body: JSON.stringify({ email: 'resident@example.test', locale: 'en' }),
-      });
+      const requestCode = (noRemoteAddress = false) =>
+        fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(noRemoteAddress ? { 'x-test-no-remote-address': 'true' } : {}),
+          },
+          body: JSON.stringify({ email: 'resident@example.test', locale: 'en' }),
+        });
 
       const socketFallback = await requestCode();
       const unknownFallback = await requestCode(true);
@@ -294,7 +326,7 @@ describe('email verification API and local submission boundary', () => {
       expect(unknownFallback.status).toBe(200);
       expect(observedIps).toEqual(['127.0.0.1', 'unknown']);
     } finally {
-      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     }
   });
 
@@ -310,11 +342,13 @@ describe('email verification API and local submission boundary', () => {
       expect(status.status).toBe(200);
       expect(await status.json()).toEqual({ enabled: true });
     } finally {
-      await new Promise<void>((resolve, reject) => defaultAdaptersServer.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) =>
+        defaultAdaptersServer.close((error) => (error ? reject(error) : resolve())),
+      );
     }
   });
 
-  it('keeps the flag disabled without credentials and does not instantiate or call Resend', async () => {
+  it('keeps the flag disabled without credentials and sends nothing', async () => {
     const disabled = createServer(createApp({ NODE_ENV: 'test' }, { appSettings: memorySettings(false) }));
     await new Promise<void>((resolve, reject) => {
       disabled.once('error', reject);
@@ -326,21 +360,24 @@ describe('email verification API and local submission boundary', () => {
       expect(status.status).toBe(200);
       expect(await status.json()).toEqual({ enabled: false });
       const request = await fetch(`http://127.0.0.1:${address.port}/api/reports/email-verification/request`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
       });
       expect(request.status).toBe(404);
     } finally {
-      await new Promise<void>((resolve, reject) => disabled.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => disabled.close((error) => (error ? reject(error) : resolve())));
     }
   });
 
   it('sends a fake code, binds it to email and intent, requires it at submit, and consumes its capability once', async () => {
     const requested = await requestCode(' Resident@Example.test ');
     expect(requested.code).toMatch(/^\d{6}$/);
-    const startBody = await fetch(`${baseUrl}/api/reports/email-verification/request`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const startBody = (await fetch(`${baseUrl}/api/reports/email-verification/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'resident@example.test', locale: 'en' }),
-    }).then((response) => response.json()) as Record<string, unknown>;
+    }).then((response) => response.json())) as Record<string, unknown>;
     expect(startBody).not.toHaveProperty('code');
     expect(startBody).not.toHaveProperty('otp');
 
@@ -351,7 +388,7 @@ describe('email verification API and local submission boundary', () => {
 
     const verifiedResponse = await verify(requested.intentId, 'RESIDENT@example.test', requested.code);
     expect(verifiedResponse.status).toBe(200);
-    const verified = await verifiedResponse.json() as { verificationToken: string };
+    const verified = (await verifiedResponse.json()) as { verificationToken: string };
     expect(verified.verificationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const challenge = store.challenges.get(requested.intentId);
     expect(challenge).toBeDefined();
@@ -367,18 +404,23 @@ describe('email verification API and local submission boundary', () => {
   it('deletes an undelivered challenge and fails closed when the fake provider errors', async () => {
     provider.fail = true;
     const response = await fetch(`${baseUrl}/api/reports/email-verification/request`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'delivery-failure@example.test', locale: 'sk' }),
     });
     expect(response.status).toBe(503);
     expect(store.challenges.size).toBe(0);
-    expect(await response.json()).toEqual({ success: false, error: { code: 'EMAIL_VERIFICATION_DELIVERY_UNAVAILABLE' } });
+    expect(await response.json()).toEqual({
+      success: false,
+      error: { code: 'EMAIL_VERIFICATION_DELIVERY_UNAVAILABLE' },
+    });
   });
 
   it('enforces resend cooldown, a bounded number of OTP attempts, and per-recipient rate limits', async () => {
     const requested = await requestCode('limits@example.test');
     const resend = await fetch(`${baseUrl}/api/reports/email-verification/request`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'limits@example.test', locale: 'en', intentId: requested.intentId }),
     });
     expect(resend.status).toBe(429);
@@ -393,13 +435,15 @@ describe('email verification API and local submission boundary', () => {
 
     for (let requestIndex = 0; requestIndex < 3; requestIndex += 1) {
       const response = await fetch(`${baseUrl}/api/reports/email-verification/request`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: 'recipient-limit@example.test', locale: 'en' }),
       });
       expect(response.status).toBe(200);
     }
     const limited = await fetch(`${baseUrl}/api/reports/email-verification/request`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'recipient-limit@example.test', locale: 'en' }),
     });
     expect(limited.status).toBe(429);
@@ -412,7 +456,9 @@ describe('email verification API and local submission boundary', () => {
       verify(requested.intentId, 'race@example.test', requested.code),
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
-    const verified = await responses.find((response) => response.status === 200)?.json() as { verificationToken: string };
+    const verified = (await responses.find((response) => response.status === 200)?.json()) as {
+      verificationToken: string;
+    };
     const submissions = await Promise.all([
       submit('race@example.test', requested.intentId, verified.verificationToken),
       submit('race@example.test', requested.intentId, verified.verificationToken),
@@ -424,20 +470,24 @@ describe('email verification API and local submission boundary', () => {
     const email = 'switch@example.test';
     expect((await submit(email)).status).toBe(403);
 
-    await settings.setEmailVerificationEnabled(false, { resendConfigured: true });
-    expect((await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json()))).toEqual({ enabled: false });
+    await settings.setEmailVerificationEnabled(false, { mailConfigured: true });
+    expect(await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json())).toEqual({
+      enabled: false,
+    });
     expect((await submit(email)).status).toBe(200);
 
     // An intent verified while the switch was on, submitted after it was turned off, must not crash the submit.
-    await settings.setEmailVerificationEnabled(true, { resendConfigured: true });
+    await settings.setEmailVerificationEnabled(true, { mailConfigured: true });
     const requested = await requestCode(email);
     const verified = await verify(requested.intentId, email, requested.code);
-    const { verificationToken } = await verified.json() as { verificationToken: string };
-    await settings.setEmailVerificationEnabled(false, { resendConfigured: true });
+    const { verificationToken } = (await verified.json()) as { verificationToken: string };
+    await settings.setEmailVerificationEnabled(false, { mailConfigured: true });
     expect((await submit(email, requested.intentId, verificationToken)).status).toBe(200);
 
-    await settings.setEmailVerificationEnabled(true, { resendConfigured: true });
-    expect((await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json()))).toEqual({ enabled: true });
+    await settings.setEmailVerificationEnabled(true, { mailConfigured: true });
+    expect(await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json())).toEqual({
+      enabled: true,
+    });
     expect((await submit(email)).status).toBe(403);
   });
 });

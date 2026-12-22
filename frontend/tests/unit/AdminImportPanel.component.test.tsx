@@ -5,16 +5,26 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
 
-const { api } = vi.hoisted(() => ({ api: {
-  importPreview: vi.fn(), importConfirm: vi.fn(), getImportStatus: vi.fn(),
-  getImportRows: vi.fn(), getImportPreviewRows: vi.fn(),
-} }));
+const { api } = vi.hoisted(() => ({
+  api: {
+    importPreview: vi.fn(),
+    importConfirm: vi.fn(),
+    getImportStatus: vi.fn(),
+    getImportRows: vi.fn(),
+    getImportPreviewRows: vi.fn(),
+  },
+}));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 const preview = {
-  previewId: 'preview-1', filename: 'points.csv', totalRows: 2,
+  previewId: 'preview-1',
+  filename: 'points.csv',
+  totalRows: 2,
   results: [
     { rowIndex: 1, inventoryNumber: 'LP-1', action: 'create' as const, message: 'Nový bod' },
     { rowIndex: 2, inventoryNumber: '', action: 'error' as const, message: null },
@@ -24,8 +34,16 @@ const preview = {
 };
 
 const allKnown = {
-  ...preview, totalRows: 3,
-  results: [{ rowIndex: 1, inventoryNumber: '20557', action: 'unchanged' as const, message: 'Svetelný bod už existuje s rovnakými súradnicami' }],
+  ...preview,
+  totalRows: 3,
+  results: [
+    {
+      rowIndex: 1,
+      inventoryNumber: '20557',
+      action: 'unchanged' as const,
+      message: 'Svetelný bod už existuje s rovnakými súradnicami',
+    },
+  ],
   summary: { toCreate: 0, toUpdate: 0, unchanged: 3, skipped: 0, errors: 0 },
 };
 
@@ -33,8 +51,13 @@ function Address() {
   return <span data-testid="address">{useLocation().search}</span>;
 }
 
-function renderImport(path = '/panel-svietidla/') {
-  return render(<MemoryRouter initialEntries={[path]}><AdminImportPanel /><Address /></MemoryRouter>);
+function renderImport(path = '/') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AdminImportPanel />
+      <Address />
+    </MemoryRouter>,
+  );
 }
 
 describe('AdminImportPanel', () => {
@@ -42,23 +65,45 @@ describe('AdminImportPanel', () => {
     api.importPreview.mockResolvedValue(preview);
     api.importConfirm.mockResolvedValue({ batchId: 48, status: 'queued', totalRows: 2 });
     api.getImportStatus.mockResolvedValue({
-      id: 48, filename: 'points.csv', uploaded_by_admin_id: 2, uploaded_by_username: 'operator',
-      total_rows: 2, created_rows: 1, updated_rows: 0, skipped_rows: 0, failed_rows: 1,
-      successful_rows: 1, applied_rows: 1, unchanged_rows: 0, status: 'completed_with_errors',
-      created_at: '2026-10-31T10:00:00.000Z', queued_at: '2026-10-31T10:00:00.000Z',
-      started_at: '2026-10-31T10:00:01.000Z', completed_at: '2026-10-31T10:00:02.000Z',
+      id: 48,
+      filename: 'points.csv',
+      uploaded_by_admin_id: 2,
+      uploaded_by_username: 'operator',
+      total_rows: 2,
+      created_rows: 1,
+      updated_rows: 0,
+      skipped_rows: 0,
+      failed_rows: 1,
+      successful_rows: 1,
+      applied_rows: 1,
+      unchanged_rows: 0,
+      status: 'completed_with_errors',
+      created_at: '2026-10-31T10:00:00.000Z',
+      queued_at: '2026-10-31T10:00:00.000Z',
+      started_at: '2026-10-31T10:00:01.000Z',
+      completed_at: '2026-10-31T10:00:02.000Z',
     });
-    api.getImportRows.mockResolvedValue({ items: [{
-      source_row_number: 3, inventory_number: 'LP-BAD', outcome: 'failed', entity_id: null,
-      reason_code: 'invalid_coordinates', safe_reason: 'Súradnice sú mimo platného rozsahu',
-    }], nextCursor: null });
+    api.getImportRows.mockResolvedValue({
+      items: [
+        {
+          source_row_number: 3,
+          inventory_number: 'LP-BAD',
+          outcome: 'failed',
+          entity_id: null,
+          reason_code: 'invalid_coordinates',
+          safe_reason: 'Súradnice sú mimo platného rozsahu',
+        },
+      ],
+      nextCursor: null,
+    });
     api.getImportPreviewRows.mockResolvedValue(preview);
   });
 
   it('refuses a file over 16 MB at once, because the server would cut the upload off without an answer', async () => {
     const user = userEvent.setup();
     renderImport();
-    const file = (size: number, name: string) => Object.defineProperty(new File(['x'], name, { type: 'text/csv' }), 'size', { value: size });
+    const file = (size: number, name: string) =>
+      Object.defineProperty(new File(['x'], name, { type: 'text/csv' }), 'size', { value: size });
     await user.upload(screen.getByLabelText('Súbor'), file(16 * 1024 * 1024 + 1, 'huge.csv'));
     expect(screen.getByRole('alert').textContent).toMatch(/huge\.csv.*najviac 16 MB/);
     expect(screen.getByRole('button', { name: 'Náhľad importu' }).hasAttribute('disabled')).toBe(true);
@@ -75,7 +120,10 @@ describe('AdminImportPanel', () => {
     renderImport();
     const previewButton = screen.getByRole('button', { name: 'Náhľad importu' });
     expect(previewButton.hasAttribute('disabled')).toBe(true);
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude'], 'points.csv', { type: 'text/csv' }));
+    await user.upload(
+      screen.getByLabelText('Súbor'),
+      new File(['inventory_number,latitude,longitude'], 'points.csv', { type: 'text/csv' }),
+    );
     expect(screen.getByRole('button', { name: 'Náhľad importu' }).hasAttribute('disabled')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
 
@@ -114,10 +162,12 @@ describe('AdminImportPanel', () => {
 
   it('restores preview from URL, sorts by a column, and keeps last good data on a refresh error', async () => {
     const user = userEvent.setup();
-    renderImport('/panel-svietidla/?preview=preview-1');
+    renderImport('/?preview=preview-1');
     expect(await screen.findByRole('heading', { name: 'Náhľad: points.csv' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
-    await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledWith('preview-1', 1, 25, 'inventoryNumber', 'asc'));
+    await waitFor(() =>
+      expect(api.getImportPreviewRows).toHaveBeenCalledWith('preview-1', 1, 25, 'inventoryNumber', 'asc'),
+    );
 
     api.getImportPreviewRows.mockRejectedValueOnce(new Error('preview_expired'));
     await user.click(screen.getByRole('button', { name: 'Zmeniť zoradenie Číslo stožiara na zostupné' }));
@@ -127,7 +177,7 @@ describe('AdminImportPanel', () => {
 
   it('clears an expired preview link that cannot be restored', async () => {
     api.getImportPreviewRows.mockRejectedValueOnce(new Error('preview_expired'));
-    renderImport('/panel-svietidla/?preview=preview-expired');
+    renderImport('/?preview=preview-expired');
 
     expect(await screen.findByText('preview_expired')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Náhľad:/ })).toBeNull();
@@ -136,21 +186,29 @@ describe('AdminImportPanel', () => {
   it('keeps asking about a waiting import until it is done, then reports it once', async () => {
     const done = await api.getImportStatus(48);
     api.getImportStatus.mockClear();
-    api.getImportStatus.mockResolvedValueOnce({ ...done, status: 'queued' }).mockResolvedValueOnce({ ...done, status: 'processing' });
+    api.getImportStatus
+      .mockResolvedValueOnce({ ...done, status: 'queued' })
+      .mockResolvedValueOnce({ ...done, status: 'processing' });
     const onImported = vi.fn();
-    render(<MemoryRouter initialEntries={['/panel-svietidla/?batch=48']}><AdminImportPanel onImported={onImported} /></MemoryRouter>);
+    render(
+      <MemoryRouter initialEntries={['/?batch=48']}>
+        <AdminImportPanel onImported={onImported} />
+      </MemoryRouter>,
+    );
 
     expect(await screen.findByRole('heading', { name: 'Dávka #48: vo fronte' })).toBeTruthy();
     expect(onImported).not.toHaveBeenCalled();
     expect(api.getImportRows).not.toHaveBeenCalled();
-    expect(await screen.findByRole('heading', { name: 'Dávka #48: dokončená s chybami' }, { timeout: 4000 })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: 'Dávka #48: dokončená s chybami' }, { timeout: 4000 }),
+    ).toBeTruthy();
     expect(api.getImportStatus).toHaveBeenCalledTimes(3);
     await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
   });
 
   it('loads import status from the batch URL and safely renders an unavailable status', async () => {
     api.getImportStatus.mockRejectedValueOnce({ internal: 'not rendered' });
-    renderImport('/panel-svietidla/?batch=48');
+    renderImport('/?batch=48');
 
     await waitFor(() => expect(screen.getByText('Stav importu sa nepodarilo načítať')).toBeTruthy());
     expect(screen.queryByText(/not rendered/)).toBeNull();
@@ -173,7 +231,10 @@ describe('AdminImportPanel', () => {
   });
 
   it('enables confirmation for updates only after the update option is ticked', async () => {
-    api.importPreview.mockResolvedValue({ ...allKnown, summary: { toCreate: 0, toUpdate: 2, unchanged: 1, skipped: 0, errors: 0 } });
+    api.importPreview.mockResolvedValue({
+      ...allKnown,
+      summary: { toCreate: 0, toUpdate: 2, unchanged: 1, skipped: 0, errors: 0 },
+    });
     const user = userEvent.setup();
     renderImport();
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'pasport.csv', { type: 'text/csv' }));
@@ -197,7 +258,10 @@ describe('AdminImportPanel', () => {
     expect(screen.getByText('2.0 kB')).toBeTruthy();
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'.repeat(5)], 'tiny.csv', { type: 'text/csv' }));
     expect(screen.getByText('5 B')).toBeTruthy();
-    await user.upload(screen.getByLabelText('Súbor'), new File([new Uint8Array(1_572_864)], 'big.csv', { type: 'text/csv' }));
+    await user.upload(
+      screen.getByLabelText('Súbor'),
+      new File([new Uint8Array(1_572_864)], 'big.csv', { type: 'text/csv' }),
+    );
     expect(screen.getByText('1.5 MB')).toBeTruthy();
   });
 
@@ -236,7 +300,11 @@ describe('AdminImportPanel', () => {
     expect(screen.getByRole('button', { name: 'Náhľad importu' }).hasAttribute('disabled')).toBe(false);
 
     let release: (value: typeof preview) => void = () => undefined;
-    api.importPreview.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    api.importPreview.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     await screen.findByRole('button', { name: 'Spracovávam…' });
     fireEvent.dragOver(area);
@@ -248,7 +316,11 @@ describe('AdminImportPanel', () => {
   });
 
   it('renders the extra controls next to the heading', () => {
-    render(<MemoryRouter><AdminImportPanel actions={<button type="button">Export</button>} /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <AdminImportPanel actions={<button type="button">Export</button>} />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
   });
 
@@ -262,17 +334,30 @@ describe('AdminImportPanel', () => {
     await user.click(await screen.findByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalled());
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Potvrdiť import' }) as HTMLButtonElement).disabled).toBe(false),
+    );
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
   });
 
   it('lets the admin pick the columns when they are not recognised', async () => {
-    api.importPreview.mockRejectedValueOnce(Object.assign(new Error('Vyberte ich ručne.'), {
-      code: 'IMPORT_COLUMNS_UNKNOWN', details: { columns: ['stlp', 'y_coord', 'x_coord'], sample: [['20557', '48,7', '21,2']] },
-    })).mockResolvedValue({ ...preview, detected: {
-      format: 'csv', encoding: 'windows-1250', delimiter: ';', columns: ['stlp', 'y_coord', 'x_coord'],
-      mapping: { number: 0, latitude: 1, longitude: 2 },
-    } });
+    api.importPreview
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Vyberte ich ručne.'), {
+          code: 'IMPORT_COLUMNS_UNKNOWN',
+          details: { columns: ['stlp', 'y_coord', 'x_coord'], sample: [['20557', '48,7', '21,2']] },
+        }),
+      )
+      .mockResolvedValue({
+        ...preview,
+        detected: {
+          format: 'csv',
+          encoding: 'windows-1250',
+          delimiter: ';',
+          columns: ['stlp', 'y_coord', 'x_coord'],
+          mapping: { number: 0, latitude: 1, longitude: 2 },
+        },
+      });
     const user = userEvent.setup();
     renderImport();
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'odd.csv', { type: 'text/csv' }));
@@ -293,7 +378,10 @@ describe('AdminImportPanel', () => {
   });
 
   it('says that only updates are waiting while the option is off', async () => {
-    api.importPreview.mockResolvedValue({ ...allKnown, summary: { toCreate: 0, toUpdate: 2, unchanged: 1, skipped: 0, errors: 0 } });
+    api.importPreview.mockResolvedValue({
+      ...allKnown,
+      summary: { toCreate: 0, toUpdate: 2, unchanged: 1, skipped: 0, errors: 0 },
+    });
     const user = userEvent.setup();
     renderImport();
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'p.csv', { type: 'text/csv' }));
@@ -307,40 +395,78 @@ describe('AdminImportPanel', () => {
     renderImport();
     await user.upload(screen.getByLabelText('Súbor'), new File(['x'], 'p.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
-    expect((await screen.findByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
+    expect(((await screen.findByRole('checkbox')) as HTMLInputElement).disabled).toBe(true);
   });
 
   it('lists why rows were skipped after the import', async () => {
     api.getImportStatus.mockResolvedValue({
-      id: 48, filename: 'p.csv', total_rows: 2, created_rows: 0, updated_rows: 0, skipped_rows: 1,
-      failed_rows: 0, successful_rows: 1, applied_rows: 0, unchanged_rows: 1, status: 'completed',
+      id: 48,
+      filename: 'p.csv',
+      total_rows: 2,
+      created_rows: 0,
+      updated_rows: 0,
+      skipped_rows: 1,
+      failed_rows: 0,
+      successful_rows: 1,
+      applied_rows: 0,
+      unchanged_rows: 1,
+      status: 'completed',
     });
-    api.getImportRows.mockResolvedValue({ items: [{
-      source_row_number: 2, inventory_number: 'LP-2', outcome: 'skipped', entity_id: 7,
-      reason_code: 'existing_update_disabled', safe_reason: 'Poloha sa líši, ale aktualizácia bola vypnutá',
-    }], nextCursor: null });
-    renderImport('/panel-svietidla/?batch=48');
+    api.getImportRows.mockResolvedValue({
+      items: [
+        {
+          source_row_number: 2,
+          inventory_number: 'LP-2',
+          outcome: 'skipped',
+          entity_id: 7,
+          reason_code: 'existing_update_disabled',
+          safe_reason: 'Poloha sa líši, ale aktualizácia bola vypnutá',
+        },
+      ],
+      nextCursor: null,
+    });
+    renderImport('/?batch=48');
     expect(await screen.findByText('Poloha sa líši, ale aktualizácia bola vypnutá')).toBeTruthy();
     expect(api.getImportRows).toHaveBeenCalledWith(48, { outcome: 'skipped', limit: 25, page: 1 });
   });
 
   describe('finished import', () => {
     const finished = {
-      id: 48, filename: 'p.csv', total_rows: 617, created_rows: 597, updated_rows: 0, skipped_rows: 20,
-      failed_rows: 0, successful_rows: 597, applied_rows: 597, unchanged_rows: 0, status: 'completed',
+      id: 48,
+      filename: 'p.csv',
+      total_rows: 617,
+      created_rows: 597,
+      updated_rows: 0,
+      skipped_rows: 20,
+      failed_rows: 0,
+      successful_rows: 597,
+      applied_rows: 597,
+      unchanged_rows: 0,
+      status: 'completed',
     };
     const address = () => screen.getByTestId('address').textContent;
     beforeEach(() => {
       api.getImportStatus.mockResolvedValue(finished);
-      api.getImportRows.mockImplementation(async (_id: number, { outcome, page }: { outcome?: string; page: number }) => ({
-        items: [{ source_row_number: page, inventory_number: `${outcome ?? 'all'}-${page}`, outcome: outcome ?? 'created', entity_id: null, reason_code: null, safe_reason: null }],
-        nextCursor: null,
-      }));
+      api.getImportRows.mockImplementation(
+        async (_id: number, { outcome, page }: { outcome?: string; page: number }) => ({
+          items: [
+            {
+              source_row_number: page,
+              inventory_number: `${outcome ?? 'all'}-${page}`,
+              outcome: outcome ?? 'created',
+              entity_id: null,
+              reason_code: null,
+              safe_reason: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+      );
     });
 
     it('shows only the rows of the number that was clicked, page by page', async () => {
       const user = userEvent.setup();
-      renderImport('/panel-svietidla/?batch=48');
+      renderImport('/?batch=48');
       expect(await screen.findByText('skipped-1')).toBeTruthy();
       expect(screen.getByRole('button', { name: '20 Preskočené' }).getAttribute('aria-pressed')).toBe('true');
 
@@ -363,14 +489,14 @@ describe('AdminImportPanel', () => {
     });
 
     it('offers no filter for a result nothing ended with', async () => {
-      renderImport('/panel-svietidla/?batch=48');
+      renderImport('/?batch=48');
       expect(await screen.findByText('skipped-1')).toBeTruthy();
       expect(screen.getByText('Aktualizované')).toBeTruthy();
       expect(screen.queryByRole('button', { name: /Aktualizované|Nezmenené|Zlyhané/ })).toBeNull();
     });
 
     it('keeps the chosen number after a reload and corrects a page beyond the end', async () => {
-      renderImport('/panel-svietidla/?batch=48&batchOutcome=skipped&batchPage=9');
+      renderImport('/?batch=48&batchOutcome=skipped&batchPage=9');
       expect(await screen.findByText('skipped-1')).toBeTruthy();
       expect(screen.getByText('Strana 1 z 1 · 20 záznamov')).toBeTruthy();
       expect(api.getImportRows).not.toHaveBeenCalledWith(48, expect.objectContaining({ page: 9 }));
@@ -378,7 +504,7 @@ describe('AdminImportPanel', () => {
 
     it('closes the result and forgets it in the address', async () => {
       const user = userEvent.setup();
-      renderImport('/panel-svietidla/?batch=48&batchOutcome=created&batchPage=2');
+      renderImport('/?batch=48&batchOutcome=created&batchPage=2');
       expect(await screen.findByText('created-2')).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Zavrieť výsledok' }));
       expect(screen.queryByRole('heading', { name: /Dávka #48/ })).toBeNull();
@@ -400,7 +526,7 @@ describe('AdminImportPanel', () => {
     it('can close an import whose state cannot be read', async () => {
       api.getImportStatus.mockRejectedValue(new Error('Dávka importu sa nenašla'));
       const user = userEvent.setup();
-      renderImport('/panel-svietidla/?batch=48');
+      renderImport('/?batch=48');
       expect(await screen.findByText('Dávka importu sa nenašla')).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Zavrieť výsledok' }));
       expect(screen.queryByText('Dávka importu sa nenašla')).toBeNull();

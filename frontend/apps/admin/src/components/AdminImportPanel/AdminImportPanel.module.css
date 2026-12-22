@@ -1,0 +1,220 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.panel h2,
+.panel h3 {
+  margin: 0 0 var(--space-xs);
+}
+.panel > p,
+.panel .result p {
+  margin: 0 0 var(--space-sm);
+}
+
+/* ---- Choosing the file ---- */
+.fileRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-sm);
+}
+.fileRow > button {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.dropzone {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: var(--space-md);
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 2px dashed var(--color-control-border);
+  border-radius: var(--radius);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.dropzone span {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+.dropzone:hover,
+.dropzoneActive {
+  background: var(--color-hover-bg);
+  border-color: var(--color-primary);
+}
+.fileInput:focus-visible + .dropzone {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.fileInput:disabled + .dropzone {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* ---- Examples of the formats ---- */
+.examples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.exampleButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.chip {
+  padding: 0.25rem 0.75rem;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.chip:hover {
+  background: var(--color-hover-bg);
+}
+.chip:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.chip[aria-pressed='true'] {
+  color: var(--color-primary-contrast);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.exampleCode {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  overflow-x: auto;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+/* ---- Preview, column choice and result ---- */
+.result {
+  min-width: 0;
+  padding: var(--space-md);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.resultHeader {
+  margin-bottom: var(--space-md);
+}
+.panel .resultHeader h3 {
+  margin: 0;
+}
+
+.rows,
+.sampleRows {
+  margin-bottom: var(--space-md);
+}
+.previewRows {
+  margin: var(--space-md) 0;
+}
+.confirm {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+.panel .confirm p {
+  margin: 0;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  list-style: none;
+}
+.counts li {
+  min-width: 6.5rem;
+  padding: var(--space-sm);
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+.counts li:has(button) {
+  display: flex;
+  padding: 0;
+}
+.counts button {
+  flex: 1;
+  padding: var(--space-sm);
+  color: var(--color-primary);
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.counts button:hover {
+  background: var(--color-hover-bg);
+}
+.counts button:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.counts button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+.counts strong {
+  display: block;
+  color: var(--color-text);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+.counts .countBad,
+.counts .countBad button,
+.counts .countBad strong {
+  color: var(--color-danger);
+}
+
+.columnPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.columnPicker label {
+  flex: 1 1 12rem;
+  color: inherit;
+  font-size: inherit;
+}
+
+@media (max-width: 40rem) {
+  .fileRow > button {
+    flex: 1 1 100%;
+  }
+}

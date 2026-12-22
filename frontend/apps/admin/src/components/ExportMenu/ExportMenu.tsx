@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { adminApi } from '@admin/services/adminApi';
-import styles from '@admin/styles/adminShared.module.css';
-
-type ExportFormat = 'csv' | 'json' | 'geojson';
+import type { ExportFormat } from '@admin/services/downloadExport';
+import shared from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
+import styles from './ExportMenu.module.css';
 
 const FORMATS: ReadonlyArray<{ format: ExportFormat; label: string }> = [
   { format: 'csv', label: 'CSV' },
@@ -49,18 +50,18 @@ export function ExportMenu({ search = '' }: ExportMenuProps) {
     try {
       await adminApi.exportStreetLights(format, { search: search.trim() });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Export zlyhal');
+      setError(errorMessage(err, 'Export zlyhal'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className={styles.menuRoot} ref={rootRef}>
+    <div className={styles.root} ref={rootRef}>
       <button
         ref={buttonRef}
         type="button"
-        className={styles.buttonSecondary}
+        className={shared.buttonSecondary}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -70,15 +71,25 @@ export function ExportMenu({ search = '' }: ExportMenuProps) {
         {busy ? 'Exportujem…' : 'Export ▾'}
       </button>
       {open && (
-        <div id={menuId} role="menu" aria-label="Formát exportu" className={styles.menuPopup}>
+        <div id={menuId} role="menu" aria-label="Formát exportu" className={styles.popup}>
           {FORMATS.map(({ format, label }) => (
-            <button key={format} type="button" role="menuitem" className={styles.menuItem} onClick={() => void choose(format)}>
+            <button
+              key={format}
+              type="button"
+              role="menuitem"
+              className={styles.item}
+              onClick={() => void choose(format)}
+            >
               {label}
             </button>
           ))}
         </div>
       )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

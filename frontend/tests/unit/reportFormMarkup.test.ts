@@ -12,12 +12,8 @@ function renderReportForm(): string {
     createElement(
       MemoryRouter,
       { initialEntries: [{ pathname: '/report', state: { reportTarget: { kind: 'light-point', lightPointId: 42 } } }] },
-      createElement(
-        Routes,
-        null,
-        createElement(Route, { path: '/report', element: createElement(ReportFormPage) })
-      )
-    )
+      createElement(Routes, null, createElement(Route, { path: '/report', element: createElement(ReportFormPage) })),
+    ),
   );
   return renderToStaticMarkup(tree);
 }
@@ -28,9 +24,18 @@ describe('service-2 VO form structure', () => {
 
     expect(markup).not.toContain('id="service"');
     expect(markup).not.toContain('name="service"');
-    for (const removed of ['id="locality"', 'role="combobox"', 'name="locality"', 'name="locationBlock"',
-      'location-assistance', 'locality-field', 'Lokalizácia - Blok', 'Pred blokom', 'Ulica / Miesto poruchy',
-      'Kopírovať súradnice']) {
+    for (const removed of [
+      'id="locality"',
+      'role="combobox"',
+      'name="locality"',
+      'name="locationBlock"',
+      'location-assistance',
+      'locality-field',
+      'Lokalizácia - Blok',
+      'Pred blokom',
+      'Ulica / Miesto poruchy',
+      'Kopírovať súradnice',
+    ]) {
       expect(markup).not.toContain(removed);
     }
 

@@ -3,12 +3,14 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { queryMock, releaseMock, connectMock } = vi.hoisted(() => ({
-  queryMock: vi.fn(), releaseMock: vi.fn(), connectMock: vi.fn(),
+  queryMock: vi.fn(),
+  releaseMock: vi.fn(),
+  connectMock: vi.fn(),
 }));
 vi.mock('../../src/db/pool.js', () => ({ pool: { connect: connectMock } }));
 
 import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
-import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
+import { parseImportSource } from '../support/streetLightsImport.js';
 
 let server: ReturnType<typeof createServer> | undefined;
 let baseUrl = '';
@@ -37,7 +39,9 @@ async function fetchExport(format: string): Promise<{ body: string; contentType:
 
 describe('streamed street-light export', () => {
   beforeEach(() => {
-    queryMock.mockReset(); releaseMock.mockReset(); connectMock.mockReset();
+    queryMock.mockReset();
+    releaseMock.mockReset();
+    connectMock.mockReset();
     queryMock.mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT inventory_number')) return { rows: [row, textIdRow] };
       return { rows: [] };
@@ -51,9 +55,7 @@ describe('streamed street-light export', () => {
     const result = await fetchExport('csv');
     expect(result.contentType).toContain('text/csv');
     expect(result.body).toBe(
-      'inventory_number,latitude,longitude\r\n' +
-      'LP-2,48.1,17.1\r\n' +
-      '"SOL 001, Aténska",48.758672,21.262478\r\n'
+      'inventory_number,latitude,longitude\r\n' + 'LP-2,48.1,17.1\r\n' + '"SOL 001, Aténska",48.758672,21.262478\r\n',
     );
     expect(queryMock).toHaveBeenCalledWith(expect.stringContaining('REPEATABLE READ READ ONLY'));
     expect(releaseMock).toHaveBeenCalledTimes(1);
@@ -71,7 +73,10 @@ describe('streamed street-light export', () => {
   it('streams RFC 7946 GeoJSON with longitude-first coordinates and only the id as property', async () => {
     baseUrl = await start('geojson');
     const result = await fetchExport('geojson');
-    const decoded = JSON.parse(result.body) as { type: string; features: Array<{ geometry: { coordinates: number[] }; properties: Record<string, unknown> }> };
+    const decoded = JSON.parse(result.body) as {
+      type: string;
+      features: Array<{ geometry: { coordinates: number[] }; properties: Record<string, unknown> }>;
+    };
     expect(decoded.type).toBe('FeatureCollection');
     expect(decoded.features[0].geometry.coordinates).toEqual([17.1, 48.1]);
     expect(decoded.features[0].properties).toEqual({ inventory_number: 'LP-2' });

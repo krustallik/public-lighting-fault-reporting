@@ -27,7 +27,10 @@ export function ReportSummary({ messages, values, lamp, fileNames, emailLabel }:
   return (
     <dl className={styles.list}>
       {rows.map(([label, value]) => (
-        <div key={label}><dt>{label}</dt><dd>{value || t.reviewEmpty}</dd></div>
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value || t.reviewEmpty}</dd>
+        </div>
       ))}
     </dl>
   );
@@ -58,14 +61,23 @@ export function ReportSummaryDialog({ onEdit, onSend, ...summary }: ReportSummar
       ref={dialog}
       className={styles.dialog}
       aria-labelledby="report-summary-title"
-      onCancel={(event) => { event.preventDefault(); onEdit(); }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onEdit();
+      }}
     >
-      <h2 id="report-summary-title" ref={heading} tabIndex={-1}>{t.reviewTitle}</h2>
+      <h2 id="report-summary-title" ref={heading} tabIndex={-1}>
+        {t.reviewTitle}
+      </h2>
       <p className={styles.hint}>{t.reviewCheckHint}</p>
       <ReportSummary {...summary} />
       <div className={styles.actions}>
-        <button type="button" className={styles.edit} onClick={onEdit}>{t.reviewEdit}</button>
-        <button type="button" className={styles.send} onClick={onSend}>{t.submit}</button>
+        <button type="button" className={styles.edit} onClick={onEdit}>
+          {t.reviewEdit}
+        </button>
+        <button type="button" className={styles.send} onClick={onSend}>
+          {t.submit}
+        </button>
       </div>
     </dialog>
   );

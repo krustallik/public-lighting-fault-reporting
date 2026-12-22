@@ -1,6 +1,21 @@
 # Both sites and their API on one port. The reverse proxy in front terminates TLS and sets X-Forwarded-For.
 server_tokens off;
 client_max_body_size 17m;
+absolute_redirect off;
+
+# With an ACCESS_KEY both sites answer only to a browser that has opened /vstup/<key> once; everybody else gets 404.
+map "${ACCESS_KEY}|$cookie_access|$uri" $closed {
+  default 1;
+  "~^\|" 0;
+  "~^([^|]+)\|\1\|" 0;
+  "~^([^|]+)\|[^|]*\|/vstup/\1$" 0;
+}
+
+# Search engines have nothing to look for in the admin and in a half-filled form.
+map $host$request_uri $robots {
+  "~^${ADMIN_HOST}/" noindex;
+  "~^[^/]+/(report|result)([?]|$)" noindex;
+}
 
 server {
   listen 8080 default_server;
@@ -13,7 +28,12 @@ server {
   listen 8080;
   server_name ${PUBLIC_HOST};
   root /usr/share/nginx/public;
+  # Search engines and social networks need full addresses; the files do not know their own.
+  sub_filter https://site.invalid https://$host;
+  sub_filter_once off;
+  sub_filter_types text/plain text/xml;
   include /etc/nginx/snippets/site.conf;
+  include /etc/nginx/conf.d/access.inc;
 }
 
 server {
@@ -21,4 +41,5 @@ server {
   server_name ${ADMIN_HOST};
   root /usr/share/nginx/admin;
   include /etc/nginx/snippets/site.conf;
+  include /etc/nginx/conf.d/access.inc;
 }

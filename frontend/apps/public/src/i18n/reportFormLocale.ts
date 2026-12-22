@@ -1,10 +1,10 @@
-export const REPORT_FORM_LOCALES = ['sk', 'en'] as const;
+const REPORT_FORM_LOCALES = ['sk', 'en'] as const;
 
 export type ReportFormLocale = (typeof REPORT_FORM_LOCALES)[number];
 
 export const REPORT_FORM_LOCALE_STORAGE_KEY = 'public-report-form-locale';
 
-export function isReportFormLocale(value: string): value is ReportFormLocale {
+function isReportFormLocale(value: string): value is ReportFormLocale {
   return (REPORT_FORM_LOCALES as readonly string[]).includes(value);
 }
 

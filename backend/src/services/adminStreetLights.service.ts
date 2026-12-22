@@ -1,11 +1,6 @@
 import { pool } from '../db/pool.js';
 import type { LightPointRow } from '../types/lightPoint.js';
-import {
-  createLightPoint,
-  deleteLightPoint,
-  getLightPointById,
-  updateLightPoint,
-} from './lightPoints.service.js';
+import { createLightPoint, deleteLightPoint, updateLightPoint } from './lightPoints.service.js';
 import { AppError } from '../utils/AppError.js';
 import { clampInteger, parseRecordId } from '../utils/requestNumbers.js';
 import { buildStreetLightFilters } from './adminStreetLightsFilters.js';
@@ -34,7 +29,10 @@ const SORT_COLUMNS: Record<string, string> = {
 };
 
 const PERIOD_SECONDS: Record<Exclude<ReportCountPeriod, 'all'>, number> = {
-  '24h': 86_400, '7d': 604_800, '30d': 2_592_000, '90d': 7_776_000,
+  '24h': 86_400,
+  '7d': 604_800,
+  '30d': 2_592_000,
+  '90d': 7_776_000,
 };
 
 export async function listStreetLights(query: ListStreetLightsQuery) {
@@ -48,9 +46,10 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
 
   const { where, params } = buildStreetLightFilters(query);
   const countParams = [...params];
-  const periodFilter = period === 'all'
-    ? ''
-    : ` AND submitted_at >= NOW() - ($${params.push(PERIOD_SECONDS[period])}::integer * INTERVAL '1 second')`;
+  const periodFilter =
+    period === 'all'
+      ? ''
+      : ` AND submitted_at >= NOW() - ($${params.push(PERIOD_SECONDS[period])}::integer * INTERVAL '1 second')`;
   const pageParamIndex = params.length + 1;
   const reports = `${query.reportedOnly ? 'JOIN' : 'LEFT JOIN'} (
        SELECT light_point_id, COUNT(*)::integer AS report_count, MAX(submitted_at) AS last_report
@@ -61,14 +60,19 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
 
   const countResult = await pool.query<{ count: string }>(
     `SELECT COUNT(*)::text AS count FROM light_points ${query.reportedOnly ? reports : ''} ${where}`,
-    query.reportedOnly ? params : countParams
+    query.reportedOnly ? params : countParams,
   );
   const total = Number(countResult.rows[0]?.count ?? 0);
 
   const listParams = [...params, limit, offset];
-  const { rows } = await pool.query<LightPointRow & {
-    created_at: Date; updated_at: Date; report_count: number; last_report: Date | null;
-  }>(
+  const { rows } = await pool.query<
+    LightPointRow & {
+      created_at: Date;
+      updated_at: Date;
+      report_count: number;
+      last_report: Date | null;
+    }
+  >(
     `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
             created_at, updated_at,
             COALESCE(reports.report_count, 0)::integer AS report_count,
@@ -78,7 +82,7 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
      ${where}
      ORDER BY ${sortBy} ${sortOrder} NULLS LAST, id ASC
      LIMIT $${pageParamIndex} OFFSET $${pageParamIndex + 1}`,
-    listParams
+    listParams,
   );
 
   return {
@@ -99,7 +103,7 @@ export async function getStreetLightDetail(id: string | number) {
     `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
             created_at, updated_at
      FROM light_points WHERE id = $1`,
-    [numericId]
+    [numericId],
   );
   const row = rows[0];
   if (!row) {
@@ -108,4 +112,4 @@ export async function getStreetLightDetail(id: string | number) {
   return row;
 }
 
-export { createLightPoint, updateLightPoint, deleteLightPoint, getLightPointById };
+export { createLightPoint, updateLightPoint, deleteLightPoint };

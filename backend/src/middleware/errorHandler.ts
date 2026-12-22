@@ -10,14 +10,9 @@ export function notFoundHandler(_req: Request, res: Response): void {
   });
 }
 
-export function errorHandler(
-  err: unknown,
-  req: Request,
-  res: Response,
-  _next: NextFunction
-): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   const isInvalidJsonBody = Boolean(
-    err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed'
+    err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed',
   );
   if (!(err instanceof AppError && err.status < 500) && !(err instanceof MulterError) && !isInvalidJsonBody) {
     logUnhandledError(err, req);
@@ -25,16 +20,19 @@ export function errorHandler(
 
   const isUploadLimit = err instanceof MulterError && err.code === 'LIMIT_FILE_SIZE';
   const isInvalidUpload = err instanceof MulterError && !isUploadLimit;
-  const status = err instanceof AppError ? err.status
-    : isInvalidJsonBody || isInvalidUpload ? 400
-      : isUploadLimit ? 413 : 500;
+  const status =
+    err instanceof AppError ? err.status : isInvalidJsonBody || isInvalidUpload ? 400 : isUploadLimit ? 413 : 500;
   const message = isInvalidJsonBody
     ? 'Invalid request body'
     : err instanceof MulterError
-      ? isUploadLimit ? 'Súbor presahuje limit 16 MiB' : 'Súbor sa nepodarilo nahrať'
-    : status >= 500
-      ? 'Internal server error'
-      : err instanceof Error ? err.message : 'Internal server error';
+      ? isUploadLimit
+        ? 'Súbor presahuje limit 16 MiB'
+        : 'Súbor sa nepodarilo nahrať'
+      : status >= 500
+        ? 'Internal server error'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error';
 
   res.status(status).json({
     success: false,

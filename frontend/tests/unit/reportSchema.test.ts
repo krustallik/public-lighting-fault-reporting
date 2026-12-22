@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createReportFilesSchema,
-  createReportFormSchema,
-  createReportFormStep1Schema,
-} from '@/schemas/reportSchema';
+import { createReportFilesSchema, createReportFormSchema } from '@/schemas/reportSchema';
 import { getReportFormMessages } from '@/i18n/reportFormMessages';
 
 const messages = getReportFormMessages('en');
@@ -29,7 +25,11 @@ describe('city report schemas', () => {
   });
 
   it('has no locality or location-block field any more and drops them from input', () => {
-    const result = createReportFormSchema(messages).safeParse({ ...validForm, locality: 'Hlavná', locationBlock: 'Q11' });
+    const result = createReportFormSchema(messages).safeParse({
+      ...validForm,
+      locality: 'Hlavná',
+      locationBlock: 'Q11',
+    });
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data).not.toHaveProperty('locality');
@@ -46,15 +46,8 @@ describe('city report schemas', () => {
     expect(schema.safeParse({ ...validForm, consent: false }).success).toBe(false);
   });
 
-  it('checks the phone and fault type on step one', () => {
-    const step1 = createReportFormStep1Schema(messages);
-    expect(step1.safeParse(validForm).success).toBe(true);
-    expect(step1.safeParse({ ...validForm, phone: '' }).success).toBe(false);
-    expect(step1.safeParse({ ...validForm, faultType: '' }).success).toBe(false);
-  });
-
   it('requires explicit international digits and allows long free text', () => {
-    const schema = createReportFormStep1Schema(messages);
+    const schema = createReportFormSchema(messages);
     expect(schema.safeParse({ ...validForm, detailDescription: 'd'.repeat(2501) }).success).toBe(true);
     expect(schema.safeParse({ ...validForm, faultType: 'Q99', otherFaultText: 'o'.repeat(2501) }).success).toBe(true);
     expect(schema.safeParse({ ...validForm, phone: '0901234567' }).success).toBe(false);
@@ -62,11 +55,11 @@ describe('city report schemas', () => {
   });
 
   it.each(['Q', 'Q1', 'Q2', 'Q3', 'Q4', 'Q6', 'Q10', 'Q61', 'Q99'])('accepts the public fault code %s', (faultType) => {
-    expect(createReportFormStep1Schema(messages).safeParse({ ...validForm, faultType }).success).toBe(true);
+    expect(createReportFormSchema(messages).safeParse({ ...validForm, faultType }).success).toBe(true);
   });
 
   it.each(['Q5', 'Q8', 'Q20', '16', 'CSS', 'q10', 'Q 10'])('rejects the non-public fault value %s', (faultType) => {
-    expect(createReportFormStep1Schema(messages).safeParse({ ...validForm, faultType }).success).toBe(false);
+    expect(createReportFormSchema(messages).safeParse({ ...validForm, faultType }).success).toBe(false);
   });
 
   it('trims inputs and preserves Unicode, newlines and markup-like descriptions', () => {

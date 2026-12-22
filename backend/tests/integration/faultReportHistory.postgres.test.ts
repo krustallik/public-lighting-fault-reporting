@@ -1,23 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pool } from '../../src/db/pool.js';
-import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
-import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
-import { FAULT_HISTORY_SUMMARY_SQL, PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import { EmailVerificationCrypto } from '../../src/services/emailVerification/emailVerificationCrypto.js';
+import { PostgresEmailVerificationStore } from '../../src/services/emailVerification/emailVerificationStore.js';
+import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
+import { FAULT_HISTORY_SUMMARY_SQL } from '../../src/services/faultHistory/previousReports.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const isCiDisposable = process.env.P2C_POSTGRES_INTEGRATION === 'true' &&
-  process.env.DB_HOST === '127.0.0.1' && process.env.DB_NAME === 'p3_ci_test';
-const isLocalUatDisposable = process.env.REPORT_HISTORY_UAT_TEST === 'true' &&
-  process.env.LOCAL_UAT_MODE === 'true' && process.env.DB_HOST === '127.0.0.1' &&
-  process.env.DB_PORT === '5433' && process.env.DB_NAME === 'lighting_faults_local_uat_dev' &&
-  process.env.DB_USER === 'plfr_uat';
-const isLocalDockerTestDatabase = process.env.REPORT_HISTORY_DOCKER_TEST === 'true' &&
-  process.env.NODE_ENV === 'development' && process.env.LOCAL_UAT_MODE === 'true' &&
-  process.env.LOCAL_UAT_CONTAINER_MODE === 'true' && process.env.DB_HOST === 'db' &&
-  process.env.DB_PORT === '5432' && process.env.DB_NAME === 'p3_ci_test' &&
-  process.env.DB_USER === 'plfr_uat';
-const enabled = isCiDisposable || isLocalUatDisposable || isLocalDockerTestDatabase;
-const suite = enabled ? describe : describe.skip;
+const suite = databaseTestsEnabled ? describe : describe.skip;
 const service = new PostgresFaultHistoryStore(pool, () => 'inside');
 const crypto = new EmailVerificationCrypto(Buffer.alloc(32, 19).toString('base64url'));
 const verificationStore = new PostgresEmailVerificationStore(pool);
@@ -36,7 +26,9 @@ function collectIndexConditions(value: unknown): string[] {
   ];
 }
 
-const recordSubmission: (...args: Parameters<PostgresFaultHistoryStore['recordSubmission']>) => ReturnType<PostgresFaultHistoryStore['recordSubmission']> = async (...args) => {
+const recordSubmission: (
+  ...args: Parameters<PostgresFaultHistoryStore['recordSubmission']>
+) => ReturnType<PostgresFaultHistoryStore['recordSubmission']> = async (...args) => {
   const result = await service.recordSubmission(...args);
   if (result.id) historyIds.push(result.id);
   return result;
@@ -44,18 +36,35 @@ const recordSubmission: (...args: Parameters<PostgresFaultHistoryStore['recordSu
 
 suite('privacy-safe fault history PostgreSQL integration', () => {
   describe('forwarding to the city', () => {
-    const delivery = async (attemptId: string) => (await pool.query<{ code: string; status: string; history_id: string | null }>(
-      'SELECT code, status, history_id::text FROM report_deliveries WHERE attempt_id = $1', [attemptId])).rows[0];
-    const reports = async () => Number((await pool.query<{ count: string }>(
-      'SELECT count(*) FROM fault_report_history WHERE light_point_id = $1', [pointIds[7]])).rows[0].count);
-    const letTimePass = (attemptId: string, minutes: number) => pool.query(
-      "UPDATE report_deliveries SET attempted_at = attempted_at - $2 * interval '1 minute' WHERE attempt_id = $1", [attemptId, minutes]);
+    const delivery = async (attemptId: string) =>
+      (
+        await pool.query<{ code: string; status: string; history_id: string | null }>(
+          'SELECT code, status, history_id::text FROM report_deliveries WHERE attempt_id = $1',
+          [attemptId],
+        )
+      ).rows[0];
+    const reports = async () =>
+      Number(
+        (
+          await pool.query<{ count: string }>('SELECT count(*) FROM fault_report_history WHERE light_point_id = $1', [
+            pointIds[7],
+          ])
+        ).rows[0].count,
+      );
+    const letTimePass = (attemptId: string, minutes: number) =>
+      pool.query(
+        "UPDATE report_deliveries SET attempted_at = attempted_at - $2 * interval '1 minute' WHERE attempt_id = $1",
+        [attemptId, minutes],
+      );
     const newReport = () => ({ submissionAttemptId: randomUUID(), lightPointId: pointIds[7], faultTypeCode: 'Q1' });
 
     it('keeps nothing of a refused report, and sends an accepted one only once', async () => {
       const input = newReport();
       const before = await reports();
-      expect(await recordSubmission(input, undefined, async () => 'refused')).toEqual({ authorized: true, undelivered: true });
+      expect(await recordSubmission(input, undefined, async () => 'refused')).toEqual({
+        authorized: true,
+        undelivered: true,
+      });
       expect(await reports()).toBe(before);
       expect(await delivery(input.submissionAttemptId)).toBeUndefined();
 
@@ -63,7 +72,11 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       const first = await recordSubmission(input, undefined, deliver);
       expect(first).toMatchObject({ delivery: 'sent' });
       expect(first.duplicate).toBeUndefined();
-      expect(await recordSubmission(input, undefined, deliver)).toMatchObject({ duplicate: true, delivery: 'sent', id: first.id });
+      expect(await recordSubmission(input, undefined, deliver)).toMatchObject({
+        duplicate: true,
+        delivery: 'sent',
+        id: first.id,
+      });
       expect(deliver).toHaveBeenCalledTimes(1);
       expect(await reports()).toBe(before + 1);
       expect(await delivery(input.submissionAttemptId)).toMatchObject({ status: 'sent', history_id: first.id });
@@ -88,7 +101,10 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       const before = await reports();
       const codes: Array<string | undefined> = [];
       const answers = ['unknown', 'unknown', 'accepted'] as const;
-      const deliver = vi.fn(async (payload: { deliveryCode?: string }) => { codes.push(payload.deliveryCode); return answers[codes.length - 1]; });
+      const deliver = vi.fn(async (payload: { deliveryCode?: string }) => {
+        codes.push(payload.deliveryCode);
+        return answers[codes.length - 1];
+      });
       const authorize = vi.fn(async () => true);
 
       const first = await recordSubmission(input, authorize, deliver);
@@ -101,7 +117,11 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       expect(deliver).toHaveBeenCalledTimes(1);
 
       await letTimePass(input.submissionAttemptId, 1);
-      expect(await recordSubmission(input, authorize, deliver)).toMatchObject({ delivery: 'unconfirmed', retryAfterSeconds: 600, id: first.id });
+      expect(await recordSubmission(input, authorize, deliver)).toMatchObject({
+        delivery: 'unconfirmed',
+        retryAfterSeconds: 600,
+        id: first.id,
+      });
       await letTimePass(input.submissionAttemptId, 10);
       expect(await recordSubmission(input, authorize, deliver)).toMatchObject({ delivery: 'sent', id: first.id });
       expect(deliver).toHaveBeenCalledTimes(3);
@@ -114,14 +134,24 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       const input = newReport();
       const first = await recordSubmission(input, undefined, async () => 'unknown');
       await letTimePass(input.submissionAttemptId, 11);
-      expect(await recordSubmission(input, undefined, async () => 'refused')).toEqual({ authorized: true, undelivered: true });
+      expect(await recordSubmission(input, undefined, async () => 'refused')).toEqual({
+        authorized: true,
+        undelivered: true,
+      });
       expect(await delivery(input.submissionAttemptId)).toMatchObject({ status: 'unconfirmed', history_id: first.id });
-      expect(await recordSubmission(input, undefined, async () => 'accepted')).toMatchObject({ delivery: 'sent', id: first.id });
+      expect(await recordSubmission(input, undefined, async () => 'accepted')).toMatchObject({
+        delivery: 'sent',
+        id: first.id,
+      });
     });
 
     it('treats a delivery that failed with an exception as unanswered', async () => {
       const input = newReport();
-      await expect(recordSubmission(input, undefined, async () => { throw new Error('process lost'); })).rejects.toThrow('process lost');
+      await expect(
+        recordSubmission(input, undefined, async () => {
+          throw new Error('process lost');
+        }),
+      ).rejects.toThrow('process lost');
       const deliver = vi.fn(async () => 'accepted' as const);
       expect(await recordSubmission(input, undefined, deliver)).toMatchObject({ delivery: 'unconfirmed' });
       expect(deliver).not.toHaveBeenCalled();
@@ -130,14 +160,21 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     it('sends once when the same report arrives twice at the same time', async () => {
       const input = newReport();
       const deliver = vi.fn(async () => 'unknown' as const);
-      const both = await Promise.all([recordSubmission(input, undefined, deliver), recordSubmission(input, undefined, deliver)]);
+      const both = await Promise.all([
+        recordSubmission(input, undefined, deliver),
+        recordSubmission(input, undefined, deliver),
+      ]);
       expect(deliver).toHaveBeenCalledTimes(1);
       expect(both.map((result) => result.delivery)).toEqual(['unconfirmed', 'unconfirmed']);
     });
 
     it('shows an interrupted delivery to the administrator after a while, once', async () => {
       const input = newReport();
-      await expect(recordSubmission(input, undefined, async () => { throw new Error('process lost'); })).rejects.toThrow();
+      await expect(
+        recordSubmission(input, undefined, async () => {
+          throw new Error('process lost');
+        }),
+      ).rejects.toThrow();
       await service.recordInterruptedDeliveries();
       expect(await delivery(input.submissionAttemptId)).toMatchObject({ history_id: null });
       await letTimePass(input.submissionAttemptId, 6);
@@ -146,8 +183,15 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       await service.recordInterruptedDeliveries();
       expect(await reports()).toBe(before + 1);
       const row = await delivery(input.submissionAttemptId);
-      const listed = (await service.listHistory({ limit: 100, offset: 0 })).items.find((item) => item.id === row.history_id);
-      expect(listed).toMatchObject({ delivery_status: 'unconfirmed', delivery_code: row.code, fault_type_code: 'Q1', light_point_id: pointIds[7] });
+      const listed = (await service.listHistory({ limit: 100, offset: 0 })).items.find(
+        (item) => item.id === row.history_id,
+      );
+      expect(listed).toMatchObject({
+        delivery_status: 'unconfirmed',
+        delivery_code: row.code,
+        fault_type_code: 'Q1',
+        light_point_id: pointIds[7],
+      });
     });
 
     it('gives back the e-mail confirmation of a refused report', async () => {
@@ -158,13 +202,16 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
         `INSERT INTO email_verification_challenges
            (intent_id, email_digest, otp_digest, verification_token_digest, verified_at, expires_at)
          VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp() + interval '5 minutes')`,
-        [intentId, emailDigest, randomBytes(32), tokenDigest]
+        [intentId, emailDigest, randomBytes(32), tokenDigest],
       );
       const authorize = (client: Parameters<typeof verificationStore.consumeVerification>[3]) =>
         verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client);
       const input = newReport();
       expect(await recordSubmission(input, authorize, async () => 'refused')).toMatchObject({ undelivered: true });
-      expect(await recordSubmission(input, authorize, async () => 'accepted')).toMatchObject({ authorized: true, delivery: 'sent' });
+      expect(await recordSubmission(input, authorize, async () => 'accepted')).toMatchObject({
+        authorized: true,
+        delivery: 'sent',
+      });
     });
   });
 
@@ -175,7 +222,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
         `INSERT INTO light_points (inventory_number, geom)
          VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))
          RETURNING id`,
-        [pointNumbers[index]]
+        [pointNumbers[index]],
       );
       pointIds.push(result.rows[0].id);
     }
@@ -207,25 +254,33 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
          (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
        SELECT clock_timestamp() - (age.days * interval '1 day'), 2, 'Q10', 'light-point', $1, geom
          FROM light_points CROSS JOIN (VALUES (1), (2), (8), (12), (20)) AS age(days)
-         WHERE id = $1`, [pointId]
+         WHERE id = $1`,
+      [pointId],
     );
 
     const result = await recordSubmission({
-      lightPointId: pointId, faultTypeCode: 'Q10', detailDescription: 'Private user description test string',
+      lightPointId: pointId,
+      faultTypeCode: 'Q10',
+      detailDescription: 'Private user description test string',
     });
 
     expect(result.authorized).toBe(true);
-    expect(result.operatorPayload?.lamp).toMatchObject({ lightPointId: pointId, latitude: 48.7164, longitude: 21.2611 });
+    expect(result.operatorPayload?.lamp).toMatchObject({
+      lightPointId: pointId,
+      latitude: 48.7164,
+      longitude: 21.2611,
+    });
     expect(result.operatorPayload?.lamp.inventoryNumber).toMatch(/^HISTORY-TEST-/);
     expect(result.automaticNotes).toEqual([
       `Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
     ]);
     expect(result.operatorPayload?.additionalInfo).toBe(
-      `Private user description test string\n\nAutomatické poznámky pre operátora: Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`
+      `Private user description test string\n\nAutomatické poznámky pre operátora: Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
     );
     const roundTripTimestamp = await pool.query<{ submitted_at: string }>(
       `SELECT to_char(submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS submitted_at
-         FROM fault_report_history WHERE id = $1`, [result.id]
+         FROM fault_report_history WHERE id = $1`,
+      [result.id],
     );
     expect(roundTripTimestamp.rows[0]?.submitted_at).toBe(result.submittedAt);
 
@@ -234,7 +289,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
               (SELECT to_jsonb(report)::text FROM fault_report_history report WHERE id = $1) AS row
          FROM information_schema.columns
         WHERE table_schema = current_schema() AND table_name = 'fault_report_history'`,
-      [result.id]
+      [result.id],
     );
     expect(stored.rows[0].columns).not.toContain('email');
     expect(stored.rows[0].columns).not.toContain('telephone');
@@ -259,7 +314,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
            ($2::timestamptz - interval '720 hours' - interval '1 microsecond')
          ) AS age(submitted_at)
         WHERE id = $1`,
-      [recentAndRecurringPointId, anchor]
+      [recentAndRecurringPointId, anchor],
     );
     const boundary = await pool.query<{
       recent_count: string;
@@ -283,13 +338,15 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
            ON id IN ($1, $3)
         WHERE (id = $1 AND age.delta = interval '168 hours')
            OR (id = $3 AND age.delta = interval '168 hours' + interval '1 microsecond')`,
-      [exactPreviousWindowPointId, anchor, outsidePreviousWindowPointId]
+      [exactPreviousWindowPointId, anchor, outsidePreviousWindowPointId],
     );
-    const exactPreviousWindow = await pool.query<{ latest_previous_within_days: boolean }>(
-      FAULT_HISTORY_SUMMARY_SQL, [exactPreviousWindowPointId, anchor]
-    );
+    const exactPreviousWindow = await pool.query<{ latest_previous_within_days: boolean }>(FAULT_HISTORY_SUMMARY_SQL, [
+      exactPreviousWindowPointId,
+      anchor,
+    ]);
     const outsidePreviousWindow = await pool.query<{ latest_previous_within_days: boolean }>(
-      FAULT_HISTORY_SUMMARY_SQL, [outsidePreviousWindowPointId, anchor]
+      FAULT_HISTORY_SUMMARY_SQL,
+      [outsidePreviousWindowPointId, anchor],
     );
     expect(exactPreviousWindow.rows[0].latest_previous_within_days).toBe(true);
     expect(outsidePreviousWindow.rows[0].latest_previous_within_days).toBe(false);
@@ -305,7 +362,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
          FROM light_points
          CROSS JOIN generate_series(31, 1030) AS age(days)
         WHERE light_points.id = $1`,
-      [pointId]
+      [pointId],
     );
     await pool.query(
       `INSERT INTO fault_report_history
@@ -317,7 +374,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
            (interval '5 days'), (interval '6 days')
          ) AS age(delta)
         WHERE light_points.id = $1`,
-      [pointId]
+      [pointId],
     );
 
     const result = await recordSubmission({
@@ -331,10 +388,10 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     await pool.query('BEGIN');
     try {
       await pool.query('SET LOCAL enable_seqscan = off');
-      const plan = await pool.query<{ 'QUERY PLAN': unknown[] }>(
-        `EXPLAIN (FORMAT JSON) ${FAULT_HISTORY_SUMMARY_SQL}`,
-        [pointId, result.submittedAt]
-      );
+      const plan = await pool.query<{ 'QUERY PLAN': unknown[] }>(`EXPLAIN (FORMAT JSON) ${FAULT_HISTORY_SUMMARY_SQL}`, [
+        pointId,
+        result.submittedAt,
+      ]);
       const indexCondition = collectIndexConditions(plan.rows[0]?.['QUERY PLAN'] ?? [])
         .filter((condition) => condition.includes('submitted_at'))
         .join(' ');
@@ -347,15 +404,28 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   it('stores the lamp snapshot with NULL locality and block and returns the canonical lamp, ignoring any client data', async () => {
     const pointId = pointIds[0];
-    const seeded = await pool.query<{ geom: string }>('SELECT ST_AsText(geom) AS geom FROM light_points WHERE id = $1', [pointId]);
+    const seeded = await pool.query<{ geom: string }>(
+      'SELECT ST_AsText(geom) AS geom FROM light_points WHERE id = $1',
+      [pointId],
+    );
     expect(seeded.rows[0]?.geom).toBe('POINT(21.2611 48.7164)');
 
     const recorded = await recordSubmission({ lightPointId: pointId, detailDescription: 'Synthetic report text' });
-    expect(recorded.operatorPayload?.lamp).toMatchObject({ lightPointId: pointId, latitude: 48.7164, longitude: 21.2611 });
+    expect(recorded.operatorPayload?.lamp).toMatchObject({
+      lightPointId: pointId,
+      latitude: 48.7164,
+      longitude: 21.2611,
+    });
 
-    const stored = await pool.query<{ locality: string | null; location_block_code: string | null; target_kind: string; row: string }>(
+    const stored = await pool.query<{
+      locality: string | null;
+      location_block_code: string | null;
+      target_kind: string;
+      row: string;
+    }>(
       `SELECT locality, location_block_code, target_kind, to_jsonb(report)::text AS row
-         FROM fault_report_history report WHERE id = $1`, [recorded.id]
+         FROM fault_report_history report WHERE id = $1`,
+      [recorded.id],
     );
     expect(stored.rows[0]).toMatchObject({ locality: null, location_block_code: null, target_kind: 'light-point' });
     expect(stored.rows[0]?.row).not.toContain('Synthetic report text');
@@ -363,17 +433,21 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   it('records nothing for an unknown lamp or one that was deleted meanwhile', async () => {
     const before = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM fault_report_history');
-    await expect(recordSubmission({ lightPointId: 2147483000 }))
-      .rejects.toMatchObject({ status: 404, code: 'light_point_not_found' });
+    await expect(recordSubmission({ lightPointId: 2147483000 })).rejects.toMatchObject({
+      status: 404,
+      code: 'light_point_not_found',
+    });
 
     const gone = await pool.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
        VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326)) RETURNING id`,
-      [`HISTORY-GONE-${randomUUID()}`]
+      [`HISTORY-GONE-${randomUUID()}`],
     );
     await pool.query('DELETE FROM light_points WHERE id = $1', [gone.rows[0].id]);
-    await expect(recordSubmission({ lightPointId: gone.rows[0].id }))
-      .rejects.toMatchObject({ status: 404, code: 'light_point_not_found' });
+    await expect(recordSubmission({ lightPointId: gone.rows[0].id })).rejects.toMatchObject({
+      status: 404,
+      code: 'light_point_not_found',
+    });
 
     const after = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM fault_report_history');
     expect(after.rows[0].count).toBe(before.rows[0].count);
@@ -388,7 +462,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
     const retained = await pool.query<{ light_point_id: number; latitude: number; longitude: number }>(
       `SELECT light_point_id, ST_Y(target_geom)::float8 AS latitude, ST_X(target_geom)::float8 AS longitude
-         FROM fault_report_history WHERE id = $1`, [recorded.id]
+         FROM fault_report_history WHERE id = $1`,
+      [recorded.id],
     );
     expect(retained.rows).toEqual([{ light_point_id: pointId, latitude: 48.7164, longitude: 21.2611 }]);
   });
@@ -399,13 +474,17 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       `INSERT INTO fault_report_history
          (submitted_at, service_code, target_kind, light_point_id, target_geom)
        SELECT clock_timestamp() - interval '1 day', 2, 'light-point', id, geom
-          FROM light_points WHERE id = $1`, [pointId]
+          FROM light_points WHERE id = $1`,
+      [pointId],
     );
-    const submit = () => recordSubmission({
-      lightPointId: pointId,
-    });
+    const submit = () =>
+      recordSubmission({
+        lightPointId: pointId,
+      });
     const outcomes = await Promise.all([submit(), submit()]);
-    const recentNotes = outcomes.flatMap((row) => row.automaticNotes ?? []).filter((note) => note.includes('za posledné 3 dni'));
+    const recentNotes = outcomes
+      .flatMap((row) => row.automaticNotes ?? [])
+      .filter((note) => note.includes('za posledné 3 dni'));
     expect(recentNotes).toHaveLength(1);
     expect(recentNotes[0]).toContain('2 predchádzajúce hlásenia');
   });
@@ -421,7 +500,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       `INSERT INTO email_verification_challenges
          (intent_id, email_digest, otp_digest, verification_token_digest, verified_at, expires_at)
        VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp() + interval '5 minutes')`,
-      [intentId, emailDigest, randomBytes(32), tokenDigest]
+      [intentId, emailDigest, randomBytes(32), tokenDigest],
     );
     const input = {
       submissionAttemptId: attemptId,
@@ -439,7 +518,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const persisted = await pool.query<{ count: string; attempt_count: string }>(
       `SELECT (SELECT COUNT(*)::text FROM fault_report_history WHERE id = $1) AS count,
               (SELECT COUNT(*)::text FROM report_submission_attempts WHERE attempt_id = $2) AS attempt_count`,
-      [first.id, attemptId]
+      [first.id, attemptId],
     );
 
     expect(first.authorized).toBe(true);
@@ -459,7 +538,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       `INSERT INTO email_verification_challenges
          (intent_id, email_digest, otp_digest, verification_token_digest, verified_at, expires_at)
        VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp() + interval '5 minutes')`,
-      [intentId, emailDigest, randomBytes(32), tokenDigest]
+      [intentId, emailDigest, randomBytes(32), tokenDigest],
     );
     let authorizationCalls = 0;
     const authorize = async (client: Parameters<typeof verificationStore.consumeVerification>[3]) => {
@@ -487,13 +566,13 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     });
     const count = await pool.query<{ count: string }>(
       'SELECT COUNT(*)::text AS count FROM fault_report_history WHERE id = ANY($1::bigint[])',
-      [[concurrent[0]?.id, different.id]]
+      [[concurrent[0]?.id, different.id]],
     );
     expect(different.id).not.toBe(concurrent[0]?.id);
     expect(count.rows[0]?.count).toBe('2');
     const receipts = await pool.query<{ count: string }>(
       'SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id IN ($1, $2)',
-      [sameAttemptId, differentAttemptId]
+      [sameAttemptId, differentAttemptId],
     );
     expect(receipts.rows[0]?.count).toBe('2');
   });
@@ -509,7 +588,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
        UPDATE report_submission_attempts
           SET created_at = expiry.at - interval '30 days', expires_at = expiry.at
          FROM expiry WHERE attempt_id = $1`,
-      [attemptId]
+      [attemptId],
     );
     const cleanupResults = await Promise.all([
       service.cleanupExpiredSubmissionAttempts(10),
@@ -519,7 +598,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const remaining = await pool.query<{ attempts: string; history: string }>(
       `SELECT (SELECT COUNT(*)::text FROM report_submission_attempts WHERE attempt_id = $1) AS attempts,
               (SELECT COUNT(*)::text FROM fault_report_history WHERE id = $2) AS history`,
-      [attemptId, recorded.id]
+      [attemptId, recorded.id],
     );
     expect(remaining.rows[0]).toEqual({ attempts: '0', history: '1' });
   });
@@ -529,7 +608,8 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     const first = await recordSubmission(report);
     await pool.query(
       `UPDATE report_submission_attempts SET created_at = created_at - interval '31 days', expires_at = expires_at - interval '31 days'
-        WHERE attempt_id = $1`, [report.submissionAttemptId]
+        WHERE attempt_id = $1`,
+      [report.submissionAttemptId],
     );
     const second = await recordSubmission(report);
     expect(second.id).not.toBe(first.id);
@@ -537,10 +617,12 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
   });
 
   it('rejects non-v4 or malformed attempt identifiers before opening a transaction', async () => {
-    await expect(recordSubmission({
-      submissionAttemptId: 'not-an-opaque-v4-id',
-      lightPointId: pointIds[6],
-    })).rejects.toMatchObject({ code: 'invalid_submission_attempt_id' });
+    await expect(
+      recordSubmission({
+        submissionAttemptId: 'not-an-opaque-v4-id',
+        lightPointId: pointIds[6],
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_submission_attempt_id' });
   });
 
   it('rolls back OTP capability consumption when the metadata insert fails', async () => {
@@ -553,7 +635,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       `INSERT INTO email_verification_challenges
          (intent_id, email_digest, otp_digest, verification_token_digest, verified_at, expires_at)
        VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp() + interval '5 minutes')`,
-      [intentId, emailDigest, randomBytes(32), tokenDigest]
+      [intentId, emailDigest, randomBytes(32), tokenDigest],
     );
     await pool.query(`
       CREATE OR REPLACE FUNCTION reject_synthetic_fault_history_insert() RETURNS trigger
@@ -567,12 +649,17 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     await pool.query(`CREATE TRIGGER reject_synthetic_fault_history_insert BEFORE INSERT ON fault_report_history
       FOR EACH ROW EXECUTE FUNCTION reject_synthetic_fault_history_insert()`);
     try {
-      await expect(recordSubmission({
-        lightPointId: pointId,
-      }, (client) => verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client)))
-        .rejects.toThrow('synthetic rollback probe');
+      await expect(
+        recordSubmission(
+          {
+            lightPointId: pointId,
+          },
+          (client) => verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client),
+        ),
+      ).rejects.toThrow('synthetic rollback probe');
       const challenge = await pool.query<{ consumed_at: Date | null }>(
-        'SELECT consumed_at FROM email_verification_challenges WHERE intent_id = $1', [intentId]
+        'SELECT consumed_at FROM email_verification_challenges WHERE intent_id = $1',
+        [intentId],
       );
       expect(challenge.rows[0].consumed_at).toBeNull();
       await pool.query('DROP TRIGGER reject_synthetic_fault_history_insert ON fault_report_history');

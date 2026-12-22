@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { adminApi } from '@admin/services/adminApi';
 import type { AdminUser } from '@admin/types/admin';
 
@@ -34,7 +26,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshAdmin().finally(() => setLoading(false));
+    void refreshAdmin().finally(() => setLoading(false));
   }, [refreshAdmin]);
 
   const login = useCallback(async (username: string, password: string) => {
@@ -52,12 +44,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({ admin, loading, login, logout, refreshAdmin }),
-    [admin, loading, login, logout, refreshAdmin]
+    [admin, loading, login, logout, refreshAdmin],
   );
 
-  return (
-    <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>
-  );
+  return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;
 }
 
 export function useAdminAuth(): AdminAuthContextValue {

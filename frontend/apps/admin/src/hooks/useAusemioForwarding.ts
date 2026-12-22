@@ -11,9 +11,14 @@ export function useAusemioForwarding() {
 
   useEffect(() => {
     let cancelled = false;
-    adminApi.getAusemioForwardingSetting()
-      .then((next) => { if (!cancelled) setSetting(next); })
-      .catch(() => { if (!cancelled) setLoadFailed(true); });
+    adminApi
+      .getAusemioForwardingSetting()
+      .then((next) => {
+        if (!cancelled) setSetting(next);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
+      });
     const follow = (event: Event) => setSetting((event as CustomEvent<AusemioForwardingSetting>).detail);
     window.addEventListener(CHANGED, follow);
     return () => {

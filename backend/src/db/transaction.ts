@@ -1,15 +1,18 @@
-import type { PoolClient } from 'pg';
-import { pool } from './pool.js';
+import type { Pool, PoolClient } from 'pg';
 
-export async function withTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
+/** Everything `run` writes is kept only when it finishes; any error undoes it all. */
+export async function inTransaction<T>(
+  database: Pick<Pool, 'connect'>,
+  run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await database.connect();
   try {
     await client.query('BEGIN');
-    const result = await work(client);
+    const result = await run(client);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    try { await client.query('ROLLBACK'); } catch { /* preserve the original failure */ }
+    await client.query('ROLLBACK').catch(() => undefined);
     throw error;
   } finally {
     client.release();

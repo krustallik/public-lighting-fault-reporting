@@ -3,7 +3,11 @@ import { parseCsvRecords } from '../../src/services/csvRecords.js';
 
 describe('parseCsvRecords', () => {
   it('splits LF and CRLF records and ignores blank lines', () => {
-    expect(parseCsvRecords('a,b\r\n1,2\n\n3,4\r\n')).toEqual([['a', 'b'], ['1', '2'], ['3', '4']]);
+    expect(parseCsvRecords('a,b\r\n1,2\n\n3,4\r\n')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+      ['3', '4'],
+    ]);
   });
 
   it('keeps a final record that has no trailing newline and keeps empty trailing cells', () => {
@@ -22,7 +26,10 @@ describe('parseCsvRecords', () => {
   });
 
   it('uses a custom delimiter', () => {
-    expect(parseCsvRecords('cislo___04;LAT\n20557;48,72', ';')).toEqual([['cislo___04', 'LAT'], ['20557', '48,72']]);
+    expect(parseCsvRecords('cislo___04;LAT\n20557;48,72', ';')).toEqual([
+      ['cislo___04', 'LAT'],
+      ['20557', '48,72'],
+    ]);
   });
 
   it('keeps a quote that appears inside an unquoted cell', () => {

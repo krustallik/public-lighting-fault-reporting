@@ -5,11 +5,11 @@ import { getForwardedResultMessages, type ReportFailureReason } from '@/i18n/rep
 import styles from './ResultPage.module.css';
 
 const FAILURE_REASONS: Record<string, ReportFailureReason> = {
-  LOCAL_TEST_TRANSPORT_UNAVAILABLE: 'connection',
-  LOCAL_TEST_RATE_LIMITED: 'tooMany',
-  LOCAL_TEST_RESOURCE_LIMIT: 'tooLarge',
-  LOCAL_TEST_INVALID_REPORT_LOCATION: 'lampGone',
-  LOCAL_TEST_INVALID_PAYLOAD: 'refused',
+  REPORT_CONNECTION_FAILED: 'connection',
+  REPORT_RATE_LIMITED: 'tooMany',
+  REPORT_TOO_LARGE: 'tooLarge',
+  REPORT_INVALID_LAMP: 'lampGone',
+  REPORT_INVALID: 'refused',
 };
 
 export function ResultPage() {
@@ -24,7 +24,9 @@ export function ResultPage() {
         <h1 className={styles.heading}>{t.fallbackTitle}</h1>
         <p className={styles.fallback}>{t.fallbackEmpty}</p>
         <p className={styles.fallbackHint}>{t.fallbackHint}</p>
-        <div className={styles.actions}><Link to="/map">{t.backToMap}</Link></div>
+        <div className={styles.actions}>
+          <Link to="/map">{t.backToMap}</Link>
+        </div>
       </section>
     );
   }
@@ -34,16 +36,14 @@ export function ResultPage() {
 
   return (
     <section className={styles.section}>
-      <h1 className={`${styles.heading} ${resultClass}`}>
-        {state.success ? t.successTitle : t.failureTitle}
-      </h1>
+      <h1 className={`${styles.heading} ${resultClass}`}>{state.success ? t.successTitle : t.failureTitle}</h1>
 
       {state.success && (
         <>
-          <p className={styles.statusBadge} aria-label={t.statusAccessibleLabel}>{t.localTestBadge}</p>
-          <p className={styles.message}>
-            {state.alreadyRecorded ? t.alreadyRecordedMessage : t.successMessage}
+          <p className={styles.statusBadge} aria-label={t.statusAccessibleLabel}>
+            {t.statusBadge}
           </p>
+          <p className={styles.message}>{state.alreadyRecorded ? t.alreadyRecordedMessage : t.successMessage}</p>
           {state.attachmentCleanup && (
             <p className={styles.warning} role="alert">
               {state.attachmentCleanup === 'retryable'
@@ -53,7 +53,8 @@ export function ResultPage() {
           )}
           <ul className={styles.metaList}>
             <li className={styles.metaItem}>
-              <span className={styles.metaLabel}>{t.endpointResult}</span>{t.statusLocalTestReceived}
+              <span className={styles.metaLabel}>{t.statusLabel}</span>
+              {t.statusText}
             </li>
           </ul>
           <p className={styles.explanation}>{t.explanation}</p>
@@ -61,7 +62,9 @@ export function ResultPage() {
       )}
 
       {!state.success && (
-        <p className={styles.explanation} role="alert">{t.failureReasons[failureReason]}</p>
+        <p className={styles.explanation} role="alert">
+          {t.failureReasons[failureReason]}
+        </p>
       )}
 
       <div className={styles.actions}>
@@ -69,7 +72,7 @@ export function ResultPage() {
           <Link to={state.returnTo}>{t.returnToReport}</Link>
         )}
         <Link to="/map">{t.backToMap}</Link>
-        {state.success && <Link to="/map">{t.newTest}</Link>}
+        {state.success && <Link to="/map">{t.newReport}</Link>}
       </div>
     </section>
   );

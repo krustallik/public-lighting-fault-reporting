@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { adminApi } from '@admin/services/adminApi';
 import type { EmailVerificationSetting } from '@admin/types/admin';
-import styles from '@admin/styles/adminShared.module.css';
+import shared from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
+import styles from './EmailVerificationCard.module.css';
 
 /** Runtime switch for the one-time e-mail code check on the public report form. */
 export function EmailVerificationCard() {
@@ -14,13 +16,17 @@ export function EmailVerificationCard() {
     let cancelled = false;
     adminApi
       .getEmailVerificationSetting()
-      .then((setting) => { if (!cancelled) setVerification(setting); })
+      .then((setting) => {
+        if (!cancelled) setVerification(setting);
+      })
       .catch(() => {
         if (cancelled) return;
         setLoadFailed(true);
         setError('Nastavenie overenia e-mailu sa nepodarilo načítať');
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const toggle = async (enabled: boolean) => {
@@ -29,33 +35,37 @@ export function EmailVerificationCard() {
     try {
       setVerification(await adminApi.setEmailVerificationSetting(enabled));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Zmenu sa nepodarilo uložiť');
+      setError(errorMessage(err, 'Zmenu sa nepodarilo uložiť'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <section className={`${styles.card} ${styles.settingCard}`} aria-labelledby="email-verification-heading">
+    <section className={`${shared.card} ${styles.card}`} aria-labelledby="email-verification-heading">
       <h2 id="email-verification-heading">Overenie e-mailu</h2>
       {verification && (
         <label
-          className={styles.checkboxRow}
-          title={verification.resendConfigured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
+          className={shared.checkboxRow}
+          title={verification.mailConfigured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
         >
           <input
             type="checkbox"
             checked={verification.enabled}
-            disabled={saving || (!verification.enabled && !verification.resendConfigured)}
+            disabled={saving || (!verification.enabled && !verification.mailConfigured)}
             onChange={(event) => void toggle(event.target.checked)}
           />
           <span>Overovať e-mail jednorazovým kódom pred odoslaním hlásenia</span>
         </label>
       )}
-      {verification && !verification.enabled && !verification.resendConfigured && (
-        <p className={styles.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
+      {verification && !verification.enabled && !verification.mailConfigured && (
+        <p className={shared.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
       )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
       {!verification && !loadFailed && <p>Načítavam…</p>}
     </section>
   );

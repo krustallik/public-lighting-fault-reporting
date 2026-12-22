@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createReportNavigationState,
-  readReportTarget,
-  type ReportTarget,
-} from '@/utils/reportNavigationTarget';
+import { createReportNavigationState, readReportTarget, type ReportTarget } from '@/utils/reportNavigationTarget';
 
 describe('ephemeral report target navigation state', () => {
   it('round-trips a selected lamp', () => {

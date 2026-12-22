@@ -1,0 +1,170 @@
+.readOnlyLabel {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* The selected lamp label and its number share one line; the hint wraps below. */
+.selectedLamp {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+}
+
+.selectedLamp > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.selectedLamp > .hint {
+  flex-basis: 100%;
+}
+
+.field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.field input:not([type='checkbox']):not([type='radio']),
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 0.625rem var(--space-md);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  line-height: 1.4;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.field input:not([type='checkbox']):not([type='radio']):focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(30 90 138 / 18%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .field input:not([type='checkbox']):focus,
+  .field select:focus,
+  .field textarea:focus {
+    box-shadow: 0 0 0 3px rgb(110 179 247 / 22%);
+  }
+}
+
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.field select {
+  cursor: pointer;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-select-chevron) 50%),
+    linear-gradient(135deg, var(--color-select-chevron) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) calc(50% + 0.125rem),
+    calc(100% - 0.75rem) calc(50% + 0.125rem);
+  background-size:
+    0.375rem 0.375rem,
+    0.375rem 0.375rem;
+  background-repeat: no-repeat;
+  padding-right: 2rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  line-height: 1.4;
+}
+
+.fieldset {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-md);
+  margin: 0;
+}
+
+.fieldset legend {
+  padding: 0 var(--space-sm);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.verificationActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.status {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 36rem) {
+  .verificationActions {
+    flex-direction: column;
+  }
+
+  .verificationActions button {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+}
+
+.radioFieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.radioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.radioOption {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.radioOption input[type='radio'] {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--color-primary);
+}
+
+.fileList {
+  margin: var(--space-sm) 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+}
+
+.error {
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}

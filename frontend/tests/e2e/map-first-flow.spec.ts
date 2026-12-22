@@ -1,20 +1,28 @@
 import { expect, markRequestIntercepted, test } from './fixtures';
 import type { Page, TestInfo } from '@playwright/test';
 
-const API_LIGHT_POINTS = 'http://127.0.0.1:5000/api/light-points';
+const API_LIGHT_POINTS = 'http://127.0.0.1:5173/api/light-points';
 
 async function expectReportDraftUrl(page: Page, expectedStep: 1 | 2 | 3) {
-  await expect.poll(() => {
-    const url = new URL(page.url());
-    return url.pathname === '/report' &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        url.searchParams.get('draft') ?? ''
-      ) &&
-      url.searchParams.get('step') === String(expectedStep);
-  }).toBe(true);
+  await expect
+    .poll(() => {
+      const url = new URL(page.url());
+      return (
+        url.pathname === '/report' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          url.searchParams.get('draft') ?? '',
+        ) &&
+        url.searchParams.get('step') === String(expectedStep)
+      );
+    })
+    .toBe(true);
 }
 
-async function returnPoints(page: Page, points: Array<Record<string, unknown>>, requestLedger: Parameters<typeof markRequestIntercepted>[0]) {
+async function returnPoints(
+  page: Page,
+  points: Array<Record<string, unknown>>,
+  requestLedger: Parameters<typeof markRequestIntercepted>[0],
+) {
   await page.route(API_LIGHT_POINTS, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({
@@ -45,7 +53,14 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
     if (!wrapper || !map || !top || !bottom || !attribution || !zoom) return null;
     const rect = (element: HTMLElement) => {
       const box = element.getBoundingClientRect();
-      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+      return {
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+        width: box.width,
+        height: box.height,
+      };
     };
     const a = rect(top);
     const b = rect(bottom);
@@ -63,7 +78,9 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
       bottomCoversAttribution: b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top,
       topCoversZoom: a.left < rect(zoom).right,
       // A button narrower than its text stays inside the page while the text runs over its edge.
-      cutOffButtons: [...top.querySelectorAll('button')].filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent),
+      cutOffButtons: [...top.querySelectorAll('button')]
+        .filter((button) => button.scrollWidth > button.clientWidth)
+        .map((button) => button.textContent),
       bottomCenterOffset: Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2),
     };
   });
@@ -83,7 +100,10 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
   expect(result!.bottomHeight).toBeLessThan(150);
 }
 
-test('fullscreen map is minimal, localized, and renders accessible provider attribution', async ({ page, requestLedger }, testInfo) => {
+test('fullscreen map is minimal, localized, and renders accessible provider attribution', async ({
+  page,
+  requestLedger,
+}, testInfo) => {
   await returnPoints(page, [], requestLedger);
   await page.setViewportSize({ width: 1365, height: 900 });
   await page.emulateMedia({ colorScheme: 'light' });
@@ -91,8 +111,8 @@ test('fullscreen map is minimal, localized, and renders accessible provider attr
 
   await expect(page.getByRole('region', { name: 'Mapa Košíc a evidovaných svetelných bodov' })).toBeVisible();
   await expect(page.getByText('Vyberte svetelný bod na mape a nahláste jeho poruchu.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Slovenčina' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Angličtina' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'SK – Slovenčina' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'EN – Angličtina' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' })).toBeEnabled();
   // The only report target is a recorded lamp: no manual / custom-location path exists.
   await expect(page.getByRole('button', { name: /Pokračovať bez výberu|Otvoriť formulár/ })).toHaveCount(0);
@@ -115,7 +135,10 @@ test('fullscreen map is minimal, localized, and renders accessible provider attr
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('mobile map controls fit at 390×844 and 320×700 in both themes without covering attribution', async ({ page, requestLedger }, testInfo) => {
+test('mobile map controls fit at 390×844 and 320×700 in both themes without covering attribution', async ({
+  page,
+  requestLedger,
+}, testInfo) => {
   await returnPoints(page, [], requestLedger);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'light' });
@@ -131,10 +154,10 @@ test('mobile map controls fit at 390×844 and 320×700 in both themes without co
   await page.setViewportSize({ width: 320, height: 700 });
   await assertMapLayout(page, 320);
   await attachVisual(page, testInfo, 'map-mobile-320-dark');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await expect(page.getByRole('region', { name: 'Map of Košice and recorded street lights' })).toBeVisible();
   await expect(page.getByText('Select a street light on the map to report its fault.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'EN – English' })).toHaveAttribute('aria-pressed', 'true');
   await assertMapLayout(page, 320);
   await page.setViewportSize({ width: 360, height: 740 });
   await assertMapLayout(page, 360);
@@ -143,8 +166,11 @@ test('mobile map controls fit at 390×844 and 320×700 in both themes without co
 
 const LAMP_42 = { id: 42, inventory_number: 'SYNTHETIC-LP-42', latitude: 48.7164, longitude: 21.2611 };
 
-async function returnLamp(page: Page, point: { id: number; inventory_number: string; latitude: number; longitude: number },
-  requestLedger: Parameters<typeof markRequestIntercepted>[0]) {
+async function returnLamp(
+  page: Page,
+  point: { id: number; inventory_number: string; latitude: number; longitude: number },
+  requestLedger: Parameters<typeof markRequestIntercepted>[0],
+) {
   await page.route(`${API_LIGHT_POINTS}/${point.id}`, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({
@@ -156,12 +182,15 @@ async function returnLamp(page: Page, point: { id: number; inventory_number: str
   });
 }
 
-test('clicking a lamp goes straight to the form, and language/theme switching keeps the chosen lamp', async ({ page, requestLedger }) => {
+test('clicking a lamp goes straight to the form, and language/theme switching keeps the chosen lamp', async ({
+  page,
+  requestLedger,
+}) => {
   await returnPoints(page, [{ ...LAMP_42, id: 31, inventory_number: 'SYNTHETIC-LP-31' }], requestLedger);
   await returnLamp(page, { ...LAMP_42, id: 31, inventory_number: 'SYNTHETIC-LP-31' }, requestLedger);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/map');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await expect(page.locator('.leaflet-tile').first()).toHaveAttribute('src', /\/tiles\/light\//);
   await page.getByRole('button', { name: /Switch map theme/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -181,7 +210,10 @@ test('clicking a lamp goes straight to the form, and language/theme switching ke
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
 });
 
-test('lamps remain selectable from map markers by keyboard without a permanent point list', async ({ page, requestLedger }) => {
+test('lamps remain selectable from map markers by keyboard without a permanent point list', async ({
+  page,
+  requestLedger,
+}) => {
   await returnPoints(page, [LAMP_42], requestLedger);
   await returnLamp(page, LAMP_42, requestLedger);
   await page.goto('/map');
@@ -210,7 +242,10 @@ test('clicking an empty map area does not create a report target', async ({ page
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
 });
 
-test('device location can be retried after browser permission changes from denied to granted and only recenters', async ({ page, requestLedger }) => {
+test('device location can be retried after browser permission changes from denied to granted and only recenters', async ({
+  page,
+  requestLedger,
+}) => {
   const origin = 'http://127.0.0.1:5173';
   await returnPoints(page, [], requestLedger);
   await page.context().grantPermissions([], { origin });
@@ -234,11 +269,19 @@ test('device location can be retried after browser permission changes from denie
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('lamp request failure is a compact warning and no manual report path is offered', async ({ page, requestLedger }) => {
+test('lamp request failure is a compact warning and no manual report path is offered', async ({
+  page,
+  requestLedger,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route(API_LIGHT_POINTS, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
-    await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"success":false}' });
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: '{"success":false}',
+    });
   });
   await page.goto('/map');
   const warning = page.getByRole('status').filter({ hasText: 'Svetelné body sa teraz nepodarilo načítať' });
@@ -246,8 +289,10 @@ test('lamp request failure is a compact warning and no manual report path is off
   const warningHeight = await warning.evaluate((element) => element.getBoundingClientRect().height);
   expect(warningHeight).toBeLessThan(80);
   await expect(page.getByRole('button', { name: /Otvoriť formulár|Pokračovať bez výberu/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Angličtina' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'The street lights could not be loaded right now' })).toBeVisible();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'The street lights could not be loaded right now' }),
+  ).toBeVisible();
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
@@ -255,10 +300,13 @@ test('lamp request failure is a compact warning and no manual report path is off
 test('unavailable map offers a lamp-number search instead of a manual form', async ({ page, requestLedger }) => {
   await returnPoints(page, [LAMP_42, { ...LAMP_42, id: 43, inventory_number: 'SOL 001, Aténska' }], requestLedger);
   await returnLamp(page, LAMP_42, requestLedger);
-  await page.route((url) => url.hostname === 'synthetic.invalid', async (route) => {
-    markRequestIntercepted(requestLedger, route.request());
-    await route.abort('failed');
-  });
+  await page.route(
+    (url) => url.hostname === 'synthetic.invalid',
+    async (route) => {
+      markRequestIntercepted(requestLedger, route.request());
+      await route.abort('failed');
+    },
+  );
   await page.goto('/map');
 
   await expect(page.getByRole('heading', { name: 'Mapa momentálne nie je dostupná' })).toBeVisible();
@@ -272,12 +320,12 @@ test('unavailable map offers a lamp-number search instead of a manual form', asy
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
 });
 
-test('lamp → bilingual form → local simulated result stays on the local sink', async ({ page, requestLedger }) => {
+test('lamp → bilingual form → result', async ({ page, requestLedger }) => {
   const point = { id: 73, inventory_number: 'SYNTHETIC-FULL-FLOW-73', latitude: 48.7164, longitude: 21.2611 };
   await returnPoints(page, [point], requestLedger);
   await returnLamp(page, point, requestLedger);
   let localPayload = '';
-  await page.route('http://127.0.0.1:5000/api/dev/ausemio-test-submit', async (route) => {
+  await page.route('http://127.0.0.1:5173/api/reports', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     localPayload = route.request().postData() ?? '';
     await route.fulfill({
@@ -286,7 +334,6 @@ test('lamp → bilingual form → local simulated result stays on the local sink
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({
         success: true,
-        status: 'local_test_received',
         duplicate: false,
         filesReceived: 0,
         receiptId: '00000000-0000-4000-8000-000000000073',
@@ -295,7 +342,7 @@ test('lamp → bilingual form → local simulated result stays on the local sink
   });
 
   await page.goto('/map');
-  await page.getByRole('button', { name: 'Angličtina' }).click();
+  await page.getByRole('button', { name: 'EN – Angličtina' }).click();
   await page.locator('.light-point-marker').click();
   await page.locator('.lightPointPopupButton').click();
 
@@ -307,20 +354,20 @@ test('lamp → bilingual form → local simulated result stays on the local sink
   await page.getByLabel('Phone number *').fill('+421901234567');
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByLabel('Email *').fill('synthetic-full-flow@example.test');
-  await page.getByRole('checkbox', { name: 'I understand the data is processed only for this local test.' }).check();
+  await page.getByRole('checkbox', { name: 'I agree to the further processing of my personal data' }).check();
 
-  const responsePromise = page.waitForResponse((response) =>
-    response.url() === 'http://127.0.0.1:5000/api/dev/ausemio-test-submit' && response.request().method() === 'POST'
+  const responsePromise = page.waitForResponse(
+    (response) => response.url() === 'http://127.0.0.1:5173/api/reports' && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Continue to review' }).click();
-  await page.getByRole('button', { name: 'Send to local test endpoint' }).click();
+  await page.getByRole('button', { name: 'Save report locally' }).click();
   const response = await responsePromise;
   expect(response.status()).toBe(200);
   expect(localPayload).toContain('name="lightPointId"\r\n\r\n73\r\n');
   expect(localPayload).toContain('name="properties[detail_decription]"\r\n\r\nSynthetic full-flow details.\r\n');
-  await expect(page.getByRole('heading', { name: 'LOCAL TEST / SIMULATED' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Report stored locally — not officially accepted' })).toBeVisible();
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
-    '/api/dev/ausemio-test-submit',
+    '/api/reports',
   ]);
 });

@@ -3,7 +3,8 @@
  * Status codes and technical texts stay in the error object, never on the screen.
  */
 
-const SERVER_FAULT = 'Chyba je na strane servera, nie u vás. Skúste to znova o chvíľu. Ak sa zopakuje, dajte vedieť správcovi systému.';
+const SERVER_FAULT =
+  'Chyba je na strane servera, nie u vás. Skúste to znova o chvíľu. Ak sa zopakuje, dajte vedieť správcovi systému.';
 const SERVER_DOWN = 'Server je dočasne nedostupný. Počkajte minútu a skúste to znova.';
 
 export const SESSION_EXPIRED = 'Vaše prihlásenie vypršalo. Prihláste sa znova.';

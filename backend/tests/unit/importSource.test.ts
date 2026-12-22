@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ImportColumnsError, readImportSource } from '../../src/services/importSource/readImportSource.js';
-import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
+import { readImportSource } from '../../src/services/importSource/readImportSource.js';
+import { ImportColumnsError } from '../../src/services/importSource/readResult.js';
+import { parseImportSource } from '../support/streetLightsImport.js';
 
 const csv = (text: string) => Buffer.from(text, 'utf8');
 const read = (text: string, name = 'lamps.csv') => readImportSource(csv(text), name);
@@ -9,10 +10,17 @@ const LAMP = { inventory_number: '20557', latitude: 48.7431, longitude: 21.2678 
 
 describe('delimiters and number formats', () => {
   it.each([
-    [';', 'semicolon'], [',', 'comma'], ['\t', 'tab'], ['|', 'pipe'],
+    [';', 'semicolon'],
+    [',', 'comma'],
+    ['\t', 'tab'],
+    ['|', 'pipe'],
   ])('detects the %j delimiter (%s)', (delimiter) => {
-    const text = [['inventory_number', 'latitude', 'longitude'], ['20557', '48.7431', '21.2678']]
-      .map((cells) => cells.join(delimiter)).join('\n');
+    const text = [
+      ['inventory_number', 'latitude', 'longitude'],
+      ['20557', '48.7431', '21.2678'],
+    ]
+      .map((cells) => cells.join(delimiter))
+      .join('\n');
     const result = read(text);
     expect(result.rows.map((row) => row.payload)).toEqual([LAMP]);
     expect(result.detected).toMatchObject({ format: 'csv', delimiter, encoding: 'utf-8' });
@@ -76,8 +84,10 @@ describe('encodings', () => {
 
 describe('column names', () => {
   it.each([
-    'Inventory_Number,LAT,LON', 'INVENTORYNUMBER,Latitude (WGS84),Longitude (WGS84)',
-    'Inventárne číslo,GPS_LAT,GPS_LNG', 'cislo___04,lat,long',
+    'Inventory_Number,LAT,LON',
+    'INVENTORYNUMBER,Latitude (WGS84),Longitude (WGS84)',
+    'Inventárne číslo,GPS_LAT,GPS_LNG',
+    'cislo___04,lat,long',
   ])('recognises the header %s', (header) => {
     expect(payloads(csv(`${header}\n20557,48.7431,21.2678`))).toEqual([LAMP]);
   });
@@ -92,10 +102,15 @@ describe('column names', () => {
   it('asks for the columns when it cannot find them, and then uses the chosen ones', () => {
     const text = 'stlp;y_coord;x_coord\n20557;48,7431;21,2678';
     let error: unknown;
-    try { read(text); } catch (caught) { error = caught; }
+    try {
+      read(text);
+    } catch (caught) {
+      error = caught;
+    }
     expect(error).toBeInstanceOf(ImportColumnsError);
     expect(error).toMatchObject({
-      status: 422, code: 'IMPORT_COLUMNS_UNKNOWN',
+      status: 422,
+      code: 'IMPORT_COLUMNS_UNKNOWN',
       details: { columns: ['stlp', 'y_coord', 'x_coord'], sample: [['20557', '48,7431', '21,2678']] },
     });
     const chosen = readImportSource(csv(text), 'lamps.csv', { number: 0, latitude: 1, longitude: 2 });
@@ -103,7 +118,11 @@ describe('column names', () => {
   });
 
   it('keeps the first line as data when the chosen columns show there is no header', () => {
-    const chosen = readImportSource(csv('20557;48,7431;21,2678'), 'lamps.csv', { number: 0, latitude: 1, longitude: 2 });
+    const chosen = readImportSource(csv('20557;48,7431;21,2678'), 'lamps.csv', {
+      number: 0,
+      latitude: 1,
+      longitude: 2,
+    });
     expect(chosen.rows.map((row) => row.payload)).toEqual([LAMP]);
   });
 
@@ -111,11 +130,12 @@ describe('column names', () => {
     expect(() => read('cislo;lat;LAT;lon\n1;48,7;48,8;21,2')).toThrow(ImportColumnsError);
   });
 
-  it.each([{ number: 0, latitude: 0, longitude: 2 }, { number: 0, latitude: 1, longitude: 9 }])(
-    'refuses the column choice %o', (mapping) => {
-      expect(() => readImportSource(csv('a;b;c\n1;2;3'), 'lamps.csv', mapping)).toThrow('Neplatný výber stĺpcov');
-    }
-  );
+  it.each([
+    { number: 0, latitude: 0, longitude: 2 },
+    { number: 0, latitude: 1, longitude: 9 },
+  ])('refuses the column choice %o', (mapping) => {
+    expect(() => readImportSource(csv('a;b;c\n1;2;3'), 'lamps.csv', mapping)).toThrow('Neplatný výber stĺpcov');
+  });
 });
 
 describe('JSON and GeoJSON', () => {
@@ -132,10 +152,17 @@ describe('JSON and GeoJSON', () => {
   });
 
   it('reads GeoJSON with any recognised number property', () => {
-    const value = { type: 'FeatureCollection', features: [
-      { type: 'Feature', geometry: { type: 'Point', coordinates: [21.2678, 48.7431] }, properties: { cislo___04: 20557 } },
-      { type: 'Feature', geometry: { type: 'LineString', coordinates: [] }, properties: { cislo___04: 1 } },
-    ] };
+    const value = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [21.2678, 48.7431] },
+          properties: { cislo___04: 20557 },
+        },
+        { type: 'Feature', geometry: { type: 'LineString', coordinates: [] }, properties: { cislo___04: 1 } },
+      ],
+    };
     const result = readImportSource(csv(JSON.stringify(value)), 'lamps.geojson');
     expect(result.rows[0].payload).toEqual(LAMP);
     expect(result.rows[1]).toMatchObject({ errorCode: 'invalid_geometry' });
@@ -144,8 +171,11 @@ describe('JSON and GeoJSON', () => {
 
   it('asks for the columns of unknown JSON keys', () => {
     expect(() => read(JSON.stringify([{ a: 1, b: 48.7, c: 21.2 }]), 'x.json')).toThrow(ImportColumnsError);
-    const chosen = readImportSource(csv(JSON.stringify([{ a: 20557, b: 48.7431, c: 21.2678 }])), 'x.json',
-      { number: 0, latitude: 1, longitude: 2 });
+    const chosen = readImportSource(csv(JSON.stringify([{ a: 20557, b: 48.7431, c: 21.2678 }])), 'x.json', {
+      number: 0,
+      latitude: 1,
+      longitude: 2,
+    });
     expect(chosen.rows.map((row) => row.payload)).toEqual([LAMP]);
   });
 
@@ -160,8 +190,11 @@ describe('JSON and GeoJSON', () => {
   it('marks the entries that are not lamps and keeps the others', () => {
     const { rows } = read(JSON.stringify([item, 5, null, ['x']]), 'x.json');
     expect(rows[0].payload).toEqual(LAMP);
-    expect(rows.slice(1).map(({ rowIndex, errorCode }) => [rowIndex, errorCode]))
-      .toEqual([[2, 'invalid_row'], [3, 'invalid_row'], [4, 'invalid_row']]);
+    expect(rows.slice(1).map(({ rowIndex, errorCode }) => [rowIndex, errorCode])).toEqual([
+      [2, 'invalid_row'],
+      [3, 'invalid_row'],
+      [4, 'invalid_row'],
+    ]);
   });
 
   it('refuses JSON without a list of lamps', () => {
@@ -192,10 +225,15 @@ describe('row problems', () => {
 
   it('checks each coordinate on its own', () => {
     const range = 'Súradnice sú mimo platného rozsahu (očakávajú sa stupne WGS84, napr. 48,72 a 21,26)';
-    expect(rowsFor('1;90,1;21,2', '2;-90,1;21,2', '3;48,7;180,1', '4;48,7;-180,1').map((row) => row.message)).toEqual(Array(4).fill(range));
+    expect(rowsFor('1;90,1;21,2', '2;-90,1;21,2', '3;48,7;180,1', '4;48,7;-180,1').map((row) => row.message)).toEqual(
+      Array(4).fill(range),
+    );
     // On the equator, on the meridian, and near the swapped range but not in it.
     for (const line of ['1;0;21,2', '2;48,7;0', '3;21,26;47', '4;21,26;50', '5;16;48,72', '6;23;48,72', '7;90;180']) {
-      expect(rowsFor(line)[0]).toMatchObject({ payload: expect.any(Object), warning: expect.stringContaining('mimo územia Košíc') });
+      expect(rowsFor(line)[0]).toMatchObject({
+        payload: expect.any(Object),
+        warning: expect.stringContaining('mimo územia Košíc'),
+      });
     }
   });
 

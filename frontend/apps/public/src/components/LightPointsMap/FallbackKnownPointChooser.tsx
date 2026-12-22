@@ -2,26 +2,31 @@ import { useMemo, useState } from 'react';
 import type { LightPoint } from '@/types/lightPoint';
 import type { ReportFormLocale } from '@/i18n/reportFormLocale';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
-import styles from './LightPointsMap.module.css';
+import styles from './FallbackKnownPointChooser.module.css';
 
 interface Props {
   points: LightPoint[];
   locale: ReportFormLocale;
   messages: ReportFormMessages['map'];
-  onSelect: (point: LightPoint, trigger: HTMLElement) => void;
+  onSelect: (point: LightPoint) => void;
 }
 
 export function FallbackKnownPointChooser({ points, locale, messages, onSelect }: Props) {
   const [query, setQuery] = useState('');
   const visible = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase(locale);
-    const matches = points.filter((point) =>
-      !normalized || point.inventory_number.toLocaleLowerCase(locale).includes(normalized));
+    const matches = points.filter(
+      (point) => !normalized || point.inventory_number.toLocaleLowerCase(locale).includes(normalized),
+    );
     return { matches: matches.slice(0, 20), total: matches.length };
   }, [locale, points, query]);
 
   return (
-    <section className={styles.fallbackPoints} aria-labelledby="fallback-points-title" data-testid="fallback-known-points">
+    <section
+      className={styles.fallbackPoints}
+      aria-labelledby="fallback-points-title"
+      data-testid="fallback-known-points"
+    >
       <h2 id="fallback-points-title">{messages.fallbackPointsTitle}</h2>
       <p>{messages.fallbackPointsHint}</p>
       <label htmlFor="fallback-point-search">{messages.fallbackPointsSearch}</label>
@@ -32,15 +37,12 @@ export function FallbackKnownPointChooser({ points, locale, messages, onSelect }
         onChange={(event) => setQuery(event.target.value)}
         autoComplete="off"
       />
-      <p role="status" aria-live="polite">{messages.fallbackPointsCount(visible.total)}</p>
+      <p role="status" aria-live="polite">
+        {messages.fallbackPointsCount(visible.total)}
+      </p>
       <div className={styles.fallbackPointList}>
         {visible.matches.map((point) => (
-          <button
-            key={point.id}
-            type="button"
-            className={styles.fallbackPointButton}
-            onClick={(event) => onSelect(point, event.currentTarget)}
-          >
+          <button key={point.id} type="button" className={styles.fallbackPointButton} onClick={() => onSelect(point)}>
             {point.inventory_number}
           </button>
         ))}

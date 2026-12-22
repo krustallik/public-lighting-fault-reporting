@@ -1,0 +1,23 @@
+{
+  "name": "public-lighting-quality-checks",
+  "description": "Checks of the code itself. The two applications have their own packages in backend/ and frontend/.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "npm run format:check && npm run lint && npm run unused",
+    "format": "prettier --write backend frontend scripts .github *.{js,json,yml}",
+    "format:check": "prettier --check backend frontend scripts .github *.{js,json,yml}",
+    "lint": "eslint backend frontend scripts --max-warnings 0",
+    "unused": "knip && node scripts/quality/unused-css.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "knip": "^6.57.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.6.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

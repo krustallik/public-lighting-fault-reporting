@@ -26,7 +26,7 @@ export async function getAdminDashboardOverview() {
          COUNT(*) FILTER (WHERE history.submitted_at >= bounds.now - INTERVAL '7 days')::text AS reports_7d,
          COUNT(*) FILTER (WHERE history.submitted_at >= bounds.now - INTERVAL '30 days')::text AS reports_30d
        FROM bounds
-       LEFT JOIN fault_report_history history ON history.submitted_at <= bounds.now`
+       LEFT JOIN fault_report_history history ON history.submitted_at <= bounds.now`,
     ),
     pool.query<AdminDashboardRecentReport>(
       `SELECT history.id::text, history.submitted_at, history.light_point_id, lamp.inventory_number,
@@ -37,7 +37,7 @@ export async function getAdminDashboardOverview() {
          LEFT JOIN light_points lamp ON lamp.id = history.light_point_id
          LEFT JOIN report_deliveries delivery ON delivery.history_id = history.id
         ORDER BY history.submitted_at DESC, history.id DESC
-        LIMIT 8`
+        LIMIT 8`,
     ),
   ]);
 

@@ -6,7 +6,7 @@ import {
 } from '@/config/ausemioForm';
 import type { ReportFormLocale } from '@/i18n/reportFormLocale';
 import type { ReportFormValues } from '@/schemas/reportSchema';
-import { formatInternationalPhone } from '@/utils/slovakPhone';
+import { formatInternationalPhone } from '@/utils/internationalPhone';
 
 /**
  * Builds the multipart body for the local report endpoint. The only location
@@ -19,7 +19,7 @@ export function buildReportFormData(
   locale: ReportFormLocale,
   lightPointId: number,
   submissionAttemptId: string,
-  forwardingConsent = false
+  forwardingConsent = false,
 ): FormData {
   if (!Number.isSafeInteger(lightPointId) || lightPointId <= 0) {
     throw new Error('A report needs a selected lamp.');

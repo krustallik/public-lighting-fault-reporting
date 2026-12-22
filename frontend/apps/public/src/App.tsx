@@ -16,13 +16,13 @@ export default function App() {
   return (
     <ReportFormLocaleProvider>
       <Routes>
-      <Route index element={<Navigate to="/map" replace />} />
-      <Route path="map" element={<MapPage />} />
-      <Route element={<Layout />}>
-        <Route path="report" element={<ReportFormPage />} />
-        <Route path="result" element={<ResultPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
+        <Route index element={<Navigate to="/map" replace />} />
+        <Route path="map" element={<MapPage />} />
+        <Route element={<Layout />}>
+          <Route path="report" element={<ReportFormPage />} />
+          <Route path="result" element={<ResultPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Routes>
     </ReportFormLocaleProvider>
   );

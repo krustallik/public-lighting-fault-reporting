@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ render: vi.fn(), createRoot: vi.fn() }));
 
 vi.mock('react-dom/client', () => ({
-  createRoot: mocks.createRoot.mockImplementation((element: HTMLElement | null) => ({ render: (node: unknown) => mocks.render(element, node) })),
+  createRoot: mocks.createRoot.mockImplementation((element: HTMLElement | null) => ({
+    render: (node: unknown) => mocks.render(element, node),
+  })),
 }));
 vi.mock('@admin/App', () => ({ default: () => null }));
 

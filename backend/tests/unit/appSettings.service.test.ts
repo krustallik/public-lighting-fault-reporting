@@ -19,7 +19,14 @@ function setup(options: { stored?: unknown; defaultEnabled?: boolean } = {}) {
     defaultEmailVerificationEnabled: options.defaultEnabled ?? false,
     now: () => clock,
   });
-  return { service, query, advance: (ms: number) => { clock += ms; }, rows };
+  return {
+    service,
+    query,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+    rows,
+  };
 }
 
 describe('app settings: email verification switch', () => {
@@ -48,9 +55,9 @@ describe('app settings: email verification switch', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
-  it('refuses to enable verification without a Resend key and writes nothing', async () => {
+  it('refuses to enable verification without a mail server and writes nothing', async () => {
     const { service, query } = setup({ stored: false });
-    const failure = await service.setEmailVerificationEnabled(true, { resendConfigured: false }).catch((error) => error);
+    const failure = await service.setEmailVerificationEnabled(true, { mailConfigured: false }).catch((error) => error);
     expect(failure).toBeInstanceOf(AppError);
     expect(failure.statusCode ?? failure.status).toBe(409);
     expect(query.mock.calls.filter(([text]) => /INSERT/i.test(text))).toHaveLength(0);
@@ -60,16 +67,16 @@ describe('app settings: email verification switch', () => {
   it('enables with a key, takes effect immediately on this instance, and can always be switched off', async () => {
     const { service } = setup({ stored: false });
     expect(await service.getEmailVerificationEnabled()).toBe(false);
-    await service.setEmailVerificationEnabled(true, { resendConfigured: true });
+    await service.setEmailVerificationEnabled(true, { mailConfigured: true });
     expect(await service.getEmailVerificationEnabled()).toBe(true);
     // Switching off never needs a key, even if the key was removed meanwhile.
-    await service.setEmailVerificationEnabled(false, { resendConfigured: false });
+    await service.setEmailVerificationEnabled(false, { mailConfigured: false });
     expect(await service.getEmailVerificationEnabled()).toBe(false);
   });
 
   it('upserts a JSON boolean under a single key', async () => {
     const { service, query } = setup();
-    await service.setEmailVerificationEnabled(true, { resendConfigured: true });
+    await service.setEmailVerificationEnabled(true, { mailConfigured: true });
     const write = query.mock.calls.find(([text]) => /INSERT/i.test(text))!;
     expect(write[0]).toMatch(/ON CONFLICT \(key\) DO UPDATE/i);
     expect(write[1]).toEqual(['email_verification_enabled', 'true']);

@@ -10,6 +10,7 @@ import {
   type StreetLightFormValues,
 } from '@admin/schemas/streetLightSchema';
 import styles from '@admin/styles/adminShared.module.css';
+import { errorMessage } from '@admin/utils/errorMessage';
 
 export function AdminStreetLightFormPage() {
   const { id } = useParams();
@@ -45,23 +46,21 @@ export function AdminStreetLightFormPage() {
         });
         setLoaded(true);
       })
-      .catch((err) =>
-        setLoadError(err instanceof Error ? err.message : 'Načítanie zlyhalo')
-      );
+      .catch((err) => setLoadError(errorMessage(err, 'Načítanie zlyhalo')));
   }, [id, reset]);
 
   const onSubmit = async (values: StreetLightFormValues) => {
     try {
       if (isEdit && id) {
         await adminApi.updateStreetLight(Number(id), values);
-        navigate(adminPath('street-lights', id));
+        void navigate(adminPath('street-lights', id));
       } else {
         const created = await adminApi.createStreetLight(values);
-        navigate(adminPath('street-lights', created.id));
+        void navigate(adminPath('street-lights', created.id));
       }
     } catch (err) {
       setError('root', {
-        message: err instanceof Error ? err.message : 'Uloženie zlyhalo',
+        message: errorMessage(err, 'Uloženie zlyhalo'),
       });
     }
   };
@@ -69,8 +68,12 @@ export function AdminStreetLightFormPage() {
   if (loadError) {
     return (
       <section className={styles.page}>
-        <p className={styles.error} role="alert">{loadError}</p>
-        <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>Späť na zoznam</Link>
+        <p className={styles.error} role="alert">
+          {loadError}
+        </p>
+        <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>
+          Späť na zoznam
+        </Link>
       </section>
     );
   }
@@ -79,9 +82,7 @@ export function AdminStreetLightFormPage() {
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.heading}>
-          {isEdit ? 'Upraviť svetelný bod' : 'Nový svetelný bod'}
-        </h1>
+        <h1 className={styles.heading}>{isEdit ? 'Upraviť svetelný bod' : 'Nový svetelný bod'}</h1>
         <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>
           Späť na zoznam
         </Link>
@@ -90,25 +91,58 @@ export function AdminStreetLightFormPage() {
       <form className={`${styles.card} ${styles.form}`} onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className={styles.field}>
           <label htmlFor="inventoryNumber">Číslo stožiara *</label>
-          <input id="inventoryNumber" aria-invalid={Boolean(errors.inventoryNumber)} aria-describedby={errors.inventoryNumber ? 'inventoryNumber-error' : undefined} {...register('inventoryNumber')} />
+          <input
+            id="inventoryNumber"
+            aria-invalid={Boolean(errors.inventoryNumber)}
+            aria-describedby={errors.inventoryNumber ? 'inventoryNumber-error' : undefined}
+            {...register('inventoryNumber')}
+          />
           {errors.inventoryNumber && (
-            <span id="inventoryNumber-error" className={styles.error}>{errors.inventoryNumber.message}</span>
+            <span id="inventoryNumber-error" className={styles.error}>
+              {errors.inventoryNumber.message}
+            </span>
           )}
         </div>
 
         <div className={styles.field}>
           <label htmlFor="latitude">Zemepisná šírka *</label>
-          <input id="latitude" type="number" step="any" aria-invalid={Boolean(errors.latitude)} aria-describedby={errors.latitude ? 'latitude-error' : undefined} {...register('latitude')} />
-          {errors.latitude && <span id="latitude-error" className={styles.error}>{errors.latitude.message}</span>}
+          <input
+            id="latitude"
+            type="number"
+            step="any"
+            aria-invalid={Boolean(errors.latitude)}
+            aria-describedby={errors.latitude ? 'latitude-error' : undefined}
+            {...register('latitude')}
+          />
+          {errors.latitude && (
+            <span id="latitude-error" className={styles.error}>
+              {errors.latitude.message}
+            </span>
+          )}
         </div>
 
         <div className={styles.field}>
           <label htmlFor="longitude">Zemepisná dĺžka *</label>
-          <input id="longitude" type="number" step="any" aria-invalid={Boolean(errors.longitude)} aria-describedby={errors.longitude ? 'longitude-error' : undefined} {...register('longitude')} />
-          {errors.longitude && <span id="longitude-error" className={styles.error}>{errors.longitude.message}</span>}
+          <input
+            id="longitude"
+            type="number"
+            step="any"
+            aria-invalid={Boolean(errors.longitude)}
+            aria-describedby={errors.longitude ? 'longitude-error' : undefined}
+            {...register('longitude')}
+          />
+          {errors.longitude && (
+            <span id="longitude-error" className={styles.error}>
+              {errors.longitude.message}
+            </span>
+          )}
         </div>
 
-        {errors.root && <p className={styles.error} role="alert">{errors.root.message}</p>}
+        {errors.root && (
+          <p className={styles.error} role="alert">
+            {errors.root.message}
+          </p>
+        )}
 
         <button type="submit" className={styles.button} disabled={isSubmitting}>
           {isSubmitting ? 'Ukladám…' : 'Uložiť'}

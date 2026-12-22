@@ -2,11 +2,11 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../../src/db/pool.js';
 import { postgresLightPointRepository, resolveReportLamp } from '../../src/domain/reportTarget.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const enabled = process.env.P2C_POSTGRES_INTEGRATION === 'true';
 const insertedIds = new Set<number>();
 
-describe.skipIf(!enabled)('PostgreSQL 16 report target integration', () => {
+describe.skipIf(!databaseTestsEnabled)('PostgreSQL 16 report target integration', () => {
   afterEach(async () => {
     if (insertedIds.size === 0) return;
     await pool.query('DELETE FROM light_points WHERE id = ANY($1::integer[])', [[...insertedIds]]);
@@ -21,14 +21,15 @@ describe.skipIf(!enabled)('PostgreSQL 16 report target integration', () => {
     // Another lamp stands first in the table, so picking just any row would show.
     const other = await pool.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
-       VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326)) RETURNING id`, [`P2C-OTHER-${randomUUID()}`]
+       VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326)) RETURNING id`,
+      [`OTHER-${randomUUID()}`],
     );
     insertedIds.add(other.rows[0].id);
     const inventoryNumber = `SOL ${randomUUID().slice(0, 8)}, Aténska`;
     const inserted = await pool.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
        VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326)) RETURNING id`,
-      [inventoryNumber]
+      [inventoryNumber],
     );
     const id = inserted.rows[0].id;
     insertedIds.add(id);
@@ -40,25 +41,29 @@ describe.skipIf(!enabled)('PostgreSQL 16 report target integration', () => {
     const inserted = await pool.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
        VALUES ($1, ST_SetSRID(ST_MakePoint(22, 48.7164), 4326)) RETURNING id`,
-      [`P2C-TEST-${randomUUID()}`]
+      [`TEST-${randomUUID()}`],
     );
     const id = inserted.rows[0].id;
     insertedIds.add(id);
 
-    await expect(resolveReportLamp(id, postgresLightPointRepository))
-      .rejects.toMatchObject({ status: 422, code: 'outside_service_area' });
+    await expect(resolveReportLamp(id, postgresLightPointRepository)).rejects.toMatchObject({
+      status: 422,
+      code: 'outside_service_area',
+    });
   });
 
   it('returns not-found when the selected inventory point no longer exists', async () => {
     const inserted = await pool.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
        VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326)) RETURNING id`,
-      [`P2C-TEST-${randomUUID()}`]
+      [`TEST-${randomUUID()}`],
     );
     const id = inserted.rows[0].id;
     await pool.query('DELETE FROM light_points WHERE id = $1', [id]);
 
-    await expect(resolveReportLamp(id, postgresLightPointRepository))
-      .rejects.toMatchObject({ status: 404, code: 'light_point_not_found' });
+    await expect(resolveReportLamp(id, postgresLightPointRepository)).rejects.toMatchObject({
+      status: 404,
+      code: 'light_point_not_found',
+    });
   });
 });

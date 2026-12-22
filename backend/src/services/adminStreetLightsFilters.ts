@@ -8,7 +8,11 @@ export interface StreetLightFilters {
 export function buildStreetLightFilters(filters: StreetLightFilters): { where: string; params: unknown[] } {
   const conditions: string[] = [];
   const params: unknown[] = [];
-  const search = filters.search?.replace(/\u0000/g, '').trim().slice(0, 100) ?? '';
+  const search =
+    filters.search
+      ?.replace(/\u0000/g, '')
+      .trim()
+      .slice(0, 100) ?? '';
 
   if (search) {
     const termIndex = params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);

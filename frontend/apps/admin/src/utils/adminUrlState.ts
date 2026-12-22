@@ -10,23 +10,26 @@ export function readPageParam(params: URLSearchParams, key = 'page'): number {
 export function updateAdminQuery(
   setSearchParams: SetURLSearchParams,
   updates: Record<string, string | number | null | undefined>,
-  replace = false
+  replace = false,
 ): void {
-  setSearchParams((current) => {
-    const next = new URLSearchParams(current);
-    for (const [key, value] of Object.entries(updates)) {
-      if (value === null || value === undefined || value === '') next.delete(key);
-      else next.set(key, String(value));
-    }
-    return next;
-  }, { replace });
+  setSearchParams(
+    (current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null || value === undefined || value === '') next.delete(key);
+        else next.set(key, String(value));
+      }
+      return next;
+    },
+    { replace },
+  );
 }
 
 export function normalizePageParam(
   params: URLSearchParams,
   setSearchParams: SetURLSearchParams,
   totalPages: number,
-  key = 'page'
+  key = 'page',
 ): void {
   const page = readPageParam(params, key);
   const safePage = Math.max(1, Math.min(page, Math.max(1, totalPages)));

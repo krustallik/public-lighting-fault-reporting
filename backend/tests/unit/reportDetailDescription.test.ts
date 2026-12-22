@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AUTO_BLOCK_TITLE,
-  composeCityReportDescription,
-} from '../../src/utils/reportDetailDescription.js';
+import { AUTO_BLOCK_TITLE, composeCityReportDescription } from '../../src/utils/reportDetailDescription.js';
 
 const lamp = { inventoryNumber: '20557', latitude: 48.7431757979, longitude: 21.2678899542 };
 const AUTO_BLOCK = '— Automaticky doplnené aplikáciou —\nID stožiara: 20557\nSúradnice: 48.743176, 21.267890';
@@ -12,9 +9,12 @@ describe('composeCityReportDescription', () => {
     expect(composeCityReportDescription('Lampa nesvieti', lamp)).toBe(`Lampa nesvieti\n\n${AUTO_BLOCK}`);
   });
 
-  it.each([undefined, null, '', '   ', '\n\t \r\n'])('emits only the automatic block when the resident text is %j', (text) => {
-    expect(composeCityReportDescription(text, lamp)).toBe(AUTO_BLOCK);
-  });
+  it.each([undefined, null, '', '   ', '\n\t \r\n'])(
+    'emits only the automatic block when the resident text is %j',
+    (text) => {
+      expect(composeCityReportDescription(text, lamp)).toBe(AUTO_BLOCK);
+    },
+  );
 
   it('formats coordinates with a dot and exactly six decimals', () => {
     const text = composeCityReportDescription('x', { inventoryNumber: 'A', latitude: 48.5, longitude: 21 });
@@ -22,7 +22,11 @@ describe('composeCityReportDescription', () => {
   });
 
   it('keeps a text pole id with a comma and spaces unchanged', () => {
-    const text = composeCityReportDescription('x', { inventoryNumber: 'SOL 001, Aténska', latitude: 48.758672, longitude: 21.262478 });
+    const text = composeCityReportDescription('x', {
+      inventoryNumber: 'SOL 001, Aténska',
+      latitude: 48.758672,
+      longitude: 21.262478,
+    });
     expect(text).toContain('ID stožiara: SOL 001, Aténska\n');
   });
 
@@ -33,7 +37,11 @@ describe('composeCityReportDescription', () => {
   });
 
   it('contains the automatic block exactly once even when the resident pasted a block for another lamp', () => {
-    const foreign = composeCityReportDescription('Starý text', { inventoryNumber: '999', latitude: 48.1, longitude: 21.1 });
+    const foreign = composeCityReportDescription('Starý text', {
+      inventoryNumber: '999',
+      latitude: 48.1,
+      longitude: 21.1,
+    });
     const result = composeCityReportDescription(foreign, lamp);
     expect(result.split(AUTO_BLOCK_TITLE)).toHaveLength(2);
     expect(result).toContain('ID stožiara: 20557');
@@ -49,7 +57,9 @@ describe('composeCityReportDescription', () => {
   });
 
   it('trims surrounding whitespace of the resident text but keeps its inner lines', () => {
-    expect(composeCityReportDescription('  riadok 1\n\nriadok 3  ', lamp)).toBe(`riadok 1\n\nriadok 3\n\n${AUTO_BLOCK}`);
+    expect(composeCityReportDescription('  riadok 1\n\nriadok 3  ', lamp)).toBe(
+      `riadok 1\n\nriadok 3\n\n${AUTO_BLOCK}`,
+    );
   });
 
   it('omits the pole type, height and locality: the block has exactly three lines', () => {

@@ -12,7 +12,10 @@ if (!target.startsWith(`${distRoot}${path.sep}`)) {
 if (!fs.existsSync(source)) throw new Error(`Canonical migrations directory missing: ${source}`);
 fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
-for (const file of fs.readdirSync(source).filter((name) => name.endsWith('.sql')).sort()) {
+for (const file of fs
+  .readdirSync(source)
+  .filter((name) => name.endsWith('.sql'))
+  .sort()) {
   fs.copyFileSync(path.join(source, file), path.join(target, file));
 }
 console.info(`Packaged ${fs.readdirSync(target).length} SQL migration assets.`);

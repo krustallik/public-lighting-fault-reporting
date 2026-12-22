@@ -6,8 +6,12 @@ export interface ColumnMapping {
 }
 
 /** Ignores case, accents, separators and a "(WGS84)" style suffix. */
-export function normalizeColumnName(name: string): string {
-  return name.replace(/\([^)]*\)/g, '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+function normalizeColumnName(name: string): string {
+  return name
+    .replace(/\([^)]*\)/g, '')
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 // Earlier patterns win, so a column called "inventory_number" beats a plain "cislo".
@@ -28,7 +32,7 @@ const LONGITUDE_PATTERNS = coordinatePattern('lon|lng|long|longitude|zemepisnadl
 /** The position of the single best column, or -1 when there is none or two are equally good. */
 function findColumn(names: string[], patterns: RegExp[]): number {
   for (const pattern of patterns) {
-    const matches = names.flatMap((name, index) => pattern.test(name) ? [index] : []);
+    const matches = names.flatMap((name, index) => (pattern.test(name) ? [index] : []));
     if (matches.length) return matches.length === 1 ? matches[0] : -1;
   }
   return -1;

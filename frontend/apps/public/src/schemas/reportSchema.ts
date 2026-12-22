@@ -1,49 +1,36 @@
-import { z } from 'zod';
+import { z } from '@shared/zod';
 import {
+  AUSEMIO_FAULT_TYPE_CODES,
   AUSEMIO_FAULT_TYPE_OTHER,
   REPORT_FILE_MAX_COUNT,
   REPORT_FILE_MAX_MIB,
   REPORT_FILES_MAX_TOTAL_MIB,
 } from '@/config/ausemioForm';
-import { REPORT_FAULT_TYPE_CODES } from '@/config/reportFormOptions';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
-import { isValidInternationalPhone } from '@/utils/slovakPhone';
+import { isValidInternationalPhone } from '@/utils/internationalPhone';
 
-const validFaultCodes = new Set<string>(REPORT_FAULT_TYPE_CODES);
+const validFaultCodes = new Set<string>(AUSEMIO_FAULT_TYPE_CODES);
 
-export function createReportFormStep1Schema(messages: ReportFormMessages) {
+export function createReportFormSchema({ validation }: ReportFormMessages) {
   return z.object({
     detailDescription: z.string().trim().optional(),
     faultType: z
       .string()
       .trim()
-      .min(1, messages.validation.faultTypeRequired)
-      .refine((value) => value === '' || validFaultCodes.has(value), messages.validation.invalidOption),
+      .min(1, validation.faultTypeRequired)
+      .refine((value) => value === '' || validFaultCodes.has(value), validation.invalidOption),
     otherFaultText: z.string().trim().optional(),
-    phone: z
-      .string()
-      .trim()
-      .min(1, messages.validation.invalidPhone)
-      .refine(isValidInternationalPhone, messages.validation.invalidPhone),
+    phone: z.string().trim().min(1, validation.invalidPhone).refine(isValidInternationalPhone, validation.invalidPhone),
+    email: z.string().trim().email(validation.invalidEmail),
+    consent: z.boolean().refine((value) => value, { message: validation.consentRequired }),
   });
-}
-
-export function createReportFormStep2Schema(messages: ReportFormMessages) {
-  return z.object({
-    email: z.string().trim().email(messages.validation.invalidEmail),
-    consent: z.boolean().refine((value) => value, {
-      message: messages.validation.consentRequired,
-    }),
-  });
-}
-
-export function createReportFormSchema(messages: ReportFormMessages) {
-  return createReportFormStep1Schema(messages).extend(createReportFormStep2Schema(messages).shape);
 }
 
 export function createReportFilesSchema(messages: ReportFormMessages) {
   return z
-    .array(z.custom<File>((value) => typeof File !== 'undefined' && value instanceof File, messages.validation.invalidFile))
+    .array(
+      z.custom<File>((value) => typeof File !== 'undefined' && value instanceof File, messages.validation.invalidFile),
+    )
     .superRefine((files, context) => {
       if (files.length > REPORT_FILE_MAX_COUNT) {
         context.addIssue({
@@ -71,7 +58,6 @@ export function createReportFilesSchema(messages: ReportFormMessages) {
 }
 
 export type ReportFormValues = z.infer<ReturnType<typeof createReportFormSchema>>;
-export type ReportFiles = z.infer<ReturnType<typeof createReportFilesSchema>>;
 
 export function shouldShowOtherFault(value: string | undefined): boolean {
   return value === AUSEMIO_FAULT_TYPE_OTHER;

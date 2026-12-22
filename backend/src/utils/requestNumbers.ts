@@ -10,7 +10,9 @@ export function parseRecordId(value: unknown): number | null {
 
 /** A whole number between the limits; anything that is not a number becomes the fallback. */
 export function clampInteger(value: number | undefined, minimum: number, maximum: number, fallback: number): number {
-  return value === undefined || Number.isNaN(value) ? fallback : Math.min(maximum, Math.max(minimum, Math.trunc(value)));
+  return value === undefined || Number.isNaN(value)
+    ? fallback
+    : Math.min(maximum, Math.max(minimum, Math.trunc(value)));
 }
 
 /** A number or numeric text; everything else, also an empty value, is NaN instead of a silent zero. */

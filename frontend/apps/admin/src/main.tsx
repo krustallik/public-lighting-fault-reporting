@@ -15,5 +15,5 @@ createRoot(document.getElementById('root')!).render(
         <AdminApp />
       </AdminAuthProvider>
     </BrowserRouter>
-  </StrictMode>
+  </StrictMode>,
 );

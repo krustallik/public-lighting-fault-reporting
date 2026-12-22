@@ -31,7 +31,10 @@ describe('admin inventory list and untrusted input', () => {
   });
 
   it('rejects an unknown period before touching the database', async () => {
-    await expect(listStreetLights({ period: '1y' as never })).rejects.toMatchObject({ status: 400, message: 'Neplatné obdobie' });
+    await expect(listStreetLights({ period: '1y' as never })).rejects.toMatchObject({
+      status: 400,
+      message: 'Neplatné obdobie',
+    });
     expect(query).not.toHaveBeenCalled();
   });
 });

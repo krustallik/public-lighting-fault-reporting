@@ -1,0 +1,159 @@
+import { createServer, request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../../src/db/pool.js';
+import { runMigrations } from '../../src/db/migrate.js';
+import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
+
+const prefix = `EXPORT-${process.pid}-${Date.now()}-`;
+let server: Server | undefined;
+let baseUrl = '';
+
+async function startServer(): Promise<void> {
+  server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const format = url.searchParams.get('format') ?? 'csv';
+    void streamStreetLightsExport(
+      format as 'csv' | 'json' | 'geojson',
+      {
+        search: url.searchParams.get('search') ?? '',
+      },
+      res,
+    ).catch((error) => {
+      if (res.headersSent) res.destroy(error instanceof Error ? error : undefined);
+      else {
+        res.statusCode = 500;
+        res.end(error instanceof Error ? error.message : 'failed');
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function closeServer(): Promise<void> {
+  if (server?.listening) await new Promise<void>((resolve) => server!.close(() => resolve()));
+  server = undefined;
+}
+
+async function get(format: string): Promise<{ body: string; contentType: string }> {
+  const response = await fetch(`${baseUrl}/?format=${format}&search=${encodeURIComponent(prefix)}`);
+  return { body: await response.text(), contentType: response.headers.get('content-type') ?? '' };
+}
+
+async function getUnfiltered(format: string): Promise<{ body: string; contentType: string }> {
+  const response = await fetch(`${baseUrl}/?format=${format}`);
+  return { body: await response.text(), contentType: response.headers.get('content-type') ?? '' };
+}
+
+describe.skipIf(!databaseTestsEnabled)('P3 PostgreSQL export integration', () => {
+  beforeAll(async () => {
+    await runMigrations(pool);
+    await pool.query(
+      `INSERT INTO light_points (inventory_number, geom)
+       SELECT CASE WHEN n = 1 THEN $1 || lpad(n::text, 4, '0') || ', "North"' ELSE $1 || lpad(n::text, 4, '0') END,
+              ST_SetSRID(ST_MakePoint(17 + n / 100000.0, 48 + n / 100000.0), 4326)
+         FROM generate_series(1, 260) n`,
+      [prefix],
+    );
+    await startServer();
+  });
+  afterAll(async () => {
+    await closeServer();
+    await pool.query('DELETE FROM light_points WHERE inventory_number LIKE $1', [`${prefix}%`]);
+  });
+
+  it('streams all formats across multiple database chunks with shared filters and fields', async () => {
+    const json = await get('json');
+    expect(json.contentType).toContain('application/json');
+    const parsed = JSON.parse(json.body) as { schemaVersion: number; items: Array<Record<string, unknown>> };
+    expect(parsed.schemaVersion).toBe(1);
+    expect(parsed.items).toHaveLength(260);
+    expect(parsed.items[0]).toEqual({
+      inventory_number: `${prefix}0001, "North"`,
+      longitude: 17.00001,
+      latitude: 48.00001,
+    });
+    expect(parsed.items).toEqual(
+      [...parsed.items].sort((a, b) => String(a.inventory_number).localeCompare(String(b.inventory_number), 'en')),
+    );
+
+    const geo = await get('geojson');
+    const geoParsed = JSON.parse(geo.body) as {
+      type: string;
+      features: Array<{ geometry: { coordinates: number[] }; properties: Record<string, unknown> }>;
+    };
+    expect(geoParsed.type).toBe('FeatureCollection');
+    expect(geoParsed.features).toHaveLength(260);
+    expect(geoParsed.features[0].geometry.coordinates).toEqual([17.00001, 48.00001]);
+    expect(geoParsed.features[0].properties).toEqual({ inventory_number: `${prefix}0001, "North"` });
+
+    const csv = await get('csv');
+    expect(csv.contentType).toContain('text/csv');
+    expect(csv.body.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
+    expect(csv.body).toContain('0001, ""North""');
+  });
+
+  it('streams unfiltered exports across the PostgreSQL chunk boundary', async () => {
+    const csv = await getUnfiltered('csv');
+    expect(csv.contentType).toContain('text/csv');
+    expect(csv.body.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
+    const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exportedFixtureNumbers = [...csv.body.matchAll(new RegExp(`${escapedPrefix}(\\d{4}),`, 'g'))].map(
+      (match) => match[1],
+    );
+    expect(exportedFixtureNumbers).toEqual(
+      Array.from({ length: 260 }, (_, index) => String(index + 1).padStart(4, '0')),
+    );
+    expect(csv.body).toContain(`${prefix}0260,`);
+  });
+
+  it('honors bounded output under a paused client and releases the PostgreSQL client on disconnect', async () => {
+    const baselineIdle = pool.idleCount;
+    const slowResult = await new Promise<{ bytes: number; ended: boolean }>((resolve, reject) => {
+      const req = httpRequest(`${baseUrl}/?format=csv&search=${encodeURIComponent(prefix)}`);
+      let bytes = 0;
+      req.on('response', (response) => {
+        let pausedOnce = false;
+        response.on('data', (chunk: Buffer) => {
+          bytes += chunk.length;
+          if (!pausedOnce) {
+            pausedOnce = true;
+            response.pause();
+            setTimeout(() => response.resume(), 50);
+          }
+        });
+        response.on('end', () => resolve({ bytes, ended: true }));
+        response.on('error', reject);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    expect(slowResult.ended).toBe(true);
+    // The paused stream must deliver exactly the body an unpaused request gets.
+    // (The fixture spans two database chunks, so pausing crosses a chunk boundary.)
+    const unpaused = await get('csv');
+    expect(slowResult.bytes).toBe(Buffer.byteLength(unpaused.body, 'utf8'));
+    expect(slowResult.bytes).toBeGreaterThan(0);
+
+    const released = new Promise<void>((resolve, reject) => {
+      const req = httpRequest(`${baseUrl}/?format=json&search=${encodeURIComponent(prefix)}`);
+      req.on('response', (response) => {
+        response.once('data', () => {
+          response.destroy();
+          const deadline = Date.now() + 1_000;
+          const waitForRelease = () => {
+            if (pool.idleCount >= baselineIdle) resolve();
+            else if (Date.now() >= deadline) reject(new Error('Export client was not returned to pool'));
+            else setTimeout(waitForRelease, 5);
+          };
+          waitForRelease();
+        });
+      });
+      req.on('error', () => resolve());
+      req.end();
+    });
+    await released;
+  });
+});

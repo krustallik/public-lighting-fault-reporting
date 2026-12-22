@@ -68,6 +68,7 @@ BEGIN
   ] LOOP
     IF to_regclass(format('public.%I', relation_name)) IS NOT NULL THEN
       EXECUTE format('ALTER TABLE public.%I OWNER TO lighting_migrator', relation_name);
+      -- Also takes back every privilege on single columns.
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', relation_name);
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM lighting_runtime, lighting_bootstrap', relation_name);
     END IF;
@@ -99,19 +100,18 @@ BEGIN
     GRANT USAGE, SELECT ON SEQUENCE public.light_points_id_seq TO lighting_runtime;
   END IF;
   IF to_regclass('public.admins') IS NOT NULL THEN
-    REVOKE SELECT (id, username, password_hash, full_name, is_active) ON TABLE public.admins FROM lighting_runtime;
-    REVOKE INSERT (username, password_hash, full_name, is_active) ON TABLE public.admins FROM lighting_runtime;
-    REVOKE SELECT (id) ON TABLE public.admins FROM lighting_bootstrap;
-    REVOKE INSERT (username, password_hash, full_name) ON TABLE public.admins FROM lighting_bootstrap;
-    GRANT SELECT (id, username, password_hash, full_name, is_active) ON TABLE public.admins TO lighting_runtime;
-    -- A signed-in administrator may add another one; changing and removing accounts stays forbidden.
+    GRANT SELECT (id, username, password_hash, full_name, is_active, created_at) ON TABLE public.admins TO lighting_runtime;
+    -- An administrator may add another one; the first of them may change passwords and delete the others.
+    GRANT UPDATE (password_hash), DELETE ON TABLE public.admins TO lighting_runtime;
     GRANT INSERT (username, password_hash, full_name, is_active) ON TABLE public.admins TO lighting_runtime;
     GRANT USAGE ON SEQUENCE public.admins_id_seq TO lighting_runtime;
-    GRANT SELECT (id) ON TABLE public.admins TO lighting_bootstrap;
+    -- The server command that creates the first administrator or replaces a forgotten password.
+    GRANT SELECT (id, username), UPDATE (password_hash) ON TABLE public.admins TO lighting_bootstrap;
     GRANT INSERT (username, password_hash, full_name) ON TABLE public.admins TO lighting_bootstrap;
     GRANT USAGE ON SEQUENCE public.admins_id_seq TO lighting_bootstrap;
   END IF;
   IF to_regclass('public.admin_refresh_sessions') IS NOT NULL THEN
+    GRANT SELECT (admin_id), DELETE ON TABLE public.admin_refresh_sessions TO lighting_bootstrap;
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.admin_refresh_sessions TO lighting_runtime;
   END IF;
   IF to_regclass('public.app_settings') IS NOT NULL THEN
@@ -130,7 +130,6 @@ BEGIN
     GRANT USAGE, SELECT ON SEQUENCE public.import_batch_rows_id_seq TO lighting_runtime;
   END IF;
   IF to_regclass('public.admin_activity_logs') IS NOT NULL THEN
-    REVOKE INSERT (admin_id, action, entity_type, entity_id, details) ON TABLE public.admin_activity_logs FROM lighting_bootstrap;
     GRANT SELECT, INSERT ON TABLE public.admin_activity_logs TO lighting_runtime;
     GRANT USAGE, SELECT ON SEQUENCE public.admin_activity_logs_id_seq TO lighting_runtime;
     GRANT INSERT (admin_id, action, entity_type, entity_id, details) ON TABLE public.admin_activity_logs TO lighting_bootstrap;

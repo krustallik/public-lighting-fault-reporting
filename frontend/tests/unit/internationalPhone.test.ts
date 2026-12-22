@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInternationalPhone, isValidInternationalPhone } from '@/utils/slovakPhone';
+import { formatInternationalPhone, isValidInternationalPhone } from '@/utils/internationalPhone';
 
 describe('international phone application validation', () => {
   it('accepts an explicit international prefix with 8 to 15 digits', () => {

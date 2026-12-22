@@ -14,11 +14,17 @@ async function startErrorServer(): Promise<void> {
   const app = express();
   app.use(express.json());
   app.get('/generic-error', (_req, _res, next) => next(new Error(sensitiveConnectionString)));
-  app.get('/lamps/:id', (req, _res, next) => next(Object.assign(new Error(`value "${req.params.id}" is out of range`), { name: 'DatabaseError', code: '22003' })));
+  app.get('/lamps/:id', (req, _res, next) =>
+    next(
+      Object.assign(new Error(`value "${req.params.id}" is out of range`), { name: 'DatabaseError', code: '22003' }),
+    ),
+  );
   app.get('/non-error-value', (_req, _res, next) => next('untrusted non-Error failure'));
   app.get('/app-error-500', (_req, _res, next) => next(new AppError(500, sensitiveConnectionString)));
   app.get('/app-error-400', (_req, _res, next) => next(new AppError(400, 'Invalid coordinates')));
-  app.get('/coded/:status', (req, _res, next) => next(new AppError(Number(req.params.status), 'Message', { code: 'reason_code', details: { row: 7 } })));
+  app.get('/coded/:status', (req, _res, next) =>
+    next(new AppError(Number(req.params.status), 'Message', { code: 'reason_code', details: { row: 7 } })),
+  );
   app.post('/invalid-json', (_req, res) => res.status(204).end());
   app.use(errorHandler);
 
@@ -34,7 +40,7 @@ async function startErrorServer(): Promise<void> {
 async function stopErrorServer(): Promise<void> {
   if (!server?.listening) return;
   await new Promise<void>((resolve, reject) => {
-    server?.close((error) => error ? reject(error) : resolve());
+    server?.close((error) => (error ? reject(error) : resolve()));
   });
   server = undefined;
 }
@@ -55,7 +61,7 @@ describe('Express error middleware response privacy', () => {
     await startErrorServer();
 
     const response = await fetch(`${baseUrl}/generic-error`);
-    const body = await response.json() as { success: boolean; message: string; stack?: string };
+    const body = (await response.json()) as { success: boolean; message: string; stack?: string };
     const serializedBody = JSON.stringify(body);
 
     expect(response.status).toBe(500);
@@ -84,7 +90,7 @@ describe('Express error middleware response privacy', () => {
     await startErrorServer();
 
     const response = await fetch(`${baseUrl}/app-error-500`);
-    const body = await response.json() as { success: boolean; message: string; stack?: string };
+    const body = (await response.json()) as { success: boolean; message: string; stack?: string };
 
     expect(response.status).toBe(500);
     expect(body.success).toBe(false);
@@ -106,10 +112,17 @@ describe('Express error middleware response privacy', () => {
 
   it('passes the reason code and details of a client error on, and withholds those of a server error', async () => {
     await startErrorServer();
-    expect(await (await fetch(`${baseUrl}/coded/409`)).json())
-      .toEqual({ success: false, message: 'Message', code: 'reason_code', details: { row: 7 } });
+    expect(await (await fetch(`${baseUrl}/coded/409`)).json()).toEqual({
+      success: false,
+      message: 'Message',
+      code: 'reason_code',
+      details: { row: 7 },
+    });
     expect(console.error).not.toHaveBeenCalled();
-    expect(await (await fetch(`${baseUrl}/coded/500`)).json()).toEqual({ success: false, message: 'Internal server error' });
+    expect(await (await fetch(`${baseUrl}/coded/500`)).json()).toEqual({
+      success: false,
+      message: 'Internal server error',
+    });
   });
 
   it('keeps malformed JSON as a generic production 400 response', async () => {
@@ -141,7 +154,7 @@ describe('Express error middleware response privacy', () => {
     await startErrorServer();
 
     const response = await fetch(`${baseUrl}/generic-error`);
-    const body = await response.json() as { success: boolean; message: string; stack?: string };
+    const body = (await response.json()) as { success: boolean; message: string; stack?: string };
 
     expect(response.status).toBe(500);
     expect(body.success).toBe(false);

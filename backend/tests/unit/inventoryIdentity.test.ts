@@ -3,9 +3,21 @@ import { canonicalizeInventoryNumber, isCanonicalInventoryNumber } from '../../s
 
 describe('P3 inventory identity canonicalization', () => {
   const edgePoints = [
-    '\u0009', '\u000a', '\u000b', '\u000c', '\u000d', '\u0020', '\u00a0', '\u1680',
+    '\u0009',
+    '\u000a',
+    '\u000b',
+    '\u000c',
+    '\u000d',
+    '\u0020',
+    '\u00a0',
+    '\u1680',
     ...Array.from({ length: 11 }, (_, index) => String.fromCodePoint(0x2000 + index)),
-    '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff',
+    '\u2028',
+    '\u2029',
+    '\u202f',
+    '\u205f',
+    '\u3000',
+    '\ufeff',
   ];
 
   it('strips every and only approved edge code point', () => {
