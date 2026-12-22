@@ -31,7 +31,7 @@
 }
 
 /* Only raster imagery is filtered; marker, control, popup and attribution DOM stays untouched. */
-.wrapper[data-theme='dark'][data-tile-provider='osm'] .map :global(.leaflet-tile) {
+.wrapper[data-darken-tiles='true'] .map :global(.leaflet-tile) {
   filter: brightness(0.68) saturate(0.6) invert(0.86) hue-rotate(180deg);
 }
 
@@ -59,7 +59,6 @@
 }
 
 .map :global(.light-point-marker),
-.map :global(.custom-location-marker),
 .map :global(.device-location-marker) {
   background: transparent;
   border: none;
@@ -104,8 +103,7 @@
   font-size: 0.8125rem !important;
 }
 
-.map :global(.light-point-marker > div),
-.map :global(.custom-location-marker > div) {
+.map :global(.light-point-marker > div) {
   display: flex;
   width: var(--map-marker-outer);
   height: var(--map-marker-outer);
@@ -120,29 +118,6 @@
   display: block;
   width: var(--map-marker-inner);
   height: var(--map-marker-inner);
-}
-
-.map :global(.custom-location-marker > div) {
-  background-color: rgb(196 92 38 / 35%);
-}
-
-.map :global(.custom-location-marker > div > span) {
-  display: block;
-  width: var(--map-marker-inner);
-  height: var(--map-marker-inner);
-  background: #c45c26;
-  border: 2px solid #fff;
-  border-radius: 50%;
-}
-
-.map :global(.device-location-marker > span) {
-  display: block;
-  width: 1.25rem;
-  height: 1.25rem;
-  background: #1769e0;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  box-shadow: 0 0 0 0.3rem rgb(23 105 224 / 28%), 0 1px 4px rgb(0 0 0 / 50%);
 }
 
 .map :global(.lightPointPopup) {

@@ -7,8 +7,8 @@ const CACHE_MS = 30_000;
 
 export interface AppSettingsService {
   getEmailVerificationEnabled(): Promise<boolean>;
-  /** Enabling needs a configured Resend key (409 otherwise); disabling is always allowed. */
-  setEmailVerificationEnabled(enabled: boolean, options: { resendConfigured: boolean }): Promise<void>;
+  /** Enabling needs a mail server (409 otherwise); disabling is always allowed. */
+  setEmailVerificationEnabled(enabled: boolean, options: { mailConfigured: boolean }): Promise<void>;
   /** Off until an admin switches it on. Read every time: switching off must work at once. */
   getAusemioForwardingEnabled(): Promise<boolean>;
   /** Enabling needs the server's permission (409 otherwise); disabling is always allowed. */
@@ -48,8 +48,8 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
       return value;
     },
 
-    async setEmailVerificationEnabled(enabled, { resendConfigured }) {
-      if (enabled && !resendConfigured) {
+    async setEmailVerificationEnabled(enabled, { mailConfigured }) {
+      if (enabled && !mailConfigured) {
         throw new AppError(409, 'Overenie e-mailu sa dá zapnúť až po nastavení odosielania e-mailov na serveri.');
       }
       await write(EMAIL_VERIFICATION_KEY, enabled);

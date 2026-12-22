@@ -15,7 +15,7 @@ afterEach(cleanup);
 
 beforeEach(() => {
   getDashboardOverview.mockResolvedValue({ inventoryTotal: 255, reports24h: 2, reports7d: 6, reports30d: 12, recent: [] });
-  getEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: true });
+  getEmailVerificationSetting.mockResolvedValue({ enabled: true, mailConfigured: true });
   getAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: false, target: 'https://city.test/public_issues' });
 });
 

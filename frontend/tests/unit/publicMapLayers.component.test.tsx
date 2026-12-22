@@ -1,151 +1,135 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react';
+import { answerTiles, resizeMap, tiles } from './support/leafletInJsdom';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import L from 'leaflet';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LeafletMap } from '@/components/LightPointsMap/LeafletMap';
+import { KOSICE_MAP_BOUNDS } from '@/config/kosiceMapBounds';
 import type { LightPoint } from '@/types/lightPoint';
 
-const mocks = vi.hoisted(() => {
-  const map = {
-    getContainer: vi.fn(() => null as unknown as HTMLElement),
-    addLayer: vi.fn(),
-    removeLayer: vi.fn(),
-  };
-  const state: {
-    map: typeof map;
-    markerEvents: Array<Map<string, (...args: any[]) => void>>;
-    markerElements: HTMLElement[];
-    popupElements: HTMLElement[];
-    markerProps: Array<Record<string, any>>;
-    circleProps: Array<Record<string, any>>;
-    mapEventHandlers: Record<string, (event: any) => void> | null;
-    groups: Array<Record<string, any>>;
-    observers: Array<{ callback: ResizeObserverCallback; observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }>;
-  } = {
-    map,
-    markerEvents: [], markerElements: [], popupElements: [], markerProps: [], circleProps: [],
-    mapEventHandlers: null, groups: [], observers: [],
-  };
-  const leaflet = {
-    divIcon: vi.fn((options: unknown) => ({ options })),
-    point: vi.fn((x: number, y: number) => ({ x, y })),
-    marker: vi.fn(() => {
-      const events = new Map<string, (...args: any[]) => void>();
-      const element = document.createElement('div');
-      const popup = document.createElement('div');
-      state.markerEvents.push(events);
-      state.markerElements.push(element);
-      state.popupElements.push(popup);
-      const marker = {
-        on: vi.fn((name: string, callback: (...args: any[]) => void) => { events.set(name, callback); return marker; }),
-        off: vi.fn((name: string) => { events.delete(name); return marker; }),
-        bindPopup: vi.fn((html: string) => { popup.innerHTML = html; return marker; }),
-        getElement: vi.fn(() => element),
-        getPopup: vi.fn(() => ({ getElement: () => popup })),
-      };
-      return marker;
-    }),
-    markerClusterGroup: vi.fn((options: unknown) => {
-      const group = { options, addLayer: vi.fn(), clearLayers: vi.fn() };
-      state.groups.push(group);
-      return group;
-    }),
-  };
-  return { state, leaflet };
-});
+const lamp = (id: number, latitude = 48.71, longitude = 21.26): LightPoint =>
+  ({ id, inventory_number: `INV-${id}`, latitude, longitude });
 
-vi.mock('leaflet', () => ({ default: mocks.leaflet }));
-vi.mock('leaflet.markercluster', () => ({}));
-vi.mock('react-leaflet', () => ({
-  useMap: () => mocks.state.map,
-  useMapEvents: (handlers: Record<string, (event: any) => void>) => { mocks.state.mapEventHandlers = handlers; return mocks.state.map; },
-  Marker: (props: Record<string, any>) => { mocks.state.markerProps.push(props); return null; },
-  Circle: (props: Record<string, any>) => { mocks.state.circleProps.push(props); return null; },
-}));
-vi.mock('@/utils/mapMarkerSize', () => ({
-  getMapMarkerSizesPx: vi.fn(() => ({ outer: 32, inner: 20, anchor: 16, cluster: { small: 32, medium: 40, large: 48 } })),
-}));
-
-import { MarkerClusterLayer } from '@/components/LightPointsMap/MarkerClusterLayer';
-import { createLightPointMarkerIcon } from '@/utils/lightPointMarkerIcon';
-
-const labels = { inventory: 'Inventory', choose: 'Choose' };
-
-const point: LightPoint = { id: 9, inventory_number: 'INV-9', latitude: 48.7, longitude: 21.2 };
-
-let mapContainer: HTMLDivElement;
-let listeners: Map<string, EventListener>;
+let map: L.Map | null;
+const onSelect = vi.fn();
+const onTiles = vi.fn();
+const onReady = (ready: L.Map | null) => { map = ready; };
+const props: ComponentProps<typeof LeafletMap> = {
+  tiles: { url: 'https://tiles.example.test/{z}/{x}/{y}.png', attribution: 'Tile owner', maxZoom: 18, darkened: false },
+  points: [],
+  labels: { inventory: 'Lamp', choose: 'Choose', zoomIn: 'Closer', zoomOut: 'Farther' },
+  devicePosition: null,
+  onReady, onTiles, onSelect,
+};
+const show = (changes: Partial<typeof props> = {}) => <LeafletMap {...props} {...changes} />;
+const clusters = () => [...document.querySelectorAll('.marker-cluster')];
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.state.markerEvents.length = 0;
-  mocks.state.markerElements.length = 0;
-  mocks.state.popupElements.length = 0;
-  mocks.state.markerProps.length = 0;
-  mocks.state.circleProps.length = 0;
-  mocks.state.groups.length = 0;
-  mocks.state.observers.length = 0;
-  mocks.state.mapEventHandlers = null;
-  mapContainer = document.createElement('div');
-  mocks.state.map.getContainer.mockReturnValue(mapContainer);
-  listeners = new Map();
-  vi.spyOn(window, 'addEventListener').mockImplementation((type, listener) => { if (typeof listener === 'function') listeners.set(type, listener as EventListener); });
-  vi.spyOn(window, 'removeEventListener').mockImplementation((type) => { listeners.delete(type); });
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(readonly callback: ResizeObserverCallback) { mocks.state.observers.push(this); }
-    observe = vi.fn();
-    disconnect = vi.fn();
-  });
+  resizeMap(800, 600);
+  onSelect.mockReset();
+  onTiles.mockReset();
 });
+afterEach(cleanup);
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-describe('public Leaflet layers', () => {
-  it('creates a correctly sized lamp icon', () => {
-    expect(createLightPointMarkerIcon({ outer: 32, inner: 18, anchor: 16, cluster: { small: 32, medium: 40, large: 48 } }).options).toMatchObject({
-      className: 'light-point-marker', iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16],
-    });
+describe('the map', () => {
+  it('stays inside the city and does not zoom closer than its tiles go', () => {
+    render(show());
+    expect(map!.options.maxBounds).toEqual(L.latLngBounds(KOSICE_MAP_BOUNDS as L.LatLngBoundsLiteral));
+    expect(map!.getMaxZoom()).toBe(18);
+    expect(map!.getMinZoom()).toBe(map!.getBoundsZoom(KOSICE_MAP_BOUNDS, true));
   });
 
-  it('creates clustered inventory markers, responds to popup selection, and removes listeners and layers', () => {
-    const selected = vi.fn();
-    const onSelectPoint = (item: LightPoint, trigger: HTMLElement | null) => selected(item, trigger);
-    const view = render(<MarkerClusterLayer points={[point]} locale="en" labels={labels} onSelectPoint={onSelectPoint} />);
-    const group = mocks.state.groups[0];
-    const options = group.options as { iconCreateFunction: (cluster: { getChildCount: () => number }) => { options: Record<string, unknown> } };
+  it('allows a narrower screen to zoom out farther than a wide one did', () => {
+    resizeMap(3000, 2000);
+    render(show());
+    const wide = map!.getMinZoom();
+    act(() => resizeMap(300, 500));
+    expect(map!.getMinZoom()).toBeLessThan(wide);
+  });
 
-    expect(group.addLayer).toHaveBeenCalledOnce();
-    expect(mocks.state.map.addLayer).toHaveBeenCalledWith(group);
-    expect(options.iconCreateFunction({ getChildCount: () => 5 }).options.className).toContain('marker-cluster-small');
-    expect(options.iconCreateFunction({ getChildCount: () => 20 }).options.className).toContain('marker-cluster-medium');
-    expect(options.iconCreateFunction({ getChildCount: () => 70 }).options.className).toContain('marker-cluster-large');
+  it('names the owner of the tiles and replaces them when the theme brings other ones', () => {
+    const view = render(show());
+    expect(document.querySelector('.leaflet-control-attribution')!.textContent).toContain('Tile owner');
+    expect(tiles().length).toBeGreaterThan(0);
+    const { lat } = map!.getCenter();
+    view.rerender(show({ tiles: { ...props.tiles, url: 'https://tiles.example.test/dark/{z}/{x}/{y}.png' } }));
+    expect(tiles().every((tile) => tile.src.includes('/dark/'))).toBe(true);
+    expect(map!.getCenter().lat).toBe(lat);
+  });
 
-    const handlers = mocks.state.markerEvents[0];
-    handlers.get('add')?.();
-    expect(mocks.state.markerElements[0].getAttribute('role')).toBe('button');
-    expect(mocks.state.markerElements[0].getAttribute('aria-label')).toBe('Inventory: INV-9. Choose');
-    handlers.get('popupopen')?.();
-    const choose = mocks.state.popupElements[0].querySelector<HTMLButtonElement>('[data-select-light-point="9"]');
-    expect(choose).toBeTruthy();
-    choose?.click();
-    expect(selected).toHaveBeenCalledWith(point, choose);
-    handlers.get('popupclose')?.();
-    choose?.click();
-    expect(selected).toHaveBeenCalledOnce();
+  it('tells after each batch whether at least one tile arrived', () => {
+    render(show());
+    answerTiles((index) => index === 0 ? 'load' : 'error');
+    expect(onTiles.mock.calls).toEqual([[true]]);
+    act(() => { map!.setZoom(15, { animate: false }); });
+    answerTiles(() => 'error');
+    expect(onTiles.mock.lastCall).toEqual([false]);
+  });
 
-    act(() => mocks.state.observers[0].callback([], mocks.state.observers[0] as unknown as ResizeObserver));
-    expect(mocks.state.groups).toHaveLength(2);
-    expect(mocks.state.map.removeLayer).toHaveBeenCalledWith(group);
+  it('renames the zoom buttons with the language', () => {
+    const view = render(show());
+    expect(screen.getByRole('button', { name: 'Closer' })).toBeTruthy();
+    view.rerender(show({ labels: { ...props.labels, zoomIn: 'Priblížiť' } }));
+    expect(screen.getByRole('button', { name: 'Priblížiť' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Closer' })).toBeNull();
+  });
 
+  it('is removed completely with the page', () => {
+    const view = render(show({ points: [lamp(1)] }));
     view.unmount();
-    expect(handlers.has('add')).toBe(false);
-    expect(handlers.has('popupopen')).toBe(false);
-    expect(handlers.has('popupclose')).toBe(false);
-    expect(mocks.state.map.removeLayer).toHaveBeenCalledWith(group);
-    expect(group.clearLayers).toHaveBeenCalledOnce();
-    expect(mocks.state.observers[0].disconnect).toHaveBeenCalledOnce();
-    expect(listeners.has('orientationchange')).toBe(false);
+    expect(map).toBeNull();
+    expect(document.querySelector('.leaflet-pane')).toBeNull();
+  });
+});
+
+describe('lamps', () => {
+  it('are buttons with the number of the lamp, and the popup reports exactly that lamp', () => {
+    render(show({ points: [lamp(9), lamp(10, 48.75, 21.3)] }));
+    const marker = screen.getByRole('button', { name: 'Lamp: INV-9. Choose' });
+    expect(marker.tabIndex).toBe(0);
+    fireEvent.click(marker);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(document.querySelector('.leaflet-popup')!.textContent).toContain('Lamp: INV-9');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
+    expect(onSelect.mock.calls).toEqual([[lamp(9)]]);
+  });
+
+  it.each([[5, 'small'], [20, 'medium'], [70, 'large']])('close to each other are one %s-lamp %s circle', (count, size) => {
+    render(show({ points: Array.from({ length: count }, (_, index) => lamp(index + 1)) }));
+    expect(clusters()).toHaveLength(1);
+    expect(clusters()[0].textContent).toBe(String(count));
+    expect(clusters()[0].classList).toContain(`marker-cluster-${size}`);
+  });
+
+  it('are not drawn again when only something else on the page changed', () => {
+    const points = [lamp(1)];
+    const view = render(show({ points }));
+    const marker = screen.getByRole('button', { name: /INV-1/ });
+    view.rerender(show({ points, labels: { ...props.labels } }));
+    expect(screen.getByRole('button', { name: /INV-1/ })).toBe(marker);
+  });
+});
+
+describe('position of the device', () => {
+  const position = { latitude: 48.7, longitude: 21.25, accuracy: 40 };
+  const drawn = () => [
+    document.querySelectorAll('.device-location-marker').length,
+    document.querySelectorAll('.device-accuracy').length,
+  ];
+
+  it('is one dot that follows the device and cannot be clicked', () => {
+    const view = render(show({ devicePosition: position }));
+    expect(drawn()).toEqual([1, 1]);
+    expect(document.querySelector('.device-location-marker')!.classList).not.toContain('leaflet-interactive');
+    view.rerender(show({ devicePosition: { ...position, latitude: 48.71 } }));
+    expect(drawn()).toEqual([1, 1]);
+    view.rerender(show());
+    expect(drawn()).toEqual([0, 0]);
+  });
+
+  it.each([null, 14, 2001])('has no accuracy circle for an accuracy of %s m', (accuracy) => {
+    render(show({ devicePosition: { ...position, accuracy } }));
+    expect(drawn()).toEqual([1, 0]);
   });
 });

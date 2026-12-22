@@ -23,8 +23,8 @@ const testKey = Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 3
 const env: Record<string, string> = {
   NODE_ENV: 'test',
   EMAIL_VERIFICATION_ENABLED: 'true',
-  RESEND_API_KEY: 'synthetic-resend-key',
-  RESEND_FROM_EMAIL: 'lighting@example.test',
+  SMTP_HOST: 'never-used.invalid',
+  MAIL_FROM: 'lighting@example.test',
   JWT_SECRET: testKey,
 };
 
@@ -313,7 +313,7 @@ describe('email verification API and the report that uses it', () => {
     }
   });
 
-  it('keeps the flag disabled without credentials and does not instantiate or call Resend', async () => {
+  it('keeps the flag disabled without credentials and sends nothing', async () => {
     const disabled = createServer(createApp({ NODE_ENV: 'test' }, { appSettings: memorySettings(false) }));
     await new Promise<void>((resolve, reject) => {
       disabled.once('error', reject);
@@ -423,19 +423,19 @@ describe('email verification API and the report that uses it', () => {
     const email = 'switch@example.test';
     expect((await submit(email)).status).toBe(403);
 
-    await settings.setEmailVerificationEnabled(false, { resendConfigured: true });
+    await settings.setEmailVerificationEnabled(false, { mailConfigured: true });
     expect((await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json()))).toEqual({ enabled: false });
     expect((await submit(email)).status).toBe(200);
 
     // An intent verified while the switch was on, submitted after it was turned off, must not crash the submit.
-    await settings.setEmailVerificationEnabled(true, { resendConfigured: true });
+    await settings.setEmailVerificationEnabled(true, { mailConfigured: true });
     const requested = await requestCode(email);
     const verified = await verify(requested.intentId, email, requested.code);
     const { verificationToken } = await verified.json() as { verificationToken: string };
-    await settings.setEmailVerificationEnabled(false, { resendConfigured: true });
+    await settings.setEmailVerificationEnabled(false, { mailConfigured: true });
     expect((await submit(email, requested.intentId, verificationToken)).status).toBe(200);
 
-    await settings.setEmailVerificationEnabled(true, { resendConfigured: true });
+    await settings.setEmailVerificationEnabled(true, { mailConfigured: true });
     expect((await fetch(`${baseUrl}/api/reports/email-verification/status`).then((r) => r.json()))).toEqual({ enabled: true });
     expect((await submit(email)).status).toBe(403);
   });

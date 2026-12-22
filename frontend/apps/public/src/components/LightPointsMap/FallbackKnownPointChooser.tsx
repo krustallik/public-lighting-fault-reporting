@@ -8,7 +8,7 @@ interface Props {
   points: LightPoint[];
   locale: ReportFormLocale;
   messages: ReportFormMessages['map'];
-  onSelect: (point: LightPoint, trigger: HTMLElement) => void;
+  onSelect: (point: LightPoint) => void;
 }
 
 export function FallbackKnownPointChooser({ points, locale, messages, onSelect }: Props) {
@@ -39,7 +39,7 @@ export function FallbackKnownPointChooser({ points, locale, messages, onSelect }
             key={point.id}
             type="button"
             className={styles.fallbackPointButton}
-            onClick={(event) => onSelect(point, event.currentTarget)}
+            onClick={() => onSelect(point)}
           >
             {point.inventory_number}
           </button>

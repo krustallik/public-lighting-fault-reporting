@@ -11,7 +11,7 @@ const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
 export function viteAppConfig(app: FrontendApplication, options: { port: number; alias: string }, mode: string): UserConfig {
   const root = path.resolve(frontendRoot, 'apps', app);
   const env = { ...loadEnv(mode, frontendRoot, 'VITE_'), ...process.env };
-  if (mode === 'production') assertProductionBuildConfig(app, env);
+  if (mode === 'production') assertProductionBuildConfig(env);
 
   return {
     root,

@@ -111,7 +111,6 @@ export interface ReportFormMessages {
     toggleThemeLabel: string;
     recenterLabel: string;
     recenterShortLabel: string;
-    recenterBlocked: string;
     recenterRetryLabel: string;
     recenterStatus: string;
     locationMessages: Record<'requesting' | 'denied' | 'timeout' | 'unsupported' | 'unavailable', string>;

@@ -98,8 +98,8 @@ beforeEach(() => {
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
   });
-  api.getEmailVerificationSetting.mockResolvedValue({ enabled: false, resendConfigured: true });
-  api.setEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: true });
+  api.getEmailVerificationSetting.mockResolvedValue({ enabled: false, mailConfigured: true });
+  api.setEmailVerificationSetting.mockResolvedValue({ enabled: true, mailConfigured: true });
   api.getActivityLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getInventoryAuditLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getImportBatches.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0, page: 1, totalPages: 1 });

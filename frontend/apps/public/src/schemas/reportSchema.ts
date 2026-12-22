@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@shared/zod';
 import {
   AUSEMIO_FAULT_TYPE_CODES,
   AUSEMIO_FAULT_TYPE_OTHER,

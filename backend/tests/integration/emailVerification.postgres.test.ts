@@ -422,15 +422,15 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     await testPool!.query(readFileSync(new URL('../../src/db/migrations/0009_app_settings.sql', import.meta.url), 'utf8'));
     const first = createAppSettingsService({ query: testPool!.query.bind(testPool!) as never, defaultEmailVerificationEnabled: false });
     expect(await first.getEmailVerificationEnabled()).toBe(false);
-    await expect(first.setEmailVerificationEnabled(true, { resendConfigured: false })).rejects.toMatchObject({ status: 409 });
-    await first.setEmailVerificationEnabled(true, { resendConfigured: true });
+    await expect(first.setEmailVerificationEnabled(true, { mailConfigured: false })).rejects.toMatchObject({ status: 409 });
+    await first.setEmailVerificationEnabled(true, { mailConfigured: true });
 
     const afterRestart = createAppSettingsService({ query: testPool!.query.bind(testPool!) as never, defaultEmailVerificationEnabled: false });
     expect(await afterRestart.getEmailVerificationEnabled()).toBe(true);
     expect(await afterRestart.getAusemioForwardingEnabled()).toBe(false);
     await afterRestart.setAusemioForwardingEnabled(true, { allowed: true });
     expect(await afterRestart.getAusemioForwardingEnabled()).toBe(true);
-    await afterRestart.setEmailVerificationEnabled(false, { resendConfigured: false });
+    await afterRestart.setEmailVerificationEnabled(false, { mailConfigured: false });
     expect(await afterRestart.getAusemioForwardingEnabled()).toBe(true);
     const rows = await testPool!.query('SELECT key, value FROM app_settings ORDER BY key');
     expect(rows.rows).toEqual([

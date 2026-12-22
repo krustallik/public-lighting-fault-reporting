@@ -16,7 +16,7 @@ import { pool } from './db/pool.js';
 import { createEmailVerificationRouter } from './routes/emailVerification.routes.js';
 import { EmailVerificationCrypto } from './services/emailVerificationCrypto.js';
 import type { EmailVerificationProvider } from './services/emailVerificationProvider.js';
-import { ResendEmailVerificationProvider } from './services/emailVerificationProvider.js';
+import { SmtpEmailVerificationProvider } from './services/emailVerificationProvider.js';
 import { EmailVerificationService } from './services/emailVerification.service.js';
 import type { EmailVerificationStore } from './services/emailVerificationStore.js';
 import { PostgresEmailVerificationStore } from './services/emailVerificationStore.js';
@@ -69,19 +69,16 @@ export function createApp(
     query: pool.query.bind(pool) as typeof pool.query,
     defaultEmailVerificationEnabled: runtimeConfig.emailVerification.enabled,
   });
-  const emailVerificationAvailable = Boolean(runtimeConfig.emailVerification.resendApiKey) ||
-    runtimeConfig.emailVerification.enabled || options.emailVerificationProvider !== undefined;
-  const emailVerificationService = emailVerificationAvailable
-    ? new EmailVerificationService(
-      options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
-      options.emailVerificationProvider ?? new ResendEmailVerificationProvider(
-        runtimeConfig.emailVerification.resendApiKey,
-        runtimeConfig.emailVerification.resendFromEmail
-      ),
-      new EmailVerificationCrypto(runtimeConfig.jwtSecret)
-    )
-    : undefined;
-  const isEmailVerificationEnabled = () => appSettings.getEmailVerificationEnabled();
+  const { smtp } = runtimeConfig.emailVerification;
+  const emailProvider = options.emailVerificationProvider ?? (smtp && new SmtpEmailVerificationProvider(smtp));
+  const emailVerificationService = emailProvider && new EmailVerificationService(
+    options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
+    emailProvider,
+    new EmailVerificationCrypto(runtimeConfig.jwtSecret)
+  );
+  // Without a mail server no code can arrive, so none is asked for.
+  const isEmailVerificationEnabled = async () =>
+    emailVerificationService !== undefined && await appSettings.getEmailVerificationEnabled();
   app.use(
     '/api/reports',
     publicHost,
@@ -106,7 +103,7 @@ export function createApp(
     adminHost,
     createAdminCsrfGuard(runtimeConfig),
     requireAdmin,
-    createAdminSettingsRouter(appSettings, emailVerificationAvailable, {
+    createAdminSettingsRouter(appSettings, emailVerificationService !== undefined, {
       allowed: forwardingAllowed,
       target: submitUrl,
     })

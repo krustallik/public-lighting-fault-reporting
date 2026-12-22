@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isValidReportCoordinates } from '@/utils/reportLocationParams';
 
-interface MapEntryPosition {
+export interface MapEntryPosition {
   latitude: number;
   longitude: number;
   accuracy: number | null;

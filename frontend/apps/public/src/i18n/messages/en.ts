@@ -128,7 +128,6 @@ export const en: ReportFormMessages = {
     toggleThemeLabel: 'Switch map theme',
     recenterLabel: 'Center map on device location',
     recenterShortLabel: 'My location',
-    recenterBlocked: 'Centering the map on the device location is currently unavailable.',
     recenterRetryLabel: 'Retry device location and center the map',
     recenterStatus: 'Map centered. The location has not been selected as a report target.',
     locationMessages: {

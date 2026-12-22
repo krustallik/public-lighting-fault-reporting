@@ -109,8 +109,8 @@ export interface ImportConfirmResult {
 
 export interface EmailVerificationSetting {
   enabled: boolean;
-  /** Without a Resend API key on the server the switch can only be turned off. */
-  resendConfigured: boolean;
+  /** Without a mail server set on the server the switch can only be turned off. */
+  mailConfigured: boolean;
 }
 
 export interface AusemioForwardingSetting {

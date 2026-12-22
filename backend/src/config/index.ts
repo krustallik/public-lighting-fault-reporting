@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { parseTrustedProxyCidrs } from '../security/clientAddress.js';
 import { port, required, secret, type Env } from './env.js';
+import { smtpSettings, type SmtpSettings } from './smtp.js';
 
 dotenv.config();
 
@@ -17,11 +18,8 @@ export interface RuntimeConfig {
   trustProxyCidrs: string[];
   jwtSecret: string;
   db: { host: string; port: number; database: string; user: string; password: string };
-  emailVerification: {
-    enabled: boolean;
-    resendApiKey: string;
-    resendFromEmail: string;
-  };
+  /** `enabled` is only the value before an administrator uses the switch. */
+  emailVerification: { enabled: boolean; smtp?: SmtpSettings };
   /** `allowed` permits the admin switch to send for real; the switch itself is off by default. */
   ausemio: { submitUrl: string; allowed: boolean };
 }
@@ -87,21 +85,10 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
     throw new Error('EMAIL_VERIFICATION_ENABLED must be exactly true or false.');
   }
   const emailVerificationEnabled = env.EMAIL_VERIFICATION_ENABLED === 'true';
-  // The flag is only the initial default (the admin switch decides at runtime), so a configured key is always
-  // exposed; an unreadable key file is fatal only when verification is switched on from the start.
-  let resendApiKey = '';
-  try {
-    resendApiKey = secret(env, 'RESEND_API_KEY')?.trim() || '';
-  } catch (error) {
-    if (emailVerificationEnabled) throw error;
-  }
-  const resendFromEmail = env.RESEND_FROM_EMAIL?.trim() || '';
+  const smtp = smtpSettings(env);
   if (emailVerificationEnabled) {
     assertJwtSecret(jwtSecret);
-    if (!resendApiKey) throw new Error('RESEND_API_KEY is required when email verification is enabled.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resendFromEmail) || resendFromEmail.length > 254) {
-      throw new Error('RESEND_FROM_EMAIL must be a valid sender email when email verification is enabled.');
-    }
+    if (!smtp) throw new Error('SMTP_HOST is required when email verification is enabled.');
   }
 
   const submitUrl = env.AUSEMIO_SUBMIT_URL?.trim() || DEFAULT_AUSEMIO_SUBMIT_URL;
@@ -123,7 +110,7 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
       user: env.DB_USER || 'postgres',
       password: dbPassword,
     },
-    emailVerification: { enabled: emailVerificationEnabled, resendApiKey, resendFromEmail },
+    emailVerification: { enabled: emailVerificationEnabled, smtp },
     ausemio: { submitUrl, allowed: env.AUSEMIO_LIVE_CONFIRM === AUSEMIO_LIVE_CONFIRMATION },
   };
 }

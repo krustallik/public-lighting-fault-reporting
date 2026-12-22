@@ -41,18 +41,18 @@ export function EmailVerificationCard() {
       {verification && (
         <label
           className={styles.checkboxRow}
-          title={verification.resendConfigured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
+          title={verification.mailConfigured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
         >
           <input
             type="checkbox"
             checked={verification.enabled}
-            disabled={saving || (!verification.enabled && !verification.resendConfigured)}
+            disabled={saving || (!verification.enabled && !verification.mailConfigured)}
             onChange={(event) => void toggle(event.target.checked)}
           />
           <span>Overovať e-mail jednorazovým kódom pred odoslaním hlásenia</span>
         </label>
       )}
-      {verification && !verification.enabled && !verification.resendConfigured && (
+      {verification && !verification.enabled && !verification.mailConfigured && (
         <p className={styles.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
       )}
       {error && <p className={styles.error} role="alert">{error}</p>}

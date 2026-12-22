@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@shared/zod';
 
 export const adminLoginSchema = z.object({
   username: z.string().min(1, 'Zadajte používateľské meno'),

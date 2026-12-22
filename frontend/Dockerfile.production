@@ -4,13 +4,16 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 RUN npm run build:admin
-ARG VITE_CARTO_PUBLIC_KEY=
-RUN if [ -n "$VITE_CARTO_PUBLIC_KEY" ]; then \
-      export VITE_MAP_TILE_PROVIDER=carto VITE_CARTO_TILES_APPROVED=true; \
-    else \
-      export VITE_MAP_TILE_PROVIDER=osm; \
-    fi; \
-    VITE_ALLOW_DEVICE_MAP_RECENTER=true npm run build:public
+# The map in the background; OpenStreetMap when empty.
+ARG VITE_MAP_TILE_URL=
+ARG VITE_MAP_TILE_URL_DARK=
+ARG VITE_MAP_ATTRIBUTION=
+ARG VITE_MAP_MAX_ZOOM=
+RUN npm run build:public
+# The pages may load pictures only from the map servers that ended up in the public site.
+RUN hosts="$(grep -rhoE 'https://[^"`]+\{z\}' dist/public/assets | grep -oE '^https://[^/]+' | sed 's/{s}/*/' | sort -u | paste -sd ' ')" \
+  && test -n "$hosts" \
+  && sed -i "s|MAP_HOSTS|$hosts|" nginx/snippets/security-headers.conf
 
 FROM nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 LABEL org.public-lighting.application="web"
@@ -20,7 +23,8 @@ RUN apk upgrade --no-cache \
   && sed -i 's|^pid .*|pid /tmp/nginx.pid;|; /^user /d' /etc/nginx/nginx.conf \
   && chown -R 101:101 /etc/nginx/conf.d /var/cache/nginx
 COPY frontend/nginx/default.conf.template frontend/nginx/access.inc.template /etc/nginx/templates/
-COPY frontend/nginx/site.conf frontend/nginx/snippets/security-headers.conf /etc/nginx/snippets/
+COPY frontend/nginx/site.conf /etc/nginx/snippets/
+COPY --from=build /workspace/frontend/nginx/snippets/security-headers.conf /etc/nginx/snippets/
 COPY --from=build /workspace/frontend/dist/public /usr/share/nginx/public
 COPY --from=build /workspace/frontend/dist/admin /usr/share/nginx/admin
 USER 101:101

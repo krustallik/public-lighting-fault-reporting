@@ -63,10 +63,9 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 30_000,
       env: {
-        VITE_MAP_TILE_PROVIDER: 'synthetic',
-        VITE_CARTO_TILES_APPROVED: 'false',
-        VITE_CARTO_PUBLIC_KEY: '',
-        VITE_ALLOW_DEVICE_MAP_RECENTER: 'true',
+        VITE_MAP_TILE_URL: 'https://synthetic.invalid/tiles/light/{z}/{x}/{y}.png',
+        VITE_MAP_TILE_URL_DARK: 'https://synthetic.invalid/tiles/dark/{z}/{x}/{y}.png',
+        VITE_MAP_ATTRIBUTION: 'Synthetic local tiles',
       },
       stdout: 'pipe',
       stderr: 'pipe',

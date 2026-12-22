@@ -1,3 +1,6 @@
+import nodemailer, { type Transporter } from 'nodemailer';
+import type { SmtpSettings } from '../config/smtp.js';
+
 export interface VerificationEmail {
   email: string;
   code: string;
@@ -15,49 +18,51 @@ export class EmailDeliveryError extends Error {
   }
 }
 
-export class ResendEmailVerificationProvider implements EmailVerificationProvider {
-  constructor(
-    private readonly apiKey: string,
-    private readonly fromEmail: string,
-    private readonly fetcher: typeof fetch = fetch
-  ) {
-    if (!apiKey.trim() || !fromEmail.trim()) {
-      throw new Error('Resend credentials are required when email verification is enabled.');
-    }
+const TIMEOUT_MS = 8_000;
+const IMPLICIT_TLS_PORT = 465;
+
+const COPY = {
+  sk: {
+    subject: 'Kód na potvrdenie e-mailu',
+    text: (code: string) => `Váš jednorazový kód na potvrdenie e-mailu je ${code}. Platí 10 minút. Ak ste oň nepožiadali, ignorujte túto správu.`,
+  },
+  en: {
+    subject: 'Email verification code',
+    text: (code: string) => `Your one-time email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this message.`,
+  },
+};
+
+/** Any mail server that speaks SMTP. */
+export class SmtpEmailVerificationProvider implements EmailVerificationProvider {
+  private readonly transport: Transporter;
+
+  constructor(private readonly settings: SmtpSettings) {
+    const { host, port, user, password } = settings;
+    this.transport = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === IMPLICIT_TLS_PORT,
+      // The password never travels over an unencrypted connection.
+      requireTLS: Boolean(user),
+      auth: user ? { user, pass: password } : undefined,
+      connectionTimeout: TIMEOUT_MS,
+      greetingTimeout: TIMEOUT_MS,
+      socketTimeout: TIMEOUT_MS,
+    });
   }
 
-  async sendVerificationCode(message: VerificationEmail): Promise<void> {
-    const copy = message.locale === 'sk'
-      ? {
-          subject: 'Kód na potvrdenie e-mailu',
-          text: `Váš jednorazový kód na potvrdenie e-mailu je ${message.code}. Platí 10 minút. Ak ste oň nepožiadali, ignorujte túto správu.`,
-        }
-      : {
-          subject: 'Email verification code',
-          text: `Your one-time email verification code is ${message.code}. It expires in 10 minutes. If you did not request it, ignore this message.`,
-        };
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
+  async sendVerificationCode({ email, code, locale }: VerificationEmail): Promise<void> {
+    const { subject, text } = COPY[locale];
     try {
-      const response = await this.fetcher('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: this.fromEmail,
-          to: [message.email],
-          subject: copy.subject,
-          text: copy.text,
-        }),
-        signal: controller.signal,
+      // An address object is taken as one address; a string could be read as a list of them.
+      await this.transport.sendMail({
+        from: this.settings.from,
+        to: { name: '', address: email },
+        subject,
+        text: text(code),
       });
-      if (!response.ok) throw new EmailDeliveryError();
     } catch {
       throw new EmailDeliveryError();
-    } finally {
-      clearTimeout(timeout);
     }
   }
 }

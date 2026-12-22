@@ -61,9 +61,11 @@ services:
       # when AUSEMIO_LIVE_CONFIRM is set.
       AUSEMIO_SUBMIT_URL: ${AUSEMIO_SUBMIT_URL:-}
       AUSEMIO_LIVE_CONFIRM: ${AUSEMIO_LIVE_CONFIRM:-}
-      EMAIL_VERIFICATION_ENABLED: "false"
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     depends_on:
       db:
         condition: service_healthy
@@ -76,8 +78,10 @@ services:
       context: .
       dockerfile: frontend/Dockerfile.production
       args:
-        # OpenStreetMap until there is a CARTO key.
-        VITE_CARTO_PUBLIC_KEY: ${CARTO_PUBLIC_KEY:-}
+        VITE_MAP_TILE_URL: ${MAP_TILE_URL:-}
+        VITE_MAP_TILE_URL_DARK: ${MAP_TILE_URL_DARK:-}
+        VITE_MAP_ATTRIBUTION: ${MAP_ATTRIBUTION:-}
+        VITE_MAP_MAX_ZOOM: ${MAP_MAX_ZOOM:-}
     image: ${COMPOSE_PROJECT_NAME:-lighting}-web
     restart: unless-stopped
     user: "101:101"

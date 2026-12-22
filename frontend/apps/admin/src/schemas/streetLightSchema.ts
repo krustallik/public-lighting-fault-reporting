@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@shared/zod';
 
 function coordinateSchema(label: string, name: string, minimum: number, maximum: number) {
   return z.preprocess(

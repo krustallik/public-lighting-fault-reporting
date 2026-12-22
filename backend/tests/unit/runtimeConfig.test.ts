@@ -63,14 +63,34 @@ describe('production runtime configuration boundary', () => {
     expect(() => createRuntimeConfig(productionEnv(overrides))).toThrow(reason);
   });
 
-  it('exposes a configured Resend key even while the initial flag is off, so an admin can switch it on', () => {
-    const config = createRuntimeConfig({
-      NODE_ENV: 'test',
-      RESEND_API_KEY: 'synthetic-resend-key',
-      RESEND_FROM_EMAIL: 'lighting@example.test',
+  describe('mail server for the e-mail codes', () => {
+    const mail = { NODE_ENV: 'test', SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'lighting@example.test' };
+
+    it('is optional and known even while the codes are off, so an admin can switch them on', () => {
+      expect(createRuntimeConfig({ NODE_ENV: 'test' }).emailVerification).toEqual({ enabled: false, smtp: undefined });
+      expect(createRuntimeConfig(mail).emailVerification).toEqual({
+        enabled: false,
+        smtp: { host: 'smtp.example.test', port: 587, user: '', password: '', from: 'lighting@example.test' },
+      });
+      expect(createRuntimeConfig({ ...mail, SMTP_PORT: '465', SMTP_USER: 'lighting', SMTP_PASSWORD: 'synthetic' })
+        .emailVerification.smtp).toMatchObject({ port: 465, user: 'lighting', password: 'synthetic' });
     });
-    expect(config.emailVerification).toEqual({
-      enabled: false, resendApiKey: 'synthetic-resend-key', resendFromEmail: 'lighting@example.test',
+
+    it.each([
+      ['no sender', { MAIL_FROM: '' }, /MAIL_FROM/],
+      ['a sender that is not one address', { MAIL_FROM: 'a@example.test, b@example.test' }, /MAIL_FROM/],
+      ['a user without a password', { SMTP_USER: 'lighting' }, /SMTP_PASSWORD/],
+      ['a wrong port', { SMTP_PORT: 'smtp' }, /SMTP_PORT/],
+    ])('refuses to start with %s', (_case, overrides, reason) => {
+      expect(() => createRuntimeConfig({ ...mail, ...overrides })).toThrow(reason);
+    });
+
+    it('is required, with a strong signing secret, when the codes are on from the start', () => {
+      const on = { ...mail, EMAIL_VERIFICATION_ENABLED: 'true', JWT_SECRET: strongJwt };
+      expect(createRuntimeConfig(on).emailVerification.enabled).toBe(true);
+      expect(() => createRuntimeConfig({ ...on, SMTP_HOST: '' })).toThrow(/SMTP_HOST/);
+      expect(() => createRuntimeConfig({ ...on, JWT_SECRET: 'dev-only-change-in-production' })).toThrow(/JWT_SECRET/);
+      expect(() => createRuntimeConfig({ ...on, EMAIL_VERIFICATION_ENABLED: 'yes' })).toThrow(/EMAIL_VERIFICATION_ENABLED/);
     });
   });
 
@@ -92,37 +112,5 @@ describe('production runtime configuration boundary', () => {
   it('allows development configuration without applying production-only gates', () => {
     const config = createRuntimeConfig({ NODE_ENV: 'development' });
     expect(config.nodeEnv).toBe('development');
-    expect(config.emailVerification).toEqual({ enabled: false, resendApiKey: '', resendFromEmail: '' });
-  });
-
-  it('keeps Resend credentials optional while disabled and requires them when enabled', () => {
-    const disabled = createRuntimeConfig({
-      NODE_ENV: 'test',
-      RESEND_API_KEY_FILE: 'missing-file-must-not-be-read-when-disabled',
-    });
-    expect(disabled.emailVerification.enabled).toBe(false);
-    expect(() => createRuntimeConfig({ NODE_ENV: 'test', EMAIL_VERIFICATION_ENABLED: 'yes' }))
-      .toThrow(/EMAIL_VERIFICATION_ENABLED/);
-    expect(() => createRuntimeConfig({ NODE_ENV: 'test', EMAIL_VERIFICATION_ENABLED: 'true', JWT_SECRET: strongJwt }))
-      .toThrow(/RESEND_API_KEY/);
-    expect(() => createRuntimeConfig({
-      NODE_ENV: 'test',
-      EMAIL_VERIFICATION_ENABLED: 'true',
-      RESEND_API_KEY: 'synthetic-resend-key',
-      RESEND_FROM_EMAIL: 'lighting@example.test',
-      JWT_SECRET: 'dev-only-change-in-production',
-    })).toThrow(/JWT_SECRET/);
-    const enabled = createRuntimeConfig({
-      NODE_ENV: 'test',
-      EMAIL_VERIFICATION_ENABLED: 'true',
-      RESEND_API_KEY: 'synthetic-resend-key',
-      RESEND_FROM_EMAIL: 'lighting@example.test',
-      JWT_SECRET: strongJwt,
-    });
-    expect(enabled.emailVerification).toEqual({
-      enabled: true,
-      resendApiKey: 'synthetic-resend-key',
-      resendFromEmail: 'lighting@example.test',
-    });
   });
 });

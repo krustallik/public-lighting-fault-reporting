@@ -27,6 +27,7 @@
     "jsonwebtoken": "^9.0.3",
     "jsts": "2.12.1",
     "multer": "2.5.0",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
@@ -36,6 +37,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^4.1.12",
     "tsx": "^4.23.16",

@@ -128,7 +128,6 @@ export const sk: ReportFormMessages = {
     toggleThemeLabel: 'Prepnúť tému mapy',
     recenterLabel: 'Vycentrovať mapu na polohu zariadenia',
     recenterShortLabel: 'Moja poloha',
-    recenterBlocked: 'Vycentrovanie podľa polohy zariadenia momentálne nie je dostupné.',
     recenterRetryLabel: 'Znova získať polohu zariadenia a vycentrovať mapu',
     recenterStatus: 'Mapa bola vycentrovaná. Poloha nie je vybraná ako cieľ hlásenia.',
     locationMessages: {

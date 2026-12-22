@@ -21,8 +21,8 @@ const publicApp = createApp(process.env, { reportUploadLimits });
 const emailVerificationApp = createApp({
   ...process.env,
   EMAIL_VERIFICATION_ENABLED: 'true',
-  RESEND_API_KEY: 'e2e-fake-key-never-used-for-network-requests',
-  RESEND_FROM_EMAIL: 'lighting@example.test',
+  SMTP_HOST: 'never-used.invalid',
+  MAIL_FROM: 'lighting@example.test',
   JWT_SECRET: emailTestJwtSecret,
 }, {
   reportUploadLimits,

@@ -16,7 +16,7 @@ export interface ForwardingSettingOptions {
 /** Admin-only runtime switches. The caller mounts it behind the admin session guard. */
 export function createAdminSettingsRouter(
   settings: AppSettingsService,
-  resendConfigured: boolean,
+  mailConfigured: boolean,
   forwarding: ForwardingSettingOptions = { allowed: false, target: '' }
 ): Router {
   const router = Router();
@@ -53,7 +53,7 @@ export function createAdminSettingsRouter(
       next(error);
     }
   });
-  const state = async () => ({ enabled: await settings.getEmailVerificationEnabled(), resendConfigured });
+  const state = async () => ({ enabled: await settings.getEmailVerificationEnabled(), mailConfigured });
 
   router.get('/email-verification', async (_request, response, next) => {
     try {
@@ -70,7 +70,7 @@ export function createAdminSettingsRouter(
         Object.keys(body).length !== 1 || typeof (body as { enabled?: unknown }).enabled !== 'boolean') {
         throw new AppError(400, 'Telo požiadavky musí byť presne { "enabled": boolean }.');
       }
-      await settings.setEmailVerificationEnabled((body as { enabled: boolean }).enabled, { resendConfigured });
+      await settings.setEmailVerificationEnabled((body as { enabled: boolean }).enabled, { mailConfigured });
       response.json({ success: true, data: await state() });
     } catch (error) {
       next(error);

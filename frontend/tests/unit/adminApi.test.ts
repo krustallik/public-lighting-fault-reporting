@@ -246,8 +246,8 @@ describe('admin API client', () => {
   });
 
   it('reads and writes the email-verification switch through the admin settings endpoint', async () => {
-    fetchMock.mockImplementation(async () => response({ success: true, data: { enabled: true, resendConfigured: true } }));
-    expect(await adminApi.getEmailVerificationSetting()).toEqual({ enabled: true, resendConfigured: true });
+    fetchMock.mockImplementation(async () => response({ success: true, data: { enabled: true, mailConfigured: true } }));
+    expect(await adminApi.getEmailVerificationSetting()).toEqual({ enabled: true, mailConfigured: true });
     await adminApi.setEmailVerificationSetting(false);
 
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/admin\/settings\/email-verification$/);

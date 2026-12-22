@@ -29,7 +29,7 @@ describe('FallbackKnownPointChooser', () => {
     expect(screen.getByRole('button', { name: '20557' })).toBeTruthy();
   });
 
-  it('reports zero matches and passes the exact selected lamp and its button', () => {
+  it('reports zero matches and passes the exact selected lamp on', () => {
     const selected = point(7, 'N-7');
     const onSelect = vi.fn();
     render(<FallbackKnownPointChooser points={[selected]} locale="en" messages={getReportFormMessages('en').map} onSelect={onSelect} />);
@@ -37,9 +37,9 @@ describe('FallbackKnownPointChooser', () => {
     expect(screen.getByRole('status').textContent).toBe(getReportFormMessages('en').map.fallbackPointsCount(0));
 
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
-    const button = screen.getByRole('button', { name: 'N-7' });
-    fireEvent.click(button);
-    expect(onSelect).toHaveBeenCalledWith(selected, button);
+
+    fireEvent.click(screen.getByRole('button', { name: 'N-7' }));
+    expect(onSelect).toHaveBeenCalledWith(selected);
   });
 
   it('shows a maximum of twenty choices while preserving the true match count', () => {
