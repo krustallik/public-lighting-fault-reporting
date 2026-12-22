@@ -6,7 +6,7 @@ import {
 } from '@/config/ausemioForm';
 import type { ReportFormLocale } from '@/i18n/reportFormLocale';
 import type { ReportFormValues } from '@/schemas/reportSchema';
-import { formatInternationalPhone } from '@/utils/slovakPhone';
+import { formatInternationalPhone } from '@/utils/internationalPhone';
 
 /**
  * Builds the multipart body for the local report endpoint. The only location

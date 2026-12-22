@@ -1,8 +1,11 @@
 import { Router } from 'express';
-import * as healthController from '../controllers/health.controller.js';
+import { pool } from '../db/pool.js';
 
 const router = Router();
 
-router.get('/health', healthController.getHealth);
+/** Answers only when the database does too, so the release script can wait for it. */
+router.get('/health', (_request, response, next) => {
+  pool.query('SELECT 1').then(() => response.json({ status: 'ok' }), next);
+});
 
 export default router;

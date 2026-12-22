@@ -8,16 +8,13 @@ function jsonResponse(body: unknown, status = 200, headers?: Record<string, stri
 afterEach(() => vi.unstubAllGlobals());
 
 describe('public API client contracts', () => {
-  it('returns health and disabled OTP status from their read-only endpoints', async () => {
+  it('reads whether e-mail verification is on', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ enabled: false }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(api.getHealth()).resolves.toEqual({ status: 'ok' });
     await expect(api.getEmailVerificationStatus()).resolves.toEqual({ enabled: false });
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:5000/api/health');
-    expect(fetchMock.mock.calls[1]).toEqual(['http://localhost:5000/api/reports/email-verification/status', {
+    expect(fetchMock.mock.calls[0]).toEqual(['/api/reports/email-verification/status', {
       credentials: 'same-origin', cache: 'no-store',
     }]);
   });
@@ -34,9 +31,9 @@ describe('public API client contracts', () => {
     await api.requestEmailVerificationCode('citizen@example.test', 'en', '12345678-1234-4234-8234-123456789abc');
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      'http://localhost:5000/api/reports/email-verification/request',
-      'http://localhost:5000/api/reports/email-verification/verify',
-      'http://localhost:5000/api/reports/email-verification/request',
+      '/api/reports/email-verification/request',
+      '/api/reports/email-verification/verify',
+      '/api/reports/email-verification/request',
     ]);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ email: 'citizen@example.test', locale: 'sk' });
@@ -56,15 +53,5 @@ describe('public API client contracts', () => {
     await expect(api.requestEmailVerificationCode('citizen@example.test', 'en')).rejects.toMatchObject({ status: 429, code: 'EMAIL_VERIFICATION_RESEND_COOLDOWN', retryAfterSeconds: 45 });
     await expect(api.verifyEmailCode('intent', 'citizen@example.test', 'wrong')).rejects.toMatchObject({ status: 503, code: 'EMAIL_VERIFICATION_UNAVAILABLE' });
     await expect(api.getEmailVerificationStatus()).rejects.toBeInstanceOf(EmailVerificationApiError);
-  });
-
-  it('fails a non-OK health response with its status and rejects malformed local success bodies', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response('down', { status: 503 }))
-      .mockResolvedValueOnce(jsonResponse({ success: true, status: 'local_test_received', filesReceived: Number.POSITIVE_INFINITY }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    await expect(api.getHealth()).rejects.toThrow('Health check failed (503)');
-    await expect(api.sendLocalTestSubmission(new FormData())).rejects.toMatchObject({ code: 'LOCAL_TEST_ENDPOINT_RESPONSE_ERROR' });
   });
 });

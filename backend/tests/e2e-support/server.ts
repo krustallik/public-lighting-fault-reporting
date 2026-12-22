@@ -1,14 +1,12 @@
 import { createServer } from 'node:http';
 import { createApp } from '../../src/app.js';
+import { assertMigrationsCurrent } from '../../src/db/migrate.js';
 import { pool } from '../../src/db/pool.js';
 import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
 import type { VerificationEmail } from '../../src/services/emailVerificationProvider.js';
-import { assertDisposableE2EDatabaseConfig } from './disposableDatabaseConfig.js';
+import { assertDisposableDatabase } from './disposableDatabase.js';
 
-if (process.env.LOCAL_TEST_SUBMIT_ENABLED !== 'true') {
-  throw new Error('The E2E support server requires explicit test-only local-submit and disposable PostGIS settings.');
-}
-assertDisposableE2EDatabaseConfig(process.env);
+assertDisposableDatabase(process.env);
 
 const port = Number(process.env.PORT ?? 5000);
 const emailPort = Number(process.env.EMAIL_E2E_PORT ?? 5001);
@@ -17,7 +15,9 @@ const emailTestJwtSecret = Buffer.from([
   91, 4, 172, 225, 36, 105, 252, 11, 147, 55, 204, 63, 18, 171, 99, 240,
 ]).toString('base64url');
 let latestVerification: VerificationEmail | undefined;
-const publicApp = createApp(process.env);
+/** Small enough for a test to exceed. */
+const reportUploadLimits = { maxFileBytes: 64, maxFiles: 2, maxTotalBytes: 96 };
+const publicApp = createApp(process.env, { reportUploadLimits });
 const emailVerificationApp = createApp({
   ...process.env,
   EMAIL_VERIFICATION_ENABLED: 'true',
@@ -25,6 +25,7 @@ const emailVerificationApp = createApp({
   RESEND_FROM_EMAIL: 'lighting@example.test',
   JWT_SECRET: emailTestJwtSecret,
 }, {
+  reportUploadLimits,
   emailVerificationProvider: {
     async sendVerificationCode(message) { latestVerification = message; },
   },
@@ -45,13 +46,7 @@ const emailVerificationServer = createServer((request, response) => {
 });
 
 async function start(): Promise<void> {
-  const { rows } = await pool.query<{ version: string | null; migrations: string[] }>(
-    `SELECT postgis_full_version() AS version,
-            ARRAY(SELECT version FROM schema_migrations ORDER BY version) AS migrations`
-  );
-  if (!rows[0]?.version || rows[0].migrations.join(',') !== '0001,0002,0003,0004,0005,0006,0007,0008,0009,0010') {
-    throw new Error('The E2E backend requires the canonical PostGIS migration chain.');
-  }
+  await assertMigrationsCurrent(pool);
   await startImportQueueWorker();
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -61,7 +56,7 @@ async function start(): Promise<void> {
     emailVerificationServer.once('error', reject);
     emailVerificationServer.listen(emailPort, '127.0.0.1', () => resolve());
   });
-  process.stdout.write(`LOCAL_TEST_E2E_BACKEND_READY ${port},${emailPort} POSTGIS_MIGRATIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010\n`);
+  process.stdout.write(`E2E_BACKEND_READY ${port},${emailPort}\n`);
 }
 
 void start().catch(async () => {

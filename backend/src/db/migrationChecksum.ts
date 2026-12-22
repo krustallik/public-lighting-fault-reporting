@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 /** Normalize repository checkout line endings before hashing migration content. */
-export function canonicalizeMigrationSql(sql: string): string {
+function canonicalizeMigrationSql(sql: string): string {
   return sql.replace(/\r\n?/g, '\n');
 }
 

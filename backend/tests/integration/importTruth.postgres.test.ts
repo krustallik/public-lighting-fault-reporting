@@ -6,8 +6,8 @@ import { streamStreetLightsExport } from '../../src/services/streetLightsExport.
 import {
   buildImportPreview, confirmImport, getImportBatch, getImportPreviewPage, listImportBatchRows, parseImportSource,
 } from '../../src/services/streetLightsImport.service.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const enabled = process.env.P3_POSTGRES_INTEGRATION === 'true';
 const prefix = `TRUTH-${Date.now()}-`;
 let adminId = 0;
 
@@ -50,7 +50,7 @@ async function exportText(format: 'csv' | 'json' | 'geojson'): Promise<string> {
   return body;
 }
 
-describe.skipIf(!enabled)('import results match what happened', () => {
+describe.skipIf(!databaseTestsEnabled)('import results match what happened', () => {
   beforeAll(async () => {
     const { rows } = await pool.query<{ id: number }>(
       "INSERT INTO admins (username, password_hash) VALUES ($1, 'x') RETURNING id", [`${prefix}admin`]

@@ -10,10 +10,10 @@ export const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 50_000;
 
 const DELIMITERS = [';', ',', '\t', '|'] as const;
-export type ImportDelimiter = typeof DELIMITERS[number];
+type ImportDelimiter = typeof DELIMITERS[number];
 
 /** What the reader found, shown to the admin next to the preview. */
-export interface ImportDetection {
+interface ImportDetection {
   format: 'csv' | 'json' | 'geojson';
   encoding: ImportEncoding;
   delimiter?: ImportDelimiter;

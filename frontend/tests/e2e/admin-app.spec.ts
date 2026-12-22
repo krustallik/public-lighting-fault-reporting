@@ -2,10 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from './fixtures';
 
 const ADMIN_ORIGIN = 'http://127.0.0.1:5174';
-const ADMIN_BASE = `${ADMIN_ORIGIN}/panel-svietidla`;
 
 test('real admin auth protects inventory and executes import history and export against disposable PostGIS', async ({ page }) => {
-  await page.goto(`${ADMIN_BASE}/street-lights/1`);
+  await page.goto(`${ADMIN_ORIGIN}/street-lights/1`);
   await expect(page.getByRole('heading', { name: 'Admin prihlásenie' })).toBeVisible();
 
   const unauthenticatedStatus = await page.evaluate(async () => {
@@ -14,15 +13,15 @@ test('real admin auth protects inventory and executes import history and export 
   });
   expect(unauthenticatedStatus).toBe(401);
 
-  await page.getByLabel('Používateľské meno').fill('p5-e2e-synthetic-admin');
-  await page.getByLabel('Heslo').fill('p5-e2e-synthetic-password');
+  await page.getByLabel('Používateľské meno').fill('e2e-synthetic-admin');
+  await page.getByLabel('Heslo').fill('e2e-synthetic-password');
   const loginResponse = page.waitForResponse((response) =>
     response.url() === `${ADMIN_ORIGIN}/api/admin/auth/login` && response.request().method() === 'POST'
   );
   await page.getByRole('button', { name: 'Prihlásiť sa' }).click();
   expect((await loginResponse).status()).toBe(200);
 
-  await expect(page.getByRole('heading', { name: 'Svetelný bod P5-E2E-SEED-1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Svetelný bod E2E-SEED-1' })).toBeVisible();
   const sessionCookies = await page.context().cookies(ADMIN_ORIGIN);
   expect(sessionCookies.filter(({ name }) => ['access_token', 'refresh_token'].includes(name))).toEqual(
     expect.arrayContaining([
@@ -34,23 +33,23 @@ test('real admin auth protects inventory and executes import history and export 
   expect(meStatus).toBe(200);
 
   await page.getByRole('navigation').getByRole('link', { name: 'Svetelné body' }).click();
-  await expect(page.locator('tbody tr').filter({ hasText: 'P5-E2E-SEED-1' })).toBeVisible();
+  await expect(page.locator('tbody tr').filter({ hasText: 'E2E-SEED-1' })).toBeVisible();
   await page.getByRole('link', { name: 'Prehľad', exact: true }).click();
   await page.getByLabel('Súbor').setInputFiles({
-    name: 'p5-synthetic.csv',
+    name: 'synthetic.csv',
     mimeType: 'text/csv',
-    buffer: Buffer.from('inventory_number,latitude,longitude\nP5-E2E-IMPORTED-1,48.72,21.27\n'),
+    buffer: Buffer.from('inventory_number,latitude,longitude\nE2E-IMPORTED-1,48.72,21.27\n'),
   });
   await page.getByRole('button', { name: 'Náhľad importu' }).click();
-  await expect(page.getByRole('heading', { name: 'Náhľad: p5-synthetic.csv' })).toBeVisible();
-  await expect(page.getByText('P5-E2E-IMPORTED-1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Náhľad: synthetic.csv' })).toBeVisible();
+  await expect(page.getByText('E2E-IMPORTED-1')).toBeVisible();
   await page.getByRole('button', { name: 'Potvrdiť import' }).click();
   await expect(page.getByText(/Dávka #\d+: dokončená/)).toBeVisible({ timeout: 20_000 });
 
   // The result survives a reload, shows the rows of a number on a click, and goes away when closed.
   await page.reload();
   await page.getByRole('button', { name: '1 Vytvorené' }).click();
-  await expect(page.getByRole('cell', { name: 'P5-E2E-IMPORTED-1' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'E2E-IMPORTED-1' })).toBeVisible();
   const resultAddress = page.url();
   await page.getByRole('button', { name: 'Zavrieť výsledok' }).click();
   await expect(page.getByText(/Dávka #\d+/)).toHaveCount(0);
@@ -61,7 +60,7 @@ test('real admin auth protects inventory and executes import history and export 
 
   await page.getByRole('link', { name: 'Otvoriť históriu importov' }).click();
   await expect(page.getByRole('heading', { name: 'Záznamy' })).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'p5-synthetic.csv' }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'synthetic.csv' }).first()).toBeVisible();
 
   await page.getByRole('navigation').getByRole('link', { name: 'Svetelné body' }).click();
   const exportResponse = page.waitForResponse((response) =>
@@ -77,8 +76,8 @@ test('real admin auth protects inventory and executes import history and export 
   expect(downloadPath).not.toBeNull();
   const exportCsv = await readFile(downloadPath!, 'utf8');
   expect(exportCsv.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
-  expect(exportCsv).toContain('P5-E2E-SEED-1');
-  expect(exportCsv).toContain('P5-E2E-IMPORTED-1');
+  expect(exportCsv).toContain('E2E-SEED-1');
+  expect(exportCsv).toContain('E2E-IMPORTED-1');
 
   const logoutResponse = page.waitForResponse((response) =>
     response.url() === ADMIN_ORIGIN + '/api/admin/auth/logout' && response.request().method() === 'POST'
@@ -87,22 +86,22 @@ test('real admin auth protects inventory and executes import history and export 
   await logoutResponse;
   await expect(page.getByRole('heading', { name: 'Admin prihlásenie' })).toBeVisible();
   const verificationPage = await page.context().newPage();
-  await verificationPage.goto(ADMIN_BASE + '/login');
+  await verificationPage.goto(ADMIN_ORIGIN + '/login');
   const protectedAfterLogout = await verificationPage.evaluate(async () => (await fetch('/api/admin/street-lights')).status);
   expect(protectedAfterLogout).toBe(401);
 
-  await verificationPage.goto(ADMIN_BASE + '/street-lights');
+  await verificationPage.goto(ADMIN_ORIGIN + '/street-lights');
   await expect(verificationPage.getByRole('heading', { name: 'Admin prihlásenie' })).toBeVisible();
   await expect(verificationPage.getByRole('heading', { name: 'Svetelné body' })).toHaveCount(0);
   await verificationPage.close();
 });
 
 test('an administrator stays signed in when the pages are opened after the short token has expired', async ({ page, context }) => {
-  await page.goto(`${ADMIN_BASE}/street-lights/1`);
-  await page.getByLabel('Používateľské meno').fill('p5-e2e-synthetic-admin');
-  await page.getByLabel('Heslo').fill('p5-e2e-synthetic-password');
+  await page.goto(`${ADMIN_ORIGIN}/street-lights/1`);
+  await page.getByLabel('Používateľské meno').fill('e2e-synthetic-admin');
+  await page.getByLabel('Heslo').fill('e2e-synthetic-password');
   await page.getByRole('button', { name: 'Prihlásiť sa' }).click();
-  const lamp = (tab: typeof page) => tab.getByRole('heading', { name: 'Svetelný bod P5-E2E-SEED-1' });
+  const lamp = (tab: typeof page) => tab.getByRole('heading', { name: 'Svetelný bod E2E-SEED-1' });
   await expect(lamp(page)).toBeVisible();
 
   await context.clearCookies({ name: 'access_token' });
@@ -112,7 +111,7 @@ test('an administrator stays signed in when the pages are opened after the short
   // A browser that restores its tabs opens them at once; each renewal replaces the token the others hold.
   const tabs = [page, await context.newPage(), await context.newPage()];
   await context.clearCookies({ name: 'access_token' });
-  await Promise.all(tabs.map((tab) => tab.goto(`${ADMIN_BASE}/street-lights/1`)));
+  await Promise.all(tabs.map((tab) => tab.goto(`${ADMIN_ORIGIN}/street-lights/1`)));
   for (const tab of tabs) await expect(lamp(tab)).toBeVisible();
 });
 
@@ -154,7 +153,7 @@ test('admin inventory pages and searches on the server with 50,000 lamps', async
     await route.fulfill({ status: 404, json: { success: false, error: 'Unexpected synthetic browser request' } });
   });
 
-  await page.goto(`${ADMIN_BASE}/street-lights`);
+  await page.goto(`${ADMIN_ORIGIN}/street-lights`);
   await expect(page.getByRole('heading', { name: /Svetelné body/ })).toContainText('50');
   await expect(page.locator('tbody tr')).toHaveCount(20);
   await expect(page.getByLabel('Stránkovanie')).toContainText('Strana 1 z 2500');
@@ -181,7 +180,7 @@ test('the longest allowed lamp number does not widen the lamp page on a phone', 
           created_at: '2026-10-30T10:00:00.000Z', updated_at: '2026-10-30T10:00:00.000Z',
         } } });
   });
-  await page.goto(`${ADMIN_BASE}/street-lights/7`);
+  await page.goto(`${ADMIN_ORIGIN}/street-lights/7`);
   await expect(page.getByRole('heading', { name: /^Svetelný bod x{200}$/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });

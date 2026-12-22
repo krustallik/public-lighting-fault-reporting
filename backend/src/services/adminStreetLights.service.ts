@@ -3,7 +3,6 @@ import type { LightPointRow } from '../types/lightPoint.js';
 import {
   createLightPoint,
   deleteLightPoint,
-  getLightPointById,
   updateLightPoint,
 } from './lightPoints.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -108,4 +107,4 @@ export async function getStreetLightDetail(id: string | number) {
   return row;
 }
 
-export { createLightPoint, updateLightPoint, deleteLightPoint, getLightPointById };
+export { createLightPoint, updateLightPoint, deleteLightPoint };

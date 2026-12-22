@@ -23,14 +23,14 @@ function LocationProbe() {
   return <output aria-label="Aktuálna URL">{location.pathname}</output>;
 }
 
-function renderForm(path = '/panel-svietidla/street-lights/new') {
+function renderForm(path = '/street-lights/new') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
       <Routes>
-        <Route path="/panel-svietidla/street-lights/new" element={<AdminStreetLightFormPage />} />
-        <Route path="/panel-svietidla/street-lights/:id/edit" element={<AdminStreetLightFormPage />} />
-        <Route path="/panel-svietidla/street-lights/:id" element={<p>Detail svetelného bodu</p>} />
+        <Route path="/street-lights/new" element={<AdminStreetLightFormPage />} />
+        <Route path="/street-lights/:id/edit" element={<AdminStreetLightFormPage />} />
+        <Route path="/street-lights/:id" element={<p>Detail svetelného bodu</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -71,7 +71,7 @@ describe('AdminStreetLightFormPage', () => {
       inventoryNumber: 'SYN-NEW-1', latitude: 48.7164, longitude: 21.2611,
     }));
     expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
-    expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/panel-svietidla/street-lights/20');
+    expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/street-lights/20');
   });
 
   it('offers only the lamp ID and the two coordinates', async () => {
@@ -87,7 +87,7 @@ describe('AdminStreetLightFormPage', () => {
 
   it('loads an inventory record and saves edits', async () => {
     const user = userEvent.setup();
-    renderForm('/panel-svietidla/street-lights/19/edit');
+    renderForm('/street-lights/19/edit');
     expect((await screen.findByLabelText('Číslo stožiara *') as HTMLInputElement).value).toBe('SYN-LP-19');
     expect((screen.getByLabelText('Zemepisná šírka *') as HTMLInputElement).value).toBe('48.7164');
     await user.clear(screen.getByLabelText('Číslo stožiara *'));
@@ -105,7 +105,7 @@ describe('AdminStreetLightFormPage', () => {
     [{ status: 503 }, 'Načítanie zlyhalo'],
   ])('renders a load failure without exposing an editable partial record', async (failure, message) => {
     api.getStreetLight.mockRejectedValueOnce(failure);
-    renderForm('/panel-svietidla/street-lights/19/edit');
+    renderForm('/street-lights/19/edit');
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
     expect(api.updateStreetLight).not.toHaveBeenCalled();
@@ -122,6 +122,6 @@ describe('AdminStreetLightFormPage', () => {
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.getByLabelText('Číslo stožiara *')).toBeTruthy();
-    expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/panel-svietidla/street-lights/new');
+    expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/street-lights/new');
   });
 });

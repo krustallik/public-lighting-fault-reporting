@@ -13,7 +13,7 @@ vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-function renderLogs(path = '/panel-svietidla/logs') {
+function renderLogs(path = '/logs') {
   return render(<MemoryRouter initialEntries={[path]}><AdminLogsPage /></MemoryRouter>);
 }
 
@@ -83,7 +83,7 @@ beforeEach(() => {
       { ...entry, id: 4, status: 'failed', error_message: 'Network error' }, { ...entry, id: 3, status: 'unconfirmed', error_message: 'HTTP 503' },
       { ...entry, id: 2, status: 'failed', error_message: 'HTTP 422' }, { ...entry, id: 1, status: 'sent', error_message: null },
     ]);
-    renderLogs('/panel-svietidla/logs?tab=forwarding');
+    renderLogs('/logs?tab=forwarding');
     await screen.findByText('Odoslané');
     const reasons = [...document.querySelectorAll('td[data-label="Dôvod"]')].map((cell) => cell.textContent);
     expect(reasons).toEqual([
@@ -99,7 +99,7 @@ beforeEach(() => {
 
   it('narrows the rows of an import to one outcome, from the first page', async () => {
     api.getImportRows.mockResolvedValue({ items: [{ source_row_number: 9, inventory_number: 'LP-9', outcome: 'failed', entity_id: null, reason_code: null, safe_reason: 'Chýba šírka' }], nextCursor: null });
-    renderLogs('/panel-svietidla/logs?tab=imports&batch=48&batchCursor=25');
+    renderLogs('/logs?tab=imports&batch=48&batchCursor=25');
     await screen.findByText('Chýba šírka');
     await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Zobraziť' }), 'failed');
     await waitFor(() => expect(api.getImportRows).toHaveBeenLastCalledWith(48, { limit: 25, cursor: 0, outcome: 'failed' }));

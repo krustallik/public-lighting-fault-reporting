@@ -91,7 +91,7 @@ describe('committed service-area artifact', () => {
   });
 
   it('fails closed for a manifest hash mismatch and for hash-matched invalid topology', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'p2c-service-area-'));
+    const directory = mkdtempSync(join(tmpdir(), 'service-area-'));
     const artifactPath = join(directory, 'artifact.geojson');
     const manifestPath = join(directory, 'manifest.json');
     const writePair = (geometry: unknown, declaredHash?: string) => {

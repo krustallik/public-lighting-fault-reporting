@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AUTH_COOKIE } from '../../src/config/auth.js';
 import { pool } from '../../src/db/pool.js';
 import * as authService from '../../src/services/auth.service.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const enabled = process.env.PRODUCTION_FOUNDATION_POSTGRES === 'true';
 const seededUsers: string[] = [];
 
 async function createAdmin(active = true): Promise<{ id: number; username: string }> {
@@ -36,7 +36,7 @@ afterEach(async () => {
   await pool.query('DELETE FROM admins WHERE username = ANY($1::text[])', [seededUsers.splice(0)]);
 });
 
-describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
+describe.skipIf(!databaseTestsEnabled)('PostgreSQL admin authentication service', () => {
   it('rejects unknown, disabled, and wrong-password login attempts', async () => {
     const disabled = await createAdmin(false);
     const recorder = responseRecorder();

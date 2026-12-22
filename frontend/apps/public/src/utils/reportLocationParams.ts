@@ -13,7 +13,3 @@ export function isValidReportCoordinates(
     longitude <= 180
   );
 }
-
-export function formatCoordinates(latitude: number, longitude: number): string {
-  return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-}

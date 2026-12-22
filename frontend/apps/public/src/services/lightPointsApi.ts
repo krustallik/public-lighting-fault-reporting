@@ -1,8 +1,7 @@
 import type { ApiResponse } from '@/types/apiResponse';
 import type { LightPoint, LightPointApiRow } from '@/types/lightPoint';
 import { isValidLightPointCoords, mapLightPointFromApi } from '@/types/lightPoint';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import { API_BASE } from '@shared/apiBase';
 
 export async function getLightPoints(): Promise<LightPoint[]> {
   const response = await fetch(`${API_BASE}/light-points`);

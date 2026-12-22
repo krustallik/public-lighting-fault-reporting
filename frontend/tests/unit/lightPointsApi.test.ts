@@ -33,7 +33,7 @@ describe('light points API client contract', () => {
       longitude: 21.2611,
     }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points');
+    expect(fetchMock).toHaveBeenCalledWith('/api/light-points');
   });
 
   it('ignores extra legacy columns a stale backend may still send and never exposes them', async () => {
@@ -55,7 +55,7 @@ describe('light points API client contract', () => {
 
     await expect(getLightPoints()).rejects.toThrow('Načítanie svetelných bodov zlyhalo (503)');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points');
+    expect(fetchMock).toHaveBeenCalledWith('/api/light-points');
   });
 
   it('fails when a successful list response contains malformed JSON', async () => {
@@ -85,7 +85,7 @@ describe('light points API client contract', () => {
       longitude: 21.25,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points/7');
+    expect(fetchMock).toHaveBeenCalledWith('/api/light-points/7');
   });
 
   it('returns the client not-found failure for a missing point without parsing an empty body', async () => {
@@ -94,7 +94,7 @@ describe('light points API client contract', () => {
 
     await expect(getLightPoint(999)).rejects.toThrow('Svetelný bod sa nenašiel (404)');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points/999');
+    expect(fetchMock).toHaveBeenCalledWith('/api/light-points/999');
   });
 
   it('rejects an invalid point response instead of using an unusable location', async () => {
@@ -111,6 +111,6 @@ describe('light points API client contract', () => {
 
     await expect(getLightPoint(7)).rejects.toThrow('Svetelný bod má neplatné súradnice');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/light-points/7');
+    expect(fetchMock).toHaveBeenCalledWith('/api/light-points/7');
   });
 });

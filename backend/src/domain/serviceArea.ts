@@ -8,9 +8,9 @@ import RelateOp from 'jsts/org/locationtech/jts/operation/relate/RelateOp.js';
 import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js';
 
 export type ServiceAreaClassification = 'inside' | 'outside' | 'invalid-coordinate' | 'unavailable';
-export interface ServiceAreaPoint { latitude: number; longitude: number }
-export type ServiceAreaGeometry = { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
-export interface ServiceAreaArtifactManifest {
+interface ServiceAreaPoint { latitude: number; longitude: number }
+type ServiceAreaGeometry = { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
+interface ServiceAreaArtifactManifest {
   schemaVersion: number;
   output: { crs: string; axisOrder: string; geojsonSha256: string; representativePoint?: unknown };
 }

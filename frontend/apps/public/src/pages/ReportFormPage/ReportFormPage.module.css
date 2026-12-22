@@ -49,7 +49,7 @@
   letter-spacing: 0.02em;
 }
 
-.testModeHint,
+.destinationHint,
 .localeHint {
   margin: var(--space-sm) 0 0;
   font-size: 0.8125rem;

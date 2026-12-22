@@ -26,7 +26,7 @@ const importStatusLabels: Record<string, string> = {
   queued: 'Vo fronte', processing: 'Spracúva sa', completed: 'Dokončený', completed_with_errors: 'Dokončený s chybami', failed: 'Zlyhal',
 };
 
-const forwardingStatusLabels: Record<string, string> = { sent: 'Odoslané', failed: 'Neodoslané', unconfirmed: 'Nepotvrdené', dry_run: 'Skúška, nič sa neodoslalo' };
+const forwardingStatusLabels: Record<string, string> = { sent: 'Odoslané', failed: 'Neodoslané', unconfirmed: 'Nepotvrdené' };
 
 /** The log keeps the technical cause; the operator needs to know whose turn it is. */
 function forwardingFailureReason(outcome: string, cause: string | null): string {

@@ -1,6 +1,6 @@
 import styles from './SortableColumnHeader.module.css';
 
-export type SortOrder = 'asc' | 'desc';
+type SortOrder = 'asc' | 'desc';
 
 interface SortableColumnHeaderProps {
   label: string;

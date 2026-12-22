@@ -5,9 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config apps/public/vite.config.ts",
-    "dev:public": "vite --config apps/public/vite.config.ts",
     "dev:admin": "vite --config apps/admin/vite.config.ts",
-    "build": "npm run typecheck && node scripts/check-app-build-boundaries.mjs",
+    "build": "npm run typecheck && npm run build:public && npm run build:admin",
     "build:public": "vite build --config apps/public/vite.config.ts",
     "build:admin": "vite build --config apps/admin/vite.config.ts",
     "preview:public": "vite preview --config apps/public/vite.config.ts",

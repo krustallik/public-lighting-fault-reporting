@@ -5,15 +5,14 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ReportSummary, ReportSummaryDialog } from '@/components/ReportSummary/ReportSummary';
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
 import { AUSEMIO_INFO_URL, KOSICE_PRIVACY_POLICY_URL } from '@/config/externalLinks';
-import { REPORT_FAULT_TYPE_CODES } from '@/config/reportFormOptions';
+import { AUSEMIO_FAULT_TYPE_CODES } from '@/config/ausemioForm';
 import {
   useReportFormLocale,
 } from '@/context/ReportFormLocaleContext';
 import {
   api,
   EmailVerificationApiError,
-  LocalTestEndpointError,
-  LocalTestTransportUnavailableError,
+  ReportSubmissionError,
 } from '@/services/api';
 import { getLightPoint } from '@/services/lightPointsApi';
 import { getReportFormMessages } from '@/i18n/reportFormMessages';
@@ -130,7 +129,7 @@ function ReportFormPageContent() {
   // The API remains authoritative if the user's clock changes during the flow.
   const [verificationClockNow, setVerificationClockNow] = useState(() => Date.now());
   const pendingFocusField = useRef<string | null>(null);
-  const localSubmissionStarted = useRef(false);
+  const submissionStarted = useRef(false);
   const draftCreationIdentity = useRef<string | null>(null);
   const currentDraftId = useRef(routeDraftId);
   const attachmentSaveSequence = useRef(0);
@@ -313,7 +312,7 @@ function ReportFormPageContent() {
     setSummaryOpen(false);
     clearErrors();
     resetEmailVerification();
-    localSubmissionStarted.current = false;
+    submissionStarted.current = false;
     setStep(1);
   }, [reportTargetIdentity, reset, clearErrors, resetEmailVerification]);
 
@@ -773,7 +772,7 @@ function ReportFormPageContent() {
   };
 
   const onSubmit = async (values: ReportFormValues) => {
-    if (!hasValidReportTarget || !routeDraftId || (!submissionPending && step !== totalSteps) || localSubmissionStarted.current) {
+    if (!hasValidReportTarget || !routeDraftId || (!submissionPending && step !== totalSteps) || submissionStarted.current) {
       return;
     }
     const retryNow = Date.now();
@@ -824,7 +823,7 @@ function ReportFormPageContent() {
       return;
     }
 
-    localSubmissionStarted.current = true;
+    submissionStarted.current = true;
 
     const submissionLocale = restoredPreparedSubmission?.locale ?? locale;
     const preparedValues: ReportFormValues = {
@@ -851,7 +850,7 @@ function ReportFormPageContent() {
       ...(agreedToForwarding ? { forwardingConsent: true } : {}),
     };
     if (!persistSubmissionPending(true, submittedValues, step, preparedForRetry)) {
-      localSubmissionStarted.current = false;
+      submissionStarted.current = false;
       setSubmitError(t.draftStorageFailed);
       return;
     }
@@ -859,14 +858,14 @@ function ReportFormPageContent() {
     if (!submissionPending) setSubmissionPending(true);
 
     try {
-      const result = await api.sendLocalTestSubmission(formData);
+      const result = await api.submitReport(formData);
       if (result.unconfirmed) {
         const now = Date.now();
         const notBefore = now + (result.retryAfterSeconds ?? 0) * 1000;
         persistSubmissionPending(true, submittedValues, step, preparedForRetry, notBefore);
         setSubmissionRetryClockNow(now);
         setRetryNotBefore(notBefore);
-        localSubmissionStarted.current = false;
+        submissionStarted.current = false;
         return;
       }
       const attachmentCleanup = await discardDraft(routeDraftId);
@@ -874,11 +873,7 @@ function ReportFormPageContent() {
         replace: true,
         state: {
           success: true,
-          message: result.forwarded
-            ? 'The report was sent to AUSEMIO.'
-            : 'Local metadata history was updated; nothing was sent to AUSEMIO.',
           forwarded: result.forwarded ? 'sent' : (forwarding || awaitingCity) && result.duplicate ? 'repeat' : undefined,
-          status: result.status,
           alreadyRecorded: result.duplicate === true,
           attachmentCleanup,
           locale: submissionLocale,
@@ -886,12 +881,12 @@ function ReportFormPageContent() {
       });
     } catch (err) {
       // Neither answer left anything recorded, so the same form can simply be sent again.
-      if (err instanceof LocalTestEndpointError &&
+      if (err instanceof ReportSubmissionError &&
         (err.code === 'REPORT_FORWARDING_CONSENT_REQUIRED' || err.code === 'REPORT_FORWARDING_FAILED')) {
         persistSubmissionPending(false, getValues(), step, null);
         setSubmissionPending(false);
         setPreparedSubmission(null);
-        localSubmissionStarted.current = false;
+        submissionStarted.current = false;
         if (err.code === 'REPORT_FORWARDING_CONSENT_REQUIRED') {
           setForwarding(true);
           setForwardingConsent(false);
@@ -902,44 +897,37 @@ function ReportFormPageContent() {
         }
         return;
       }
-      if (err instanceof LocalTestEndpointError && err.code === 'EMAIL_VERIFICATION_REQUIRED') {
+      if (err instanceof ReportSubmissionError && err.code === 'EMAIL_VERIFICATION_REQUIRED') {
         persistSubmissionPending(false, getValues(), 2, null);
         setSubmissionPending(false);
         setPreparedSubmission(null);
         resetEmailVerification();
         setVerificationError(t.emailVerificationExpired);
         setStep(2);
-        localSubmissionStarted.current = false;
+        submissionStarted.current = false;
         return;
       }
       if (emailVerificationEnabled && (
-        err instanceof LocalTestTransportUnavailableError ||
-        (err instanceof LocalTestEndpointError &&
-          err.status === 503 &&
-          err.code === 'LOCAL_TEST_SUBMISSION_UNAVAILABLE')
+        err instanceof ReportSubmissionError &&
+        (err.code === 'REPORT_CONNECTION_FAILED' || err.code === 'REPORT_UNAVAILABLE')
       )) {
-        localSubmissionStarted.current = false;
+        submissionStarted.current = false;
         setSubmitError(t.emailVerificationGenericError);
         return;
       }
       // Refusing a repeat for its frequency says nothing about the attempt it repeats, so that one stays locked.
-      const repeatPostponed = submissionPending && err instanceof LocalTestEndpointError && err.status === 429;
-      if (err instanceof LocalTestEndpointError && err.status >= 400 && err.status < 500 && !repeatPostponed) {
+      const repeatPostponed = submissionPending && err instanceof ReportSubmissionError && err.status === 429;
+      if (err instanceof ReportSubmissionError && err.status >= 400 && err.status < 500 && !repeatPostponed) {
         persistSubmissionPending(false, getValues(), step, null);
         setSubmissionPending(false);
         setPreparedSubmission(null);
       }
-      localSubmissionStarted.current = false;
-      const message = err instanceof Error ? err.message : messages.form.submitFailed;
-      setSubmitError(message);
+      submissionStarted.current = false;
+      setSubmitError(t.submitFailed);
       navigate('/result', {
         state: {
           success: false,
-          errorCode:
-            err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
-              ? err.code
-              : undefined,
-          message,
+          errorCode: err instanceof ReportSubmissionError ? err.code : undefined,
           returnTo: `${routeLocation.pathname}${routeLocation.search}`,
           locale,
         },
@@ -982,7 +970,7 @@ function ReportFormPageContent() {
       <header className={styles.pageHeader}>
         <h1 className={styles.heading}>{t.title}</h1>
         <p className={styles.stepIndicator}>{t.step(step, totalSteps)}</p>
-        <p className={styles.testModeHint}>{t.testModeHint}</p>
+        <p className={styles.destinationHint}>{t.destinationHint}</p>
         <p className={styles.hint} role="note">{t.draftStorageNotice}</p>
         {draftStorageFailed && <p className={styles.error} role="alert">{t.draftStorageFailed}</p>}
         <p className={styles.localeHint}>
@@ -1040,7 +1028,7 @@ function ReportFormPageContent() {
             >
               <legend>{t.faultTypeLabel} *</legend>
               <div className={styles.radioGroup}>
-                {REPORT_FAULT_TYPE_CODES.map((code) => (
+                {AUSEMIO_FAULT_TYPE_CODES.map((code) => (
                   <label className={styles.radioOption} htmlFor={`faultType-${code}`} key={code}>
                     <input
                       id={`faultType-${code}`}
@@ -1107,7 +1095,6 @@ function ReportFormPageContent() {
 
         {step === 2 && (
           <>
-            {/* Attachments are presented first as requested; this is a local product control. */}
             <div className={styles.field}>
               <label htmlFor="files">{t.attachmentsLabel}</label>
               <input

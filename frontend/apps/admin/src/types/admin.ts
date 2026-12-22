@@ -60,7 +60,7 @@ export interface InventoryAuditLog {
   created_at: string;
 }
 
-export interface ImportRowResult {
+interface ImportRowResult {
   rowIndex: number;
   inventoryNumber: string;
   action: 'create' | 'update' | 'unchanged' | 'skip' | 'error';

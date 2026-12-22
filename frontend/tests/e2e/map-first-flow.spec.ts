@@ -1,7 +1,7 @@
 import { expect, markRequestIntercepted, test } from './fixtures';
 import type { Page, TestInfo } from '@playwright/test';
 
-const API_LIGHT_POINTS = 'http://127.0.0.1:5000/api/light-points';
+const API_LIGHT_POINTS = 'http://127.0.0.1:5173/api/light-points';
 
 async function expectReportDraftUrl(page: Page, expectedStep: 1 | 2 | 3) {
   await expect.poll(() => {
@@ -272,12 +272,12 @@ test('unavailable map offers a lamp-number search instead of a manual form', asy
   expect(requestLedger.filter((entry) => entry.method === 'POST')).toEqual([]);
 });
 
-test('lamp → bilingual form → local simulated result stays on the local sink', async ({ page, requestLedger }) => {
+test('lamp → bilingual form → result', async ({ page, requestLedger }) => {
   const point = { id: 73, inventory_number: 'SYNTHETIC-FULL-FLOW-73', latitude: 48.7164, longitude: 21.2611 };
   await returnPoints(page, [point], requestLedger);
   await returnLamp(page, point, requestLedger);
   let localPayload = '';
-  await page.route('http://127.0.0.1:5000/api/dev/ausemio-test-submit', async (route) => {
+  await page.route('http://127.0.0.1:5173/api/reports', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     localPayload = route.request().postData() ?? '';
     await route.fulfill({
@@ -286,7 +286,6 @@ test('lamp → bilingual form → local simulated result stays on the local sink
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({
         success: true,
-        status: 'local_test_received',
         duplicate: false,
         filesReceived: 0,
         receiptId: '00000000-0000-4000-8000-000000000073',
@@ -307,20 +306,20 @@ test('lamp → bilingual form → local simulated result stays on the local sink
   await page.getByLabel('Phone number *').fill('+421901234567');
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByLabel('Email *').fill('synthetic-full-flow@example.test');
-  await page.getByRole('checkbox', { name: 'I understand the data is processed only for this local test.' }).check();
+  await page.getByRole('checkbox', { name: 'I understand that this report is stored locally and is not officially accepted by the city.' }).check();
 
   const responsePromise = page.waitForResponse((response) =>
-    response.url() === 'http://127.0.0.1:5000/api/dev/ausemio-test-submit' && response.request().method() === 'POST'
+    response.url() === 'http://127.0.0.1:5173/api/reports' && response.request().method() === 'POST'
   );
   await page.getByRole('button', { name: 'Continue to review' }).click();
-  await page.getByRole('button', { name: 'Send to local test endpoint' }).click();
+  await page.getByRole('button', { name: 'Save report locally' }).click();
   const response = await responsePromise;
   expect(response.status()).toBe(200);
   expect(localPayload).toContain('name="lightPointId"\r\n\r\n73\r\n');
   expect(localPayload).toContain('name="properties[detail_decription]"\r\n\r\nSynthetic full-flow details.\r\n');
-  await expect(page.getByRole('heading', { name: 'LOCAL TEST / SIMULATED' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Report stored locally — not officially accepted' })).toBeVisible();
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
-    '/api/dev/ausemio-test-submit',
+    '/api/reports',
   ]);
 });

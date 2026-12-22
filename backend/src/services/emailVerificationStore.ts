@@ -7,7 +7,7 @@ import {
   digestMatches,
 } from './emailVerificationCrypto.js';
 
-export interface VerificationRateKeys {
+interface VerificationRateKeys {
   emailDigest: Buffer;
   ipDigest: Buffer;
 }

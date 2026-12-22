@@ -4,8 +4,8 @@ import rateLimit from 'express-rate-limit';
  * Residents do not log in, so only the address can be counted. A household or an office may share one,
  * hence a number no honest group reaches; a script stops at it.
  */
-export const REPORTS_PER_WINDOW = 20;
-export const REPORT_WINDOW_MS = 10 * 60 * 1000;
+const REPORTS_PER_WINDOW = 20;
+const REPORT_WINDOW_MS = 10 * 60 * 1000;
 
 export const createReportRateLimit = () => rateLimit({
   windowMs: REPORT_WINDOW_MS,
@@ -18,7 +18,7 @@ export const createReportRateLimit = () => rateLimit({
     response.setHeader('Cache-Control', 'no-store');
     response.status(429).json({
       success: false,
-      error: { code: 'LOCAL_TEST_RATE_LIMITED', message: 'Too many reports from this address. Try again later.' },
+      error: { code: 'REPORT_RATE_LIMITED', message: 'Too many reports from this address. Try again later.' },
     });
   },
 });

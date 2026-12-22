@@ -1,7 +1,7 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@admin/components/AdminLayout/AdminLayout';
 import { AdminProtectedRoute } from '@admin/components/AdminProtectedRoute/AdminProtectedRoute';
-import { ADMIN_BASE_PATH, ADMIN_ROUTE_SEGMENT, adminPath } from '@admin/config/adminRoutes';
+import { adminPath } from '@admin/config/adminRoutes';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 import { AdminLoginPage } from '@admin/pages/AdminLoginPage/AdminLoginPage';
 import { AdminLogsPage } from '@admin/pages/AdminLogsPage/AdminLogsPage';
@@ -11,17 +11,14 @@ import { AdminStreetLightFormPage } from '@admin/pages/AdminStreetLightFormPage/
 import { AdminStreetLightsPage } from '@admin/pages/AdminStreetLightsPage/AdminStreetLightsPage';
 import styles from './App.module.css';
 
-const adminRootPath = ADMIN_ROUTE_SEGMENT || '/';
-
 export default function AdminApp() {
   return (
     <Routes>
-      {ADMIN_BASE_PATH !== '/' && <Route index element={<Navigate to={adminPath('login')} replace />} />}
       <Route
-        path={adminPath('login').replace(/^\//, '')}
+        path="login"
         element={<div className={styles.loginFrame}><AdminLoginPage /></div>}
       />
-      <Route path={adminRootPath} element={<AdminProtectedRoute />}>
+      <Route path="/" element={<AdminProtectedRoute />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminDashboardPage />} />
           <Route path="street-lights" element={<AdminStreetLightsPage />} />

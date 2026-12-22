@@ -25,7 +25,7 @@ function CurrentUrl() {
   return <output aria-label="Aktuálna URL">{location.search}</output>;
 }
 
-function renderInventory(path = '/panel-svietidla/svietidla') {
+function renderInventory(path = '/svietidla') {
   return render(<MemoryRouter initialEntries={[path]}><CurrentUrl /><AdminStreetLightsPage /></MemoryRouter>);
 }
 
@@ -61,7 +61,7 @@ describe('AdminStreetLightsPage', () => {
   it('debounces and normalizes search, resets the page, and sends server sort parameters', async () => {
     api.listStreetLights.mockResolvedValue(page([], 0));
     const user = userEvent.setup();
-    renderInventory('/panel-svietidla/svietidla?page=3');
+    renderInventory('/svietidla?page=3');
     await screen.findByText(/Pre zadaný výber/);
     await user.type(screen.getByRole('searchbox', { name: 'Hľadať svetelný bod' }), '  LP-22  ');
     await waitFor(() => expect(screen.getByLabelText('Aktuálna URL').textContent).toContain('search=LP-22'));
@@ -73,7 +73,7 @@ describe('AdminStreetLightsPage', () => {
 
   it('normalizes invalid URL sorting and resets the search filter', async () => {
     const user = userEvent.setup();
-    renderInventory('/panel-svietidla/svietidla?sortBy=address&sortOrder=sideways&search=LP-3');
+    renderInventory('/svietidla?sortBy=address&sortOrder=sideways&search=LP-3');
     await screen.findByRole('heading', { name: /Svetelné body/ });
     expect(api.listStreetLights).toHaveBeenCalledWith(expect.objectContaining({ sortBy: 'id', sortOrder: 'asc', search: 'LP-3' }));
     await user.click(screen.getByRole('button', { name: 'Vymazať filtre' }));
@@ -83,7 +83,7 @@ describe('AdminStreetLightsPage', () => {
 
   it('toggles an existing descending sort back to ascending and clears the search', async () => {
     const user = userEvent.setup();
-    renderInventory('/panel-svietidla/svietidla?search=LP-9&sortBy=inventory_number&sortOrder=desc&page=2');
+    renderInventory('/svietidla?search=LP-9&sortBy=inventory_number&sortOrder=desc&page=2');
     await screen.findByText('LP-11');
     expect(api.listStreetLights).toHaveBeenCalledWith(expect.objectContaining({
       search: 'LP-9', sortBy: 'inventory_number', sortOrder: 'desc', page: 2,
@@ -115,7 +115,7 @@ describe('AdminStreetLightsPage', () => {
 
   it('leaves report counts to the reports page and does not send a report period', async () => {
     api.listStreetLights.mockResolvedValue(page([row({ report_count: 3, last_report: '2026-10-30T16:04:00.000Z' })]));
-    renderInventory('/panel-svietidla/svietidla?period=7d');
+    renderInventory('/svietidla?period=7d');
     await screen.findByText('LP-11');
     expect(screen.queryByRole('columnheader', { name: /Hlásenia|Posledné/ })).toBeNull();
     expect(screen.queryByText('3')).toBeNull();
@@ -145,7 +145,7 @@ describe('AdminStreetLightsPage', () => {
 
   it('exports the current normalized search from one menu and reports export errors without losing the list', async () => {
     const user = userEvent.setup();
-    renderInventory('/panel-svietidla/svietidla?search=%20LP-9%20');
+    renderInventory('/svietidla?search=%20LP-9%20');
     await screen.findByText('LP-11');
     expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull();
     const exportButton = () => screen.getByRole('button', { name: /^Export/ });

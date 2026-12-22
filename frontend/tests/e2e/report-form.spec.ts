@@ -2,8 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, markRequestIntercepted, test } from './fixtures';
 import type { Page, Response } from '@playwright/test';
 
-const LOCAL_SUBMIT = 'http://127.0.0.1:5000/api/dev/ausemio-test-submit';
-const SEEDED_LAMP = 'P5-E2E-SEED-1';
+const SUBMIT_URL = 'http://127.0.0.1:5173/api/reports';
+const SEEDED_LAMP = 'E2E-SEED-1';
 const DETAIL_LABEL = /^(Bližší popis poruchy \(nepovinné\)|Fault description \(optional\))$/;
 
 /** Opens the report form for the lamp the e2e database is seeded with (id 1). */
@@ -45,19 +45,19 @@ async function fillStepOne(page: Page, faultName = 'Svietidlo vôbec nesvieti') 
 
 async function fillContact(page: Page) {
   await page.getByLabel('E-mail *').fill('synthetic-user@example.test');
-  await page.getByRole('checkbox', { name: 'Rozumiem spracovaniu údajov iba na účely lokálneho testu.' }).check();
+  await page.getByRole('checkbox', { name: 'Rozumiem, že hlásenie sa uloží lokálne a nepovažuje sa za oficiálne prijaté mestom.' }).check();
 }
 
-async function submitAndReadLocalResponse(page: Page): Promise<Response> {
+async function submitReport(page: Page): Promise<Response> {
   const responsePromise = page.waitForResponse((response) =>
-    response.url() === LOCAL_SUBMIT && response.request().method() === 'POST'
+    response.url() === SUBMIT_URL && response.request().method() === 'POST'
   );
   await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
-  await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }).click();
+  await page.getByRole('button', { name: 'Uložiť hlásenie lokálne' }).click();
   return responsePromise;
 }
 
-test('valid Q flow sends the lamp id and files and reports a local simulated receipt on desktop', async ({ page, requestLedger }) => {
+test('valid Q flow sends the lamp id and files and shows the receipt on desktop', async ({ page, requestLedger }) => {
   await openLamp(page, { width: 1365, height: 900 });
   await scanAccessibility(page, 'clean step one');
   await fillStepOne(page);
@@ -70,33 +70,32 @@ test('valid Q flow sends the lamp id and files and reports a local simulated rec
   await expect(page.getByText('fixture-one.txt')).toBeVisible();
   await expect(page.getByText('fixture-two.bin')).toBeVisible();
 
-  let localPayload = '';
-  await page.route(LOCAL_SUBMIT, async (route) => {
+  let payload = '';
+  await page.route(SUBMIT_URL, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
-    localPayload = route.request().postData() ?? '';
+    payload = route.request().postData() ?? '';
     await route.continue();
   });
-  const response = await submitAndReadLocalResponse(page);
+  const response = await submitReport(page);
   expect(response.status()).toBe(200);
   const body = await response.json();
-  expect(body).toMatchObject({ success: true, status: 'local_test_received', filesReceived: 2 });
+  expect(body).toMatchObject({ success: true, filesReceived: 2 });
   expect(body.receiptId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 
   // The resident gave a lamp id and a text; no locality, block, target or address fields exist.
-  expect(localPayload).toContain('name="lightPointId"\r\n\r\n1\r\n');
-  expect(localPayload).toContain('name="properties[detail_decription]"\r\n\r\nSynthetic lamp report details.\r\n');
+  expect(payload).toContain('name="lightPointId"\r\n\r\n1\r\n');
+  expect(payload).toContain('name="properties[detail_decription]"\r\n\r\nSynthetic lamp report details.\r\n');
   for (const removed of ['properties[ulica_miesto_poruchy_lokalita]', 'properties[lokalizacia_blok]',
     'name="reportTarget"', 'automaticAddress']) {
-    expect(localPayload).not.toContain(removed);
+    expect(payload).not.toContain(removed);
   }
 
-  await expect(page.getByRole('heading', { name: 'LOCAL TEST / SIMULATED' })).toBeVisible();
-  await expect(page.getByText(/Nič sa neposlalo do AUSEMIO\/DPMK/i)).toBeVisible();
-  await expect(page.getByText(/nejde o potvrdenie prijatia externým systémom/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' })).toBeVisible();
+  await expect(page.getByText(/Neodoslalo sa do systému mesta AUSEMIO a mesto ho neprijalo/)).toBeVisible();
   await expect(page.getByText(/issue reference|external reference/i)).toHaveCount(0);
   await scanAccessibility(page, 'local success result');
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
-    '/api/dev/ausemio-test-submit',
+    '/api/reports',
   ]);
 });
 
@@ -138,7 +137,7 @@ test('restores the in-progress report and selected files after a browser reload'
   expect(new URL(page.url()).searchParams.get('step')).toBe('2');
   await expect(page.getByText('Krok 2 z 2')).toBeVisible();
   await expect(page.getByLabel('E-mail *')).toHaveValue('synthetic-user@example.test');
-  await expect(page.getByRole('checkbox', { name: 'Rozumiem spracovaniu údajov iba na účely lokálneho testu.' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Rozumiem, že hlásenie sa uloží lokálne a nepovažuje sa za oficiálne prijaté mestom.' })).toBeChecked();
   await expect(page.getByText('reload-fixture.txt')).toBeVisible();
   const restoredAttachmentContents = await page.evaluate(async (draftId) => {
     if (!draftId) throw new Error('The report draft ID is missing after reload.');
@@ -170,8 +169,8 @@ test('restores the in-progress report and selected files after a browser reload'
   await expect(page.getByLabel(DETAIL_LABEL)).toHaveValue('Synthetic lamp report details.');
 });
 
-test('enabled OTP uses the fake mail provider and gates the local final submit', async ({ page, requestLedger }) => {
-  const verificationRoute = 'http://127.0.0.1:5000/api/reports/email-verification/';
+test('enabled OTP uses the fake mail provider and gates the final submit', async ({ page, requestLedger }) => {
+  const verificationRoute = 'http://127.0.0.1:5173/api/reports/email-verification/';
   await page.route(`${verificationRoute}**`, async (route) => {
     const url = new URL(route.request().url());
     url.port = '5001';
@@ -179,7 +178,7 @@ test('enabled OTP uses the fake mail provider and gates the local final submit',
   });
   // The OTP capability and the final submit must use the same backend JWT
   // secret; the OTP test server intentionally has its own isolated key.
-  await page.route(LOCAL_SUBMIT, async (route) => {
+  await page.route(SUBMIT_URL, async (route) => {
     const url = new URL(route.request().url());
     url.port = '5001';
     await route.continue({ url: url.toString() });
@@ -187,7 +186,7 @@ test('enabled OTP uses the fake mail provider and gates the local final submit',
   await openLamp(page);
   await fillStepOne(page);
   await page.getByLabel('E-mail *').fill('otp-e2e@example.test');
-  await page.getByRole('checkbox', { name: 'Rozumiem spracovaniu údajov iba na účely lokálneho testu.' }).check();
+  await page.getByRole('checkbox', { name: 'Rozumiem, že hlásenie sa uloží lokálne a nepovažuje sa za oficiálne prijaté mestom.' }).check();
   await scanAccessibility(page, 'email verification requested');
 
   const sendResponse = page.waitForResponse((response) =>
@@ -233,12 +232,12 @@ test('enabled OTP uses the fake mail provider and gates the local final submit',
   await expect(page.getByText('Krok 3 z 3')).toBeVisible();
 
   const submitResponsePromise = page.waitForResponse((response) =>
-    response.url().includes('/api/dev/ausemio-test-submit') && response.request().method() === 'POST'
+    response.url().endsWith('/api/reports') && response.request().method() === 'POST'
   );
-  await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }).click();
+  await page.getByRole('button', { name: 'Uložiť hlásenie lokálne' }).click();
   const submitResponse = await submitResponsePromise;
   expect(submitResponse.status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'LOCAL TEST / SIMULATED' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' })).toBeVisible();
   const emailPosts = requestLedger.filter((entry) => entry.method === 'POST' && entry.pathname.includes('email-verification'));
   expect(emailPosts.map((entry) => entry.pathname)).toEqual([
     '/api/reports/email-verification/request',
@@ -247,7 +246,7 @@ test('enabled OTP uses the fake mail provider and gates the local final submit',
   expect(requestLedger.some((entry) => /ausemio\.io/.test(entry.origin))).toBe(false);
 });
 
-test('Q99 flow sends its literal code and free text through the local sink only', async ({ page, requestLedger }) => {
+test('Q99 flow sends its literal code and free text to the server', async ({ page, requestLedger }) => {
   await openLamp(page);
   await page.getByRole('radio', { name: 'Iný druh poruchy' }).check();
   await expect(page.getByRole('textbox', { name: 'Iný druh poruchy' })).toBeVisible();
@@ -263,22 +262,22 @@ test('Q99 flow sends its literal code and free text through the local sink only'
   await page.getByRole('button', { name: 'Ďalej' }).click();
   await fillContact(page);
 
-  let localPayload = '';
-  await page.route(LOCAL_SUBMIT, async (route) => {
+  let payload = '';
+  await page.route(SUBMIT_URL, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
-    localPayload = route.request().postData() ?? '';
+    payload = route.request().postData() ?? '';
     await route.continue();
   });
-  const response = await submitAndReadLocalResponse(page);
+  const response = await submitReport(page);
   expect(response.status()).toBe(200);
   const body = await response.json();
-  expect(body).toMatchObject({ success: true, status: 'local_test_received', filesReceived: 0 });
-  expect(localPayload).toContain('name="properties[typ_poruchy]"\r\n\r\nQ99\r\n');
-  expect(localPayload).toContain('name="properties[iny_druh_poruchy]"\r\n\r\nSynthetic Q99 description.\r\n');
-  await expect(page.getByRole('heading', { name: 'LOCAL TEST / SIMULATED' })).toBeVisible();
+  expect(body).toMatchObject({ success: true, filesReceived: 0 });
+  expect(payload).toContain('name="properties[typ_poruchy]"\r\n\r\nQ99\r\n');
+  expect(payload).toContain('name="properties[iny_druh_poruchy]"\r\n\r\nSynthetic Q99 description.\r\n');
+  await expect(page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' })).toBeVisible();
   await scanAccessibility(page, 'Q99 local result');
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
-    '/api/dev/ausemio-test-submit',
+    '/api/reports',
   ]);
 });
 
@@ -320,14 +319,14 @@ test('a report the city did not confirm sends the resident to the mailbox and su
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ forwarding: true }) });
   });
-  await page.route(LOCAL_SUBMIT, async (route) => {
+  await page.route(SUBMIT_URL, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({
       status: 202,
       contentType: 'application/json',
       headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5173', 'Access-Control-Allow-Credentials': 'true' },
       body: JSON.stringify({
-        success: true, status: 'local_test_received', duplicate: false, forwarded: false, unconfirmed: true,
+        success: true, duplicate: false, forwarded: false, unconfirmed: true,
         retryAfterSeconds: 600, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
       }),
     });
@@ -377,7 +376,7 @@ test('contact-step footer wraps without horizontal overflow at a narrow mobile v
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
   expect(await summary.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
-  await expect(page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Uložiť hlásenie lokálne' })).toBeInViewport();
   await scanAccessibility(page, 'summary before sending');
   await page.keyboard.press('Escape');
   await expect(summary).toHaveCount(0);
@@ -393,7 +392,7 @@ test('target changes discard stale light-point response data', async ({ page, re
   let firstResponseWasReturned!: () => void;
   const firstResponseReturned = new Promise<void>((resolve) => { firstResponseWasReturned = resolve; });
 
-  await page.route('http://127.0.0.1:5000/api/light-points/*', async (route) => {
+  await page.route('http://127.0.0.1:5173/api/light-points/*', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     const id = new URL(route.request().url()).pathname.split('/').at(-1);
     if (id === '1') {
@@ -444,7 +443,7 @@ test('target changes discard stale light-point response data', async ({ page, re
 
 test('same-lamp locale changes preserve user edits without refetch', async ({ page, requestLedger }) => {
   let requestCount = 0;
-  await page.route('http://127.0.0.1:5000/api/light-points/1', async (route) => {
+  await page.route('http://127.0.0.1:5173/api/light-points/1', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     requestCount += 1;
     await route.fulfill({
@@ -481,7 +480,7 @@ test('same-lamp locale changes preserve user edits without refetch', async ({ pa
   expect(requestCount).toBe(initialPointRequestCount);
 });
 
-test('local resource-limit response is shown without a fallback transport', async ({ page }) => {
+test('a report that is too large is refused with an explanation', async ({ page }) => {
   await openLamp(page);
   await fillStepOne(page);
   await fillContact(page);
@@ -491,42 +490,42 @@ test('local resource-limit response is shown without a fallback transport', asyn
     buffer: Buffer.alloc(65, 65),
   });
 
-  const response = await submitAndReadLocalResponse(page);
+  const response = await submitReport(page);
   expect(response.status()).toBe(413);
   await expect(page.getByRole('heading', { name: 'Hlásenie sa nepodarilo odoslať' })).toBeVisible();
-  await expect(page.getByText('LOCAL_TEST_RESOURCE_LIMIT', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('REPORT_TOO_LARGE', { exact: true })).toHaveCount(0);
   await scanAccessibility(page, 'resource-limit result');
 });
 
-test('unavailable local sink is reported and no alternate report path is attempted', async ({ page, requestLedger }) => {
+test('an unavailable server is reported and the report is not sent a second time', async ({ page, requestLedger }) => {
   await openLamp(page);
   await fillStepOne(page);
   await fillContact(page);
-  await page.route(LOCAL_SUBMIT, async (route) => {
+  await page.route(SUBMIT_URL, async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.abort('failed');
   });
 
   const requestPromise = page.waitForRequest((request) =>
-    request.url() === LOCAL_SUBMIT && request.method() === 'POST'
+    request.url() === SUBMIT_URL && request.method() === 'POST'
   );
   await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
-  await page.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }).click();
+  await page.getByRole('button', { name: 'Uložiť hlásenie lokálne' }).click();
   await requestPromise;
   await expect(page.getByRole('heading', { name: 'Hlásenie sa nepodarilo odoslať' })).toBeVisible();
-  await expect(page.getByText('LOCAL_TEST_TRANSPORT_UNAVAILABLE')).toHaveCount(0);
+  await expect(page.getByText('REPORT_CONNECTION_FAILED')).toHaveCount(0);
   await expect(page.getByText('Nepodarilo sa spojiť so serverom.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' })).toBeVisible();
   await scanAccessibility(page, 'unavailable result');
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
-    '/api/dev/ausemio-test-submit',
+    '/api/reports',
   ]);
 });
 
 test('direct result navigation keeps the current missing-state fallback', async ({ page }) => {
   await page.goto('/result');
-  await expect(page.getByRole('heading', { name: 'Výsledok lokálneho testu' })).toBeVisible();
-  await expect(page.getByText('Nie sú dostupné údaje lokálneho testu.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Výsledok hlásenia' })).toBeVisible();
+  await expect(page.getByText('Nie je tu žiadne odoslané hlásenie.')).toBeVisible();
   await scanAccessibility(page, 'direct result fallback');
 });
 

@@ -1,6 +1,6 @@
 /** What makes a lamp's number and position acceptable, the same for an import and for the admin form. */
 
-export const MAX_INVENTORY_NUMBER_LENGTH = 200;
+const MAX_INVENTORY_NUMBER_LENGTH = 200;
 
 export interface LampProblem { code: string; message: string }
 

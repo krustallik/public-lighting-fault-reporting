@@ -18,7 +18,7 @@ describe('production admin request provenance', () => {
   it('accepts exact admin Origin and an exact-origin Referer fallback', () => {
     expect(hasValidAdminRequestProvenance({ origin: ADMIN_ORIGIN, fetchSite: 'same-origin' }, ADMIN_ORIGIN)).toBe(true);
     expect(hasValidAdminRequestProvenance({
-      referer: `${ADMIN_ORIGIN}/panel-svietidla/login`, fetchSite: 'same-origin',
+      referer: `${ADMIN_ORIGIN}/login`, fetchSite: 'same-origin',
     }, ADMIN_ORIGIN)).toBe(true);
   });
 
@@ -52,7 +52,6 @@ const productionEnv: Record<string, string> = {
   DB_HOST: 'db', DB_PORT: '5432', DB_NAME: 'synthetic_test',
   DB_USER: 'lighting_runtime', DB_PASSWORD: 'synthetic-runtime-password',
   JWT_SECRET: Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url'),
-  NOMINATIM_AUTO_GEOCODE: 'false', LOCAL_TEST_SUBMIT_ENABLED: 'false', REPORT_SUBMISSION_MODE: 'disabled',
 };
 
 describe('production admin host and CSRF middleware boundary', () => {

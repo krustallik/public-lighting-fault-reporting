@@ -10,14 +10,13 @@ import { ReportFormLocaleProvider } from '@/context/ReportFormLocaleContext';
 import {
   api,
   EmailVerificationApiError,
-  LocalTestEndpointError,
-  LocalTestTransportUnavailableError,
+  ReportSubmissionError,
 } from '@/services/api';
 import * as reportDraftStorage from '@/utils/reportDraftStorage';
 import { getLightPoint } from '@/services/lightPointsApi';
 import { saveReportDraft, saveReportVerification } from '@/utils/reportDraftStorage';
 import type { LightPoint } from '@/types/lightPoint';
-import type { LocalTestSubmitResponse } from '@/types/localTestSubmit';
+import type { ReportReceipt } from '@/types/reportSubmission';
 
 vi.mock('@/services/lightPointsApi', () => ({
   getLightPoint: vi.fn(),
@@ -26,7 +25,7 @@ vi.mock('@/services/lightPointsApi', () => ({
 const getLightPointMock = vi.mocked(getLightPoint);
 let getEmailVerificationStatusMock: MockInstance<typeof api.getEmailVerificationStatus>;
 let getForwardingMock: MockInstance<typeof api.getSubmissionForwarding>;
-let sendLocalTestMock: MockInstance<typeof api.sendLocalTestSubmission>;
+let submitReportMock: MockInstance<typeof api.submitReport>;
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -121,7 +120,7 @@ async function advanceToContactStep(user: ReturnType<typeof userEvent.setup>) {
 }
 
 /** Without e-mail verification the summary opens first; with it, or for a repeat, the button sends directly. */
-async function reviewAndSend(user: ReturnType<typeof userEvent.setup>, sendLabel = 'Odoslať na lokálny testovací endpoint') {
+async function reviewAndSend(user: ReturnType<typeof userEvent.setup>, sendLabel = 'Uložiť hlásenie lokálne') {
   const review = screen.queryByRole('button', { name: /^(Pokračovať na kontrolu|Continue to review)$/ });
   if (review) {
     await user.click(review);
@@ -146,13 +145,13 @@ async function submitValidReport(user: ReturnType<typeof userEvent.setup>, email
 beforeEach(() => {
   vi.restoreAllMocks();
   getEmailVerificationStatusMock = vi.spyOn(api, 'getEmailVerificationStatus');
-  sendLocalTestMock = vi.spyOn(api, 'sendLocalTestSubmission');
+  submitReportMock = vi.spyOn(api, 'submitReport');
   getForwardingMock = vi.spyOn(api, 'getSubmissionForwarding').mockResolvedValue(false);
   localStorage.clear();
   sessionStorage.clear();
   getLightPointMock.mockReset();
   getEmailVerificationStatusMock.mockReset().mockResolvedValue({ enabled: false });
-  sendLocalTestMock.mockReset();
+  submitReportMock.mockReset();
 });
 
 afterEach(() => {
@@ -177,10 +176,10 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       verificationToken: 'A'.repeat(43),
       expiresInSeconds: 570,
     });
-    sendLocalTestMock
-      .mockRejectedValueOnce(new LocalTestEndpointError('unavailable', 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE'))
-      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
-      .mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+    submitReportMock
+      .mockRejectedValueOnce(new ReportSubmissionError(503, 'REPORT_UNAVAILABLE'))
+      .mockRejectedValueOnce(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'))
+      .mockResolvedValue({ success: true, duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await advanceToContactStep(user);
@@ -188,7 +187,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Poslať kód' }));
     await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('resident@example.test', 'sk', undefined));
-    expect(screen.queryByRole('button', { name: 'Odoslať na lokálny testovací endpoint' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Uložiť hlásenie lokálne' })).toBeNull();
 
     await user.type(screen.getByLabelText('Jednorazový kód'), '123456');
     await user.click(screen.getByRole('button', { name: 'Overiť e-mail' }));
@@ -201,7 +200,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(screen.getByText('Overený e-mail')).toBeTruthy();
     const reviewConsent = screen.getByRole('checkbox') as HTMLInputElement;
     expect(reviewConsent.checked).toBe(false);
-    const reviewSubmit = screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }) as HTMLButtonElement;
+    const reviewSubmit = screen.getByRole('button', { name: 'Uložiť hlásenie lokálne' }) as HTMLButtonElement;
     expect(reviewSubmit.disabled).toBe(true);
     await user.click(reviewConsent);
     expect(reviewSubmit.disabled).toBe(false);
@@ -215,7 +214,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(screen.getByText('Overený e-mail')).toBeTruthy();
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     await reviewAndSend(user);
-    await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Overenie e-mailu je dočasne nedostupné.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' })).toBeTruthy();
     const pendingConsent = screen.getByRole('checkbox') as HTMLInputElement;
@@ -225,16 +224,16 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(screen.getByText('LP-1')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
-    await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(2));
     expect(screen.getByText('Overenie e-mailu je dočasne nedostupné.')).toBeTruthy();
     expect(screen.getByText('Krok 3 z 3')).toBeTruthy();
     expect(screen.getByText('LP-1')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
-    await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(3));
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).toBeTruthy();
-    const formData = sendLocalTestMock.mock.calls[0][0];
-    expect(sendLocalTestMock.mock.calls.map(([data]) => data.get('submissionAttemptId')))
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).toBeTruthy();
+    const formData = submitReportMock.mock.calls[0][0];
+    expect(submitReportMock.mock.calls.map(([data]) => data.get('submissionAttemptId')))
       .toEqual([formData.get('submissionAttemptId'), formData.get('submissionAttemptId'), formData.get('submissionAttemptId')]);
     expect(formData.get('emailVerificationIntentId')).toBe('55c9af58-a37b-4f89-9039-bcc3737cd302');
     expect(formData.get('emailVerificationToken')).toBe('A'.repeat(43));
@@ -243,7 +242,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
   it('shows the failure page, not a verification problem, when the server fails on a verified report', async () => {
     getLightPointMock.mockResolvedValue(point(42, 'LP-42'));
     getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
-    sendLocalTestMock.mockRejectedValue(new LocalTestEndpointError('Hlásenie sa nepodarilo uložiť', 500, 'LOCAL_TEST_FAILED'));
+    submitReportMock.mockRejectedValue(new ReportSubmissionError(500, 'REPORT_FAILED'));
     saveReportDraft(persistedDraftId, {
       target: { kind: 'light-point', lightPointId: 42 }, formValues: persistedReportValues, step: 3, attachmentCount: 0,
     });
@@ -258,7 +257,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await reviewAndSend(user);
     await waitFor(() => expect(screen.queryByText('Zhrnutie hlásenia')).toBeNull());
     expect(screen.queryByText('Overenie e-mailu je dočasne nedostupné.')).toBeNull();
-    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+    expect(submitReportMock).toHaveBeenCalledTimes(1);
   });
 
   it('clears a verified capability when the email changes after returning from review', async () => {
@@ -405,11 +404,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       verificationToken: 'A'.repeat(43),
       expiresInSeconds: 570,
     });
-    sendLocalTestMock.mockRejectedValue(new LocalTestEndpointError(
-      'Verify the submitted email address before submitting this report.',
-      403,
-      'EMAIL_VERIFICATION_REQUIRED'
-    ));
+    submitReportMock.mockRejectedValue(new ReportSubmissionError(403, 'EMAIL_VERIFICATION_REQUIRED'));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await advanceToContactStep(user);
@@ -427,12 +422,12 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect((screen.getByLabelText('E-mail *') as HTMLInputElement).value).toBe('resident@example.test');
     expect(screen.getByRole('button', { name: 'Poslať kód' })).toBeTruthy();
     expect(screen.getByText('Platnosť kódu vypršala. Vyžiadajte si nový kód.')).toBeTruthy();
-    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+    expect(submitReportMock).toHaveBeenCalledTimes(1);
   });
 
   it('waits for browser attachment cleanup before showing the successful submission result', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock.mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+    submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
     const cleanupPending = deferred<void>();
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
@@ -447,17 +442,17 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const removeAttachments = vi.spyOn(reportDraftStorage, 'removeReportAttachments')
       .mockReturnValueOnce(cleanupPending.promise);
     await reviewAndSend(user);
-    await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(removeAttachments).toHaveBeenCalledOnce());
-    expect(screen.queryByText('LOCAL TEST / SIMULATED')).toBeNull();
+    expect(screen.queryByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).toBeNull();
 
     await act(async () => cleanupPending.resolve());
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
   });
 
-  it('shows local success and a safe notice when submitted attachment cleanup must be retried', async () => {
+  it('shows success and a safe notice when submitted attachment cleanup must be retried', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock.mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+    submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -475,7 +470,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       .mockRejectedValueOnce(new Error('Synthetic IndexedDB failure'));
     await reviewAndSend(user);
 
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('Aplikácia sa ich pokúsi odstrániť pri ďalšom otvorení.');
     expect(removeAttachments).toHaveBeenCalledOnce();
     expect(completedDraftId).not.toBeNull();
@@ -485,7 +480,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
   it('does not promise a retry when browser storage rejects both cleanup marker and draft removal', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock.mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+    submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -512,8 +507,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     await reviewAndSend(user);
 
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    expect(screen.getByRole('alert').textContent).toContain('Prehliadač nepotvrdil odstránenie príloh ani uloženie požiadavky na opakovanie.');
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('vymažte údaje tejto stránky v nastaveniach prehliadača');
     expect(screen.getByRole('alert').textContent).not.toContain('pokúsi odstrániť pri ďalšom otvorení');
     expect(completedDraftId).not.toBeNull();
     expect(localStorage.getItem(`plfr:public-report-attachment-cleanup:v1:${completedDraftId}`)).toBeNull();
@@ -668,9 +663,9 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
   it('shows the Q99 field, clears it on a non-Q99 choice, and does not restore stale text', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock.mockResolvedValue({
+    submitReportMock.mockResolvedValue({
       success: true,
-      status: 'local_test_received', duplicate: false,
+      duplicate: false,
       filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     });
     const user = userEvent.setup();
@@ -693,8 +688,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('checkbox'));
     await reviewAndSend(user);
 
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    const submitted = sendLocalTestMock.mock.calls[0][0];
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
+    const submitted = submitReportMock.mock.calls[0][0];
     expect(submitted.get('properties[typ_poruchy]')).toBe('Q99');
     expect(submitted.has('properties[iny_druh_poruchy]')).toBe(false);
   });
@@ -741,7 +736,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
   it('still lets the resident report when the lamp number cannot be loaded', async () => {
     getLightPointMock.mockRejectedValue(new Error('Synthetic lookup failure'));
-    sendLocalTestMock.mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+    submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
 
@@ -753,8 +748,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('checkbox'));
     await reviewAndSend(user);
 
-    await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
-    expect(sendLocalTestMock.mock.calls[0][0].get('lightPointId')).toBe('1');
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
+    expect(submitReportMock.mock.calls[0][0].get('lightPointId')).toBe('1');
   });
 
   it('shows attachments first, then contact and verification, with consent after them', async () => {
@@ -826,20 +821,20 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const submitAfterNext = screen.getByRole('button', { name: 'Pokračovať na kontrolu' }) as HTMLButtonElement;
     expect(submitAfterNext.disabled).toBe(true);
 
-    sendLocalTestMock.mockResolvedValue({
+    submitReportMock.mockResolvedValue({
       success: true,
-      status: 'local_test_received', duplicate: false,
+      duplicate: false,
       filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     });
     await user.type(screen.getByLabelText(/E-mail/), 'synthetic@example.test');
     await user.click(screen.getByRole('checkbox'));
     await reviewAndSend(user);
-    await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
-    const formData = sendLocalTestMock.mock.calls[0][0];
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
+    const formData = submitReportMock.mock.calls[0][0];
     expect((formData.get('files[]') as File).name).toBe('back-next.txt');
   });
 
-  it('keeps invalid email on the contact step and requires explicit consent before local submit', async () => {
+  it('keeps invalid email on the contact step and requires explicit consent before sending', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
@@ -863,18 +858,18 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(document.activeElement).toBe(email);
     expect(screen.getByRole('alert').textContent).toContain('Skontrolujte označené polia');
     expect(screen.getByText('Krok 2 z 2')).not.toBeNull();
-    expect(sendLocalTestMock).not.toHaveBeenCalled();
+    expect(submitReportMock).not.toHaveBeenCalled();
   });
 
-  it('submits synthetic VO data only to the mocked local seam and renders local receipt semantics', async () => {
+  it('sends exactly the fields of the form in the chosen language and shows the receipt', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    const response: LocalTestSubmitResponse = {
+    const response: ReportReceipt = {
       success: true,
-      status: 'local_test_received', duplicate: false,
+      duplicate: false,
       filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     };
-    const pendingSubmit = deferred<LocalTestSubmitResponse>();
-    sendLocalTestMock.mockReturnValue(pendingSubmit.promise);
+    const pendingSubmit = deferred<ReportReceipt>();
+    submitReportMock.mockReturnValue(pendingSubmit.promise);
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -889,17 +884,16 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     const attachment = new File(['synthetic'], 'synthetic.txt', { type: 'text/plain' });
     await user.upload(screen.getByLabelText('Attachments'), attachment);
-    await reviewAndSend(user, 'Send to local test endpoint');
+    await reviewAndSend(user, 'Save report locally');
 
     const submitting = await screen.findByRole('button', { name: 'Submitting…' }) as HTMLButtonElement;
     expect(submitting.disabled).toBe(true);
-    expect(screen.queryByText('LOCAL TEST / SIMULATED')).toBeNull();
+    expect(screen.queryByText('Report stored locally — not officially accepted')).toBeNull();
     await act(async () => pendingSubmit.resolve(response));
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    expect(screen.getByText(/does not establish acceptance by an external system/i)).not.toBeNull();
-    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Report stored locally — not officially accepted')).not.toBeNull();
+    expect(submitReportMock).toHaveBeenCalledTimes(1);
 
-    const submitted = sendLocalTestMock.mock.calls[0][0];
+    const submitted = submitReportMock.mock.calls[0][0];
     expect(Array.from(submitted.keys())).toEqual([
       'properties[vyber_sluzby]',
       'lightPointId',
@@ -931,9 +925,9 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
   it('starts a fresh submission attempt after success and browser Back', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock.mockResolvedValue({
+    submitReportMock.mockResolvedValue({
       success: true,
-      status: 'local_test_received', duplicate: false,
+      duplicate: false,
       filesReceived: 0,
       receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     });
@@ -941,26 +935,26 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     render(<ReportFormTestRouter withMapHistory />);
 
     await submitValidReport(user);
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    const firstAttemptId = String(sendLocalTestMock.mock.calls[0][0].get('submissionAttemptId'));
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
+    const firstAttemptId = String(submitReportMock.mock.calls[0][0].get('submissionAttemptId'));
 
     await user.click(screen.getByRole('button', { name: 'Browser back' }));
     await user.click(screen.getByRole('button', { name: 'Target A' }));
     await waitForLamp('LP-1');
     await submitValidReport(user, 'second-report@example.test');
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    const secondAttemptId = String(sendLocalTestMock.mock.calls[1][0].get('submissionAttemptId'));
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
+    const secondAttemptId = String(submitReportMock.mock.calls[1][0].get('submissionAttemptId'));
 
-    expect(sendLocalTestMock).toHaveBeenCalledTimes(2);
+    expect(submitReportMock).toHaveBeenCalledTimes(2);
     expect(firstAttemptId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(secondAttemptId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(secondAttemptId).not.toBe(firstAttemptId);
   });
 
-  it('sends exactly one local request after rapid double activation', async () => {
+  it('sends exactly one request after rapid double activation', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    const pendingSubmit = deferred<LocalTestSubmitResponse>();
-    sendLocalTestMock.mockReturnValue(pendingSubmit.promise);
+    const pendingSubmit = deferred<ReportReceipt>();
+    submitReportMock.mockReturnValue(pendingSubmit.promise);
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -969,26 +963,24 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(screen.getByRole('checkbox'));
 
     await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
-    await user.dblClick(await screen.findByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await user.dblClick(await screen.findByRole('button', { name: 'Uložiť hlásenie lokálne' }));
 
     const submitting = await screen.findByRole('button', { name: 'Odosiela sa…' }) as HTMLButtonElement;
     expect(submitting.disabled).toBe(true);
     expect(screen.queryByText(/Výsledok predchádzajúceho pokusu nie je potvrdený/)).toBeNull();
-    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+    expect(submitReportMock).toHaveBeenCalledTimes(1);
 
     await act(async () => pendingSubmit.resolve({
       success: true,
-      status: 'local_test_received', duplicate: false,
+      duplicate: false,
       filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     }));
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
   });
 
-  it('renders a local failure result without attempting an alternate report transport', async () => {
+  it('shows that sending failed and does not try a second time', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock.mockRejectedValue(Object.assign(new Error('Synthetic local endpoint unavailable'), {
-      code: 'LOCAL_TEST_TRANSPORT_UNAVAILABLE',
-    }));
+    submitReportMock.mockRejectedValue(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -1000,17 +992,17 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await reviewAndSend(user);
 
     expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
-    expect(screen.queryByText('LOCAL_TEST_TRANSPORT_UNAVAILABLE')).toBeNull();
+    expect(screen.queryByText('REPORT_CONNECTION_FAILED')).toBeNull();
     expect(screen.getByText(/Nepodarilo sa spojiť so serverom.*zostali uložené/)).not.toBeNull();
-    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+    expect(submitReportMock).toHaveBeenCalledTimes(1);
   });
 
   it('leads from the failed result back to the filled form and sends the same attempt again', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock
-      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
+    submitReportMock
+      .mockRejectedValueOnce(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'))
       .mockResolvedValueOnce({
-        success: true, status: 'local_test_received', duplicate: false, filesReceived: 0,
+        success: true, duplicate: false, filesReceived: 0,
         receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
       });
     const user = userEvent.setup();
@@ -1020,16 +1012,16 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await user.click(await screen.findByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' }));
     expect((screen.getByLabelText('E-mail *') as HTMLInputElement).value).toBe('reporter@example.test');
     await user.click(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    const [first, second] = sendLocalTestMock.mock.calls.map(([form]) => form.get('submissionAttemptId'));
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
+    const [first, second] = submitReportMock.mock.calls.map(([form]) => form.get('submissionAttemptId'));
     expect(second).toBe(first);
   });
 
   it('keeps an unconfirmed attempt locked when its repeat is refused for sending too often', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock
-      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
-      .mockRejectedValueOnce(new LocalTestEndpointError('too many', 429, 'LOCAL_TEST_RATE_LIMITED'));
+    submitReportMock
+      .mockRejectedValueOnce(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'))
+      .mockRejectedValueOnce(new ReportSubmissionError(429, 'REPORT_RATE_LIMITED'));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await submitValidReport(user);
@@ -1056,16 +1048,16 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(screen.getByText('Vyberte typ poruchy')).not.toBeNull();
     expect(screen.getByLabelText(/Tel\. kontakt na Vás/).getAttribute('aria-invalid')).toBe('true');
     await waitFor(() => expect((document.activeElement as HTMLInputElement | null)?.name).toBe('faultType'));
-    expect(sendLocalTestMock).not.toHaveBeenCalled();
+    expect(submitReportMock).not.toHaveBeenCalled();
   });
 
   it('restores an ambiguous submission as locked and retries the same attempt after browser Back', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock
-      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
+    submitReportMock
+      .mockRejectedValueOnce(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'))
       .mockResolvedValueOnce({
         success: true,
-        status: 'local_test_received', duplicate: false,
+        duplicate: false,
         filesReceived: 0,
         receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
       });
@@ -1074,7 +1066,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     await submitValidReport(user);
     expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
-    const firstFormData = sendLocalTestMock.mock.calls[0][0];
+    const firstFormData = submitReportMock.mock.calls[0][0];
     const attemptId = String(firstFormData.get('submissionAttemptId'));
     expect(JSON.parse(localStorage.getItem(`plfr:public-report-draft:v1:${attemptId}`) ?? 'null')?.submissionPending).toBe(true);
 
@@ -1091,8 +1083,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(email.value).toBe('reporter@example.test');
 
     await user.click(screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
-    const retryFormData = sendLocalTestMock.mock.calls[1][0];
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
+    const retryFormData = submitReportMock.mock.calls[1][0];
     expect(retryFormData.get('submissionAttemptId')).toBe(attemptId);
     expect(retryFormData.get('email')).toBe(firstFormData.get('email'));
     expect(retryFormData.get('properties[ulica_miesto_poruchy_lokalita]'))
@@ -1101,11 +1093,11 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
   it('retries the exact prepared payload with the same attempt id after a reload', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-    sendLocalTestMock
-      .mockRejectedValueOnce(new LocalTestTransportUnavailableError())
+    submitReportMock
+      .mockRejectedValueOnce(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'))
       .mockResolvedValueOnce({
         success: true,
-        status: 'local_test_received', duplicate: false,
+        duplicate: false,
         filesReceived: 0,
         receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
       });
@@ -1121,7 +1113,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     await reviewAndSend(user);
 
     expect(await screen.findByText('Hlásenie sa nepodarilo odoslať')).not.toBeNull();
-    const firstFormData = sendLocalTestMock.mock.calls[0][0];
+    const firstFormData = submitReportMock.mock.calls[0][0];
     const attemptId = String(firstFormData.get('submissionAttemptId'));
     const firstDetail = firstFormData.get('properties[detail_decription]');
     expect(firstDetail).toBe('Synthetic landmark');
@@ -1133,9 +1125,9 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     firstRender.unmount();
     render(<ReportDraftReloadRouter search={`?draft=${attemptId}&step=3`} />);
     await user.click(await screen.findByRole('button', { name: 'Zopakovať odoslanie hlásenia' }));
-    expect(await screen.findByText('LOCAL TEST / SIMULATED')).not.toBeNull();
+    expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
 
-    const retryFormData = sendLocalTestMock.mock.calls[1][0];
+    const retryFormData = submitReportMock.mock.calls[1][0];
     expect(Array.from(retryFormData.entries())).toEqual(Array.from(firstFormData.entries()));
   });
 
@@ -1158,7 +1150,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(screen.getByText(/nemožno bezpečne zopakovať/)).not.toBeNull();
     const retry = screen.getByRole('button', { name: 'Zopakovať odoslanie hlásenia' }) as HTMLButtonElement;
     expect(retry.disabled).toBe(true);
-    expect(sendLocalTestMock).not.toHaveBeenCalled();
+    expect(submitReportMock).not.toHaveBeenCalled();
   });
 
   it('blocks an already-open pending retry when its receipt deadline passes', async () => {
@@ -1183,7 +1175,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     dateNow.mockReturnValue(startedAt + 30 * 24 * 60 * 60 * 1000 + 1);
 
     fireEvent.submit(retry.closest('form')!);
-    await waitFor(() => expect(sendLocalTestMock).not.toHaveBeenCalled());
+    await waitFor(() => expect(submitReportMock).not.toHaveBeenCalled());
     expect(JSON.parse(localStorage.getItem(`plfr:public-report-draft:v1:${persistedDraftId}`) ?? 'null')?.submissionPending).toBe(true);
 
     act(() => window.dispatchEvent(new Event('focus')));
@@ -1374,8 +1366,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
   });
 
   describe('while reports go to the city system', () => {
-    const receipt: LocalTestSubmitResponse = {
-      success: true, status: 'locally_recorded', duplicate: false, forwarded: true, filesReceived: 0,
+    const receipt: ReportReceipt = {
+      success: true, duplicate: false, forwarded: true, filesReceived: 0,
       receiptId: '55c9af58-a37b-4f89-9039-bcc3737cd302',
     };
     async function fillAndSend(user: ReturnType<typeof userEvent.setup>) {
@@ -1391,17 +1383,17 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     });
 
     it('asks for consent to forwarding, sends it along and says the report was sent', async () => {
-      sendLocalTestMock.mockResolvedValue(receipt);
+      submitReportMock.mockResolvedValue(receipt);
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       expect(await screen.findByText('Hlásenie sa odošle do systému mesta AUSEMIO.')).not.toBeNull();
       await fillAndSend(user);
       expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
-      expect(sendLocalTestMock.mock.calls[0][0].get('forwardingConsent')).toBe('true');
+      expect(submitReportMock.mock.calls[0][0].get('forwardingConsent')).toBe('true');
     });
 
     it('does not claim that a repeated attempt was sent', async () => {
-      sendLocalTestMock.mockResolvedValue({ ...receipt, duplicate: true, forwarded: false });
+      submitReportMock.mockResolvedValue({ ...receipt, duplicate: true, forwarded: false });
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await fillAndSend(user);
@@ -1410,7 +1402,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     });
 
     it('keeps the form ready for another try when the city system refuses', async () => {
-      sendLocalTestMock.mockRejectedValueOnce(new LocalTestEndpointError('failed', 502, 'REPORT_FORWARDING_FAILED')).mockResolvedValueOnce(receipt);
+      submitReportMock.mockRejectedValueOnce(new ReportSubmissionError(502, 'REPORT_FORWARDING_FAILED')).mockResolvedValueOnce(receipt);
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await fillAndSend(user);
@@ -1421,25 +1413,25 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     it('asks for consent again when forwarding was switched on after the form was opened', async () => {
       getForwardingMock.mockResolvedValue(false);
-      sendLocalTestMock.mockRejectedValueOnce(new LocalTestEndpointError('consent', 409, 'REPORT_FORWARDING_CONSENT_REQUIRED')).mockResolvedValueOnce(receipt);
+      submitReportMock.mockRejectedValueOnce(new ReportSubmissionError(409, 'REPORT_FORWARDING_CONSENT_REQUIRED')).mockResolvedValueOnce(receipt);
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await submitValidReport(user);
       expect(await screen.findByText(/potvrďte súhlas znova/)).not.toBeNull();
-      expect(sendLocalTestMock.mock.calls[0][0].has('forwardingConsent')).toBe(false);
+      expect(submitReportMock.mock.calls[0][0].has('forwardingConsent')).toBe(false);
       await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false));
       await user.click(screen.getByRole('checkbox'));
       await reviewAndSend(user, 'Odoslať hlásenie');
       expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
-      expect(sendLocalTestMock.mock.calls[1][0].get('forwardingConsent')).toBe('true');
+      expect(submitReportMock.mock.calls[1][0].get('forwardingConsent')).toBe('true');
     });
 
     describe('when the city does not answer', () => {
-      const unanswered: LocalTestSubmitResponse = { ...receipt, forwarded: false, unconfirmed: true, retryAfterSeconds: 600 };
+      const unanswered: ReportReceipt = { ...receipt, forwarded: false, unconfirmed: true, retryAfterSeconds: 600 };
       const retryButton = () => screen.getByRole('button', { name: /^Odoslať znova/ }) as HTMLButtonElement;
 
       it('sends the resident to the mailbox and holds the repeat back for ten minutes', async () => {
-        sendLocalTestMock.mockResolvedValue(unanswered);
+        submitReportMock.mockResolvedValue(unanswered);
         const user = userEvent.setup();
         render(<ReportFormTestRouter />);
         await fillAndSend(user);
@@ -1451,7 +1443,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       });
 
       it('repeats the same report with its consent, also after the page was opened again', async () => {
-        sendLocalTestMock.mockResolvedValueOnce({ ...unanswered, retryAfterSeconds: 2 }).mockResolvedValueOnce(receipt);
+        submitReportMock.mockResolvedValueOnce({ ...unanswered, retryAfterSeconds: 2 }).mockResolvedValueOnce(receipt);
         const user = userEvent.setup();
         const view = render(<ReportFormTestRouter />);
         await fillAndSend(user);
@@ -1465,19 +1457,19 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
         await waitFor(() => expect(screen.getByText(/Súhlasím s odoslaním|Ak potvrdenie/)).not.toBeNull());
         await user.click(retryButton());
         expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
-        const [first, second] = sendLocalTestMock.mock.calls.map(([data]) => data);
+        const [first, second] = submitReportMock.mock.calls.map(([data]) => data);
         expect(second.get('forwardingConsent')).toBe('true');
         expect(second.get('submissionAttemptId')).toBe(first.get('submissionAttemptId'));
       });
 
       it('closes the report when the resident got the confirmation', async () => {
-        sendLocalTestMock.mockResolvedValue(unanswered);
+        submitReportMock.mockResolvedValue(unanswered);
         const user = userEvent.setup();
         render(<ReportFormTestRouter />);
         await fillAndSend(user);
         await user.click(await screen.findByRole('button', { name: 'Potvrdenie mi prišlo' }));
         expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
-        expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
+        expect(submitReportMock).toHaveBeenCalledTimes(1);
         expect(Object.keys(localStorage).filter((key) => key.includes('report-draft'))).toEqual([]);
       });
     });
@@ -1501,7 +1493,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     it('shows everything that was filled in and sends nothing until it is confirmed', async () => {
       getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-      sendLocalTestMock.mockResolvedValue({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 1, receiptId: persistedDraftId });
+      submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 1, receiptId: persistedDraftId });
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await waitForLamp('LP-1');
@@ -1510,7 +1502,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
         'Svetelný bod': 'LP-1', 'Typ poruchy': 'Iný druh poruchy: Bzučí', 'Popis poruchy': 'Lampa bliká',
         'Prílohy': 'lampa.jpg', 'E-mail': 'reporter@exmaple.test', 'Telefón': '+421901234567',
       });
-      expect(sendLocalTestMock).not.toHaveBeenCalled();
+      expect(submitReportMock).not.toHaveBeenCalled();
 
       await user.click(screen.getByRole('button', { name: 'Späť upraviť' }));
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -1518,8 +1510,8 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       await user.clear(email);
       await user.type(email, 'reporter@example.test');
       await reviewAndSend(user);
-      await waitFor(() => expect(sendLocalTestMock).toHaveBeenCalledTimes(1));
-      expect(sendLocalTestMock.mock.calls[0][0].get('email')).toBe('reporter@example.test');
+      await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
+      expect(submitReportMock.mock.calls[0][0].get('email')).toBe('reporter@example.test');
     });
   });
 });

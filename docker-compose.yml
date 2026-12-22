@@ -1,9 +1,18 @@
-# DEVELOPMENT ONLY: publishes PostgreSQL, the API, and Vite dev servers on localhost.
-# Production uses docker-compose.production.yml and sits behind the reverse proxy of the server.
+# The whole application on a developer's computer:
+#   docker compose up -d --build         start
+#   docker compose run --rm seed         demo lamps and an administrator (prints the password)
+# The map is on http://localhost:5173, the admin on http://localhost:5174. A server uses docker-compose.production.yml.
+x-backend-env: &backend-env
+  NODE_ENV: development
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_NAME: ${DB_NAME:-lighting_faults_dev}
+  DB_USER: ${DB_USER:-postgres}
+  DB_PASSWORD: ${DB_PASSWORD:-postgres}
+
 services:
   db:
     image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
-    container_name: lighting-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-lighting_faults_dev}
@@ -13,92 +22,76 @@ services:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./database/dev/init.sql:/docker-entrypoint-initdb.d/20-extensions.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-lighting_faults_dev}"]
+      # Over TCP: the server that only runs the first-start scripts listens on its socket alone.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 24
+
+  migrations:
+    build: &backend-build
+      context: .
+      dockerfile: backend/Dockerfile.production
+    command: ["npm", "run", "db:migrate:production"]
+    environment: *backend-env
+    healthcheck: { disable: true }
+    depends_on:
+      db:
+        condition: service_healthy
 
   backend:
-    build: ./backend
-    container_name: lighting-backend
+    build: *backend-build
     restart: unless-stopped
     ports:
       - "127.0.0.1:${BACKEND_PORT:-5000}:5000"
     environment:
-      NODE_ENV: ${NODE_ENV:-development}
-      LOCAL_TEST_SUBMIT_ENABLED: ${LOCAL_TEST_SUBMIT_ENABLED:-false}
+      <<: *backend-env
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-in-production}
       EMAIL_VERIFICATION_ENABLED: ${EMAIL_VERIFICATION_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
-      LOCAL_TEST_MAX_FILE_BYTES: ${LOCAL_TEST_MAX_FILE_BYTES:-10485760}
-      LOCAL_TEST_MAX_FILES: ${LOCAL_TEST_MAX_FILES:-5}
-      LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES: ${LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES:-16777216}
-      PORT: 5000
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-lighting_faults_dev}
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      NOMINATIM_AUTO_GEOCODE: ${NOMINATIM_AUTO_GEOCODE:-false}
-      TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-}
-      JWT_SECRET: ${JWT_SECRET:-dev-only-change-in-production}
-      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
+      AUSEMIO_SUBMIT_URL: ${AUSEMIO_SUBMIT_URL:-}
+      AUSEMIO_LIVE_CONFIRM: ${AUSEMIO_LIVE_CONFIRM:-}
+    healthcheck: { disable: true }
     depends_on:
-      db:
-        condition: service_healthy
       migrations:
         condition: service_completed_successfully
 
-  migrations:
-    build: ./backend
-    container_name: lighting-migrations
-    restart: "no"
-    command: npm run db:migrate
-    environment:
-      NODE_ENV: ${NODE_ENV:-development}
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-lighting_faults_dev}
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-postgres}
-    depends_on:
-      db:
-        condition: service_healthy
-
   frontend:
     build: ./frontend
-    container_name: lighting-frontend
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
     environment:
-      VITE_API_URL: /api
       VITE_DEV_PROXY_TARGET: http://backend:5000
-      VITE_ADMIN_BASE_PATH: ${VITE_ADMIN_BASE_PATH:-/panel-svietidla}
-      VITE_MAP_TILE_PROVIDER: ${VITE_MAP_TILE_PROVIDER:-disabled}
+      VITE_MAP_TILE_PROVIDER: ${VITE_MAP_TILE_PROVIDER:-osm}
       VITE_CARTO_TILES_APPROVED: ${VITE_CARTO_TILES_APPROVED:-false}
       VITE_CARTO_PUBLIC_KEY: ${VITE_CARTO_PUBLIC_KEY:-}
-      VITE_ALLOW_DEVICE_MAP_RECENTER: ${VITE_ALLOW_DEVICE_MAP_RECENTER:-false}
-    depends_on:
-      - backend
+      VITE_ALLOW_DEVICE_MAP_RECENTER: "true"
+    depends_on: [backend]
 
   admin-frontend:
     build: ./frontend
-    container_name: lighting-admin-frontend
     restart: unless-stopped
-    command: npm run dev:admin -- --host 0.0.0.0 --port 5174 --strictPort
+    command: ["npm", "run", "dev:admin"]
     ports:
       - "127.0.0.1:${ADMIN_FRONTEND_PORT:-5174}:5174"
     environment:
-      VITE_API_URL: /api
       VITE_DEV_PROXY_TARGET: http://backend:5000
-      VITE_ADMIN_BASE_PATH: ${VITE_ADMIN_BASE_PATH:-/panel-svietidla}
-      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-false}
+    depends_on: [backend]
+
+  # Demo data for an empty database.
+  seed:
+    profiles: [tools]
+    build: *backend-build
+    command: ["npm", "run", "seed:demo"]
+    environment: *backend-env
+    healthcheck: { disable: true }
     depends_on:
-      - backend
+      migrations:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

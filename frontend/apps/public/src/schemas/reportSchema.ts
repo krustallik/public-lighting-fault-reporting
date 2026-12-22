@@ -1,15 +1,15 @@
 import { z } from 'zod';
 import {
+  AUSEMIO_FAULT_TYPE_CODES,
   AUSEMIO_FAULT_TYPE_OTHER,
   REPORT_FILE_MAX_COUNT,
   REPORT_FILE_MAX_MIB,
   REPORT_FILES_MAX_TOTAL_MIB,
 } from '@/config/ausemioForm';
-import { REPORT_FAULT_TYPE_CODES } from '@/config/reportFormOptions';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
-import { isValidInternationalPhone } from '@/utils/slovakPhone';
+import { isValidInternationalPhone } from '@/utils/internationalPhone';
 
-const validFaultCodes = new Set<string>(REPORT_FAULT_TYPE_CODES);
+const validFaultCodes = new Set<string>(AUSEMIO_FAULT_TYPE_CODES);
 
 export function createReportFormStep1Schema(messages: ReportFormMessages) {
   return z.object({
@@ -28,7 +28,7 @@ export function createReportFormStep1Schema(messages: ReportFormMessages) {
   });
 }
 
-export function createReportFormStep2Schema(messages: ReportFormMessages) {
+function createReportFormStep2Schema(messages: ReportFormMessages) {
   return z.object({
     email: z.string().trim().email(messages.validation.invalidEmail),
     consent: z.boolean().refine((value) => value, {
@@ -71,7 +71,6 @@ export function createReportFilesSchema(messages: ReportFormMessages) {
 }
 
 export type ReportFormValues = z.infer<ReturnType<typeof createReportFormSchema>>;
-export type ReportFiles = z.infer<ReturnType<typeof createReportFilesSchema>>;
 
 export function shouldShowOtherFault(value: string | undefined): boolean {
   return value === AUSEMIO_FAULT_TYPE_OTHER;

@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AUTH_COOKIE, authConfig } from '../../src/config/auth.js';
 import { createApp } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const enabled = process.env.PRODUCTION_FOUNDATION_POSTGRES === 'true';
 const seededUsers: string[] = [];
 const seededActivityActors: string[] = [];
 const seededInventory: string[] = [];
@@ -16,12 +16,11 @@ const seededSubmissionAttemptIds: string[] = [];
 let server: Server | undefined;
 let baseUrl = '';
 
-async function startApi(localTestSubmitEnabled = false, useCommittedServiceArea = false): Promise<void> {
+async function startApi(useCommittedServiceArea = false): Promise<void> {
   const env = {
     NODE_ENV: 'test',
     JWT_SECRET: authConfig.jwtSecret,
     EMAIL_VERIFICATION_ENABLED: 'false',
-    LOCAL_TEST_SUBMIT_ENABLED: String(localTestSubmitEnabled),
   };
   server = createServer(createApp(env, useCommittedServiceArea ? {} : { serviceAreaClassifier: () => 'inside' }));
   await new Promise<void>((resolve, reject) => {
@@ -88,10 +87,10 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL', () => {
+describe.skipIf(!databaseTestsEnabled)('public and admin HTTP API with disposable PostgreSQL', () => {
   it('serves public inventory, validates IDs, and requires an admin session for inventory mutation', async () => {
     await startApi();
-    expect(await (await fetch(`${baseUrl}/api/health`)).json()).toMatchObject({ status: 'ok', service: 'public-lighting-api' });
+    expect(await (await fetch(`${baseUrl}/api/health`)).json()).toEqual({ status: 'ok' });
     const publicList = await fetch(`${baseUrl}/api/light-points`);
     expect(publicList.status).toBe(200);
     expect((await publicList.json() as { success: boolean; data: unknown[] }).success).toBe(true);
@@ -104,9 +103,9 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     expect((await fetch(`${baseUrl}/api/admin/reports/overview`)).status).toBe(401);
   });
 
-  it('saves a multipart local report to PostgreSQL and exposes only metadata and notes in admin history', async () => {
+  it('saves a report to PostgreSQL and exposes only metadata and notes in admin history', async () => {
     const admin = await createAdmin();
-    await startApi(true);
+    await startApi();
     const login = await fetch(`${baseUrl}/api/admin/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: admin.username, password: admin.password }),
@@ -146,14 +145,13 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     submission.set('submissionAttemptId', submissionAttemptId);
     submission.append('files[]', new Blob([privateAttachmentText], { type: 'text/plain' }), privateAttachmentName);
 
-    const publicResponse = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, {
+    const publicResponse = await fetch(`${baseUrl}/api/reports`, {
       method: 'POST', body: submission,
     });
     const publicBody = await publicResponse.text();
     expect(publicResponse.status).toBe(200);
     expect(JSON.parse(publicBody)).toEqual({
       success: true,
-      status: 'local_test_received',
       duplicate: false,
       forwarded: false,
       filesReceived: 1,
@@ -167,14 +165,13 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     const changedDescription = `PRIVATE-CHANGED-REPORT-${randomUUID()}`;
     submission.set('properties[detail_decription]', changedDescription);
     submission.set('properties[typ_poruchy]', 'Q1');
-    const duplicateResponse = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, {
+    const duplicateResponse = await fetch(`${baseUrl}/api/reports`, {
       method: 'POST', body: submission,
     });
     const duplicateBody = await duplicateResponse.json() as Record<string, unknown>;
     expect(duplicateResponse.status).toBe(200);
     expect(duplicateBody).toEqual({
       success: true,
-      status: 'local_test_received',
       duplicate: true,
       forwarded: false,
       filesReceived: 1,
@@ -234,7 +231,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     customSubmission.set('locale', 'sk');
     customSubmission.set('submissionAttemptId', customAttemptId);
     customSubmission.set('reportTarget', JSON.stringify({ kind: 'custom', latitude: 48.7164, longitude: 21.2611 }));
-    const customResponse = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: customSubmission });
+    const customResponse = await fetch(`${baseUrl}/api/reports`, { method: 'POST', body: customSubmission });
     expect(customResponse.status).toBe(400);
     const customPersistence = await pool.query<{ count: string }>(
       'SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id = $1', [customAttemptId]
@@ -243,7 +240,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
   });
 
   it('answers 404 and records nothing when the selected lamp was deleted before the report arrived', async () => {
-    await startApi(true);
+    await startApi();
     const attemptId = randomUUID();
     seededSubmissionAttemptIds.push(attemptId);
     const inventoryNumber = `COV-GONE-${randomUUID()}`;
@@ -263,9 +260,9 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     submission.set('locale', 'sk');
     submission.set('submissionAttemptId', attemptId);
 
-    const response = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: submission });
+    const response = await fetch(`${baseUrl}/api/reports`, { method: 'POST', body: submission });
     expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({ success: false, error: { code: 'LOCAL_TEST_INVALID_REPORT_LOCATION' } });
+    expect(await response.json()).toMatchObject({ success: false, error: { code: 'REPORT_INVALID_LAMP' } });
     const attempt = await pool.query<{ count: string }>(
       'SELECT COUNT(*)::text AS count FROM report_submission_attempts WHERE attempt_id = $1', [attemptId]
     );
@@ -277,7 +274,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
   });
 
   it('rejects a report for a lamp outside the committed Košice polygon before persistence', async () => {
-    await startApi(true, true);
+    await startApi(true);
     const attemptId = randomUUID();
     seededSubmissionAttemptIds.push(attemptId);
     const inventoryNumber = `COV-OUTSIDE-${randomUUID()}`;
@@ -297,11 +294,11 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
     submission.set('properties[detail_decription]', 'Synthetic outside-location report');
     submission.set('properties[typ_poruchy]', 'Q10');
 
-    const response = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: submission });
+    const response = await fetch(`${baseUrl}/api/reports`, { method: 'POST', body: submission });
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({
       success: false,
-      error: { code: 'LOCAL_TEST_INVALID_REPORT_LOCATION' },
+      error: { code: 'REPORT_INVALID_LAMP' },
     });
 
     const attempt = await pool.query<{ count: string }>(

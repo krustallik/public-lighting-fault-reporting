@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { AUSEMIO_FAULT_TYPE_VALUES } from '../config/ausemioFormOptions.js';
+import { AUSEMIO_FAULT_TYPES } from '../config/ausemioForm.js';
 import {
   resolveReportLamp,
   type ResolvedReportLamp,
 } from '../domain/reportTarget.js';
 import type { DeliveryOutcome } from '../integrations/ausemio/ausemioSubmitter.js';
+import { isUuid } from '../utils/requestNumbers.js';
 import { kosiceServiceAreaClassifier, type ServiceAreaClassification } from '../domain/serviceArea.js';
 
 export const FAULT_RECURRENCE_THRESHOLDS = {
@@ -17,7 +18,7 @@ export const FAULT_RECURRENCE_THRESHOLDS = {
 } as const;
 
 /** How long a report without an answer from the city must wait before it may be sent again. */
-export const DELIVERY_RETRY_SECONDS = 600;
+const DELIVERY_RETRY_SECONDS = 600;
 
 export const FAULT_HISTORY_SUMMARY_SQL = `SELECT
              COUNT(*) FILTER (WHERE submitted_at >= $2::timestamptz - interval '72 hours')::text AS recent_count,
@@ -115,11 +116,10 @@ function validateSubmission(input: FaultHistorySubmissionInput): void {
   if (typeof input.lightPointId !== 'number' || !Number.isSafeInteger(input.lightPointId) || input.lightPointId <= 0) {
     throw new FaultHistoryInputError('invalid_light_point');
   }
-  if (input.submissionAttemptId !== undefined &&
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.submissionAttemptId)) {
+  if (input.submissionAttemptId !== undefined && !isUuid(input.submissionAttemptId)) {
     throw new FaultHistoryInputError('invalid_submission_attempt_id');
   }
-  if (input.faultTypeCode && !(AUSEMIO_FAULT_TYPE_VALUES as readonly string[]).includes(input.faultTypeCode)) {
+  if (input.faultTypeCode && !(AUSEMIO_FAULT_TYPES as readonly string[]).includes(input.faultTypeCode)) {
     throw new FaultHistoryInputError('invalid_fault_code');
   }
 }

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isValidReportCoordinates } from '@/utils/reportLocationParams';
 
-export interface MapEntryPosition {
+interface MapEntryPosition {
   latitude: number;
   longitude: number;
   accuracy: number | null;
 }
 
-export type MapEntryGeolocationStatus =
+type MapEntryGeolocationStatus =
   | 'idle'
   | 'requesting'
   | 'available'

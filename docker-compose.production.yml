@@ -50,11 +50,9 @@ services:
       DB_USER: lighting_runtime
       DB_PASSWORD: ${DB_RUNTIME_PASSWORD:?}
       JWT_SECRET: ${JWT_SECRET:?}
-      NOMINATIM_AUTO_GEOCODE: "false"
-      LOCAL_TEST_SUBMIT_ENABLED: "false"
-      # Reports are stored here. Forwarding to AUSEMIO is a separate switch in the admin, off by default,
-      # and can only be turned on when AUSEMIO_LIVE_CONFIRM is set.
-      REPORT_SUBMISSION_MODE: local-persistence
+      # Sending reports to the city is a switch in the admin, off by default. It can only be turned on
+      # when AUSEMIO_LIVE_CONFIRM is set.
+      AUSEMIO_SUBMIT_URL: ${AUSEMIO_SUBMIT_URL:-}
       AUSEMIO_LIVE_CONFIRM: ${AUSEMIO_LIVE_CONFIRM:-}
       EMAIL_VERIFICATION_ENABLED: "false"
       RESEND_API_KEY: ${RESEND_API_KEY:-}

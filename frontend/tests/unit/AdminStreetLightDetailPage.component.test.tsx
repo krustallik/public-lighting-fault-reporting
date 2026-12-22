@@ -23,13 +23,13 @@ function LocationProbe() {
   return <output aria-label="Aktuálna URL">{location.pathname}</output>;
 }
 
-function renderDetail(path = '/panel-svietidla/street-lights/19') {
+function renderDetail(path = '/street-lights/19') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
       <Routes>
-        <Route path="/panel-svietidla/street-lights" element={<p>Zoznam svetelných bodov</p>} />
-        <Route path="/panel-svietidla/street-lights/:id" element={<AdminStreetLightDetailPage />} />
+        <Route path="/street-lights" element={<p>Zoznam svetelných bodov</p>} />
+        <Route path="/street-lights/:id" element={<AdminStreetLightDetailPage />} />
       </Routes>
     </MemoryRouter>
   );

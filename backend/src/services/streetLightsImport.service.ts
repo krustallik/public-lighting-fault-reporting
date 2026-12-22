@@ -4,12 +4,9 @@ import { pool } from '../db/pool.js';
 import { COORDINATE_TOLERANCE_DEGREES } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
 import { isUuid } from '../utils/requestNumbers.js';
-import { parseCsvRecords } from './csvRecords.js';
-import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, readImportSource } from './importSource/readImportSource.js';
+import { readImportSource } from './importSource/readImportSource.js';
 
-export { parseCsvRecords };
-
-export interface ImportPayload {
+interface ImportPayload {
   inventory_number: string;
   latitude: number;
   longitude: number;
@@ -28,7 +25,7 @@ export interface ParsedImportRow {
   warning?: string;
 }
 
-export interface ImportRowResult {
+interface ImportRowResult {
   rowIndex: number;
   inventoryNumber: string;
   action: 'create' | 'update' | 'unchanged' | 'skip' | 'error';
@@ -55,9 +52,6 @@ const IMPORT_PREVIEW_SORT_COLUMNS: Record<ImportPreviewSortBy, string> = {
   action: `CASE preview_action WHEN 'create' THEN 1 WHEN 'update' THEN 2 WHEN 'unchanged' THEN 3 WHEN 'skip' THEN 4 ELSE 5 END`,
   message: `NULLIF(safe_reason, '') COLLATE "C"`,
 };
-
-const ALLOWED_FIELDS = ['inventory_number', 'latitude', 'longitude'] as const;
-export { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS };
 
 interface Position { latitude: number; longitude: number }
 
@@ -355,5 +349,3 @@ export async function listImportBatchRows(batchId: number, outcome: string | und
   );
   return { items: rows, nextCursor: rows.length === safeLimit ? Number(rows[rows.length - 1].source_row_number) : null };
 }
-
-export const importFieldAllowlist = ALLOWED_FIELDS;

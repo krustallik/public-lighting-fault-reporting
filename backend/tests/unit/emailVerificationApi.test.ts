@@ -22,7 +22,6 @@ import type { AppSettingsService } from '../../src/services/appSettings.service.
 const testKey = Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 37 + 19) % 255) + 1)).toString('base64url');
 const env: Record<string, string> = {
   NODE_ENV: 'test',
-  LOCAL_TEST_SUBMIT_ENABLED: 'true',
   EMAIL_VERIFICATION_ENABLED: 'true',
   RESEND_API_KEY: 'synthetic-resend-key',
   RESEND_FROM_EMAIL: 'lighting@example.test',
@@ -241,7 +240,7 @@ function submission(email: string, intentId?: string, verificationToken?: string
 }
 
 async function submit(email: string, intentId?: string, token?: string): Promise<Response> {
-  return fetch(`${baseUrl}/api/dev/ausemio-test-submit`, {
+  return fetch(`${baseUrl}/api/reports`, {
     method: 'POST',
     body: submission(email, intentId, token),
   });
@@ -250,7 +249,7 @@ async function submit(email: string, intentId?: string, token?: string): Promise
 beforeEach(startServer);
 afterEach(stopServer);
 
-describe('email verification API and local submission boundary', () => {
+describe('email verification API and the report that uses it', () => {
   it('uses socket IP and then the unknown fallback when request IP metadata is absent', async () => {
     const observedIps: string[] = [];
     const service = {

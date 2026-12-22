@@ -3,14 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getImportBatches, getIntegrationLogs, getInventoryAuditLogs } from '../../src/controllers/adminLogs.controller.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { pool } from '../../src/db/pool.js';
-import { createPostgresIntegrationLogSink } from '../../src/integrations/ausemio/ausemioSubmitter.js';
+import { createPostgresDeliveryLog } from '../../src/integrations/ausemio/deliveryLog.js';
 import { listAdminActivityLogs, logAdminActivity } from '../../src/services/adminActivity.service.js';
 import { getAdminDashboardOverview } from '../../src/services/adminDashboard.service.js';
 import { getStreetLightDetail, listStreetLights, type ListStreetLightsQuery } from '../../src/services/adminStreetLights.service.js';
 import { PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
 import { deleteLightPoint, getLightPointById, getLightPointsInViewport, updateLightPoint } from '../../src/services/lightPoints.service.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const enabled = process.env.P3_POSTGRES_INTEGRATION === 'true';
 const tag = `READ-${process.pid}-${Date.now()}`;
 const lamp: Record<'busy' | 'recent' | 'old' | 'quiet', number> = { busy: 0, recent: 0, old: 0, quiet: 0 };
 let adminId = 0;
@@ -46,7 +46,7 @@ async function removeRows(): Promise<void> {
   await pool.query('DELETE FROM admins WHERE username LIKE $1', [`${tag}%`]);
 }
 
-describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
+describe.skipIf(!databaseTestsEnabled)('what the admin panel reads from PostgreSQL', () => {
   beforeAll(async () => {
     await runMigrations(pool);
     const names = Object.keys(lamp) as Array<keyof typeof lamp>;
@@ -203,28 +203,28 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
     expect(first).toMatchObject({ total: stored.rows[0].total, totalPages: stored.rows[0].total });
   });
 
-  it('shows what the AUSEMIO sender wrote down, with and without an answer from the city', async () => {
-    const write = createPostgresIntegrationLogSink(pool);
-    await write({ integrationType: 'ausemio-live', status: 'failed', requestPayload: { url: `${tag}-refused` }, responsePayload: { status: 422, errorFields: ['email'] }, errorMessage: 'HTTP 422' });
-    await write({ integrationType: 'ausemio-dry-run', status: 'dry_run', requestPayload: { url: `${tag}-dry` } });
+  it('shows what the AUSEMIO sender wrote down, refused and sent', async () => {
+    const write = createPostgresDeliveryLog(pool);
+    await write({ status: 'failed', requestPayload: { url: `${tag}-refused` }, responsePayload: { status: 422, errorFields: ['email'] }, errorMessage: 'HTTP 422' });
+    await write({ status: 'sent', requestPayload: { url: `${tag}-sent` }, responsePayload: { status: 201 } });
     const { rows: stored } = await pool.query(
       "SELECT id, request_payload, response_payload FROM integration_logs WHERE request_payload->>'url' LIKE $1 ORDER BY id", [`${tag}%`],
     );
     expect(stored.map(({ request_payload, response_payload }) => [request_payload, response_payload])).toEqual([
       [{ url: `${tag}-refused` }, { status: 422, errorFields: ['email'] }],
-      [{ url: `${tag}-dry` }, null],
+      [{ url: `${tag}-sent` }, { status: 201 }],
     ]);
     const shown = await answer(getIntegrationLogs) as Array<Record<string, unknown>>;
     expect(stored.map(({ id }) => shown.find((row) => row.id === id))).toEqual([
-      expect.objectContaining({ integration_type: 'ausemio-live', status: 'failed', error_message: 'HTTP 422' }),
-      expect.objectContaining({ integration_type: 'ausemio-dry-run', status: 'dry_run', error_message: null }),
+      expect.objectContaining({ integration_type: 'ausemio', status: 'failed', error_message: 'HTTP 422' }),
+      expect.objectContaining({ integration_type: 'ausemio', status: 'sent', error_message: null }),
     ]);
   });
 
   it('shows the last hundred attempts to send a report, newest first', async () => {
     await pool.query(
       `INSERT INTO integration_logs (reference_code, integration_type, status, created_at)
-       SELECT $1 || '-' || n, 'ausemio-dry-run', 'prepared', timestamptz '2099-01-01' + n * interval '1 minute'
+       SELECT $1 || '-' || n, 'ausemio', 'sent', timestamptz '2099-01-01' + n * interval '1 minute'
          FROM generate_series(1, 101) n`, [tag],
     );
     const rows = await answer(getIntegrationLogs) as Array<{ reference_code: string }>;

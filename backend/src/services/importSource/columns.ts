@@ -6,7 +6,7 @@ export interface ColumnMapping {
 }
 
 /** Ignores case, accents, separators and a "(WGS84)" style suffix. */
-export function normalizeColumnName(name: string): string {
+function normalizeColumnName(name: string): string {
   return name.replace(/\([^)]*\)/g, '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 

@@ -1,4 +1,4 @@
-export type MapTileProvider = 'disabled' | 'carto' | 'osm' | 'synthetic';
+type MapTileProvider = 'disabled' | 'carto' | 'osm' | 'synthetic';
 export type MapTheme = 'light' | 'dark';
 
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
@@ -18,7 +18,6 @@ export function resolveMapTileConfig(theme: MapTheme): MapTileConfig {
   if (!['disabled', 'carto', 'osm', 'synthetic'].includes(rawProvider)) return disabled();
   const provider = rawProvider as MapTileProvider;
   const production = !import.meta.env.DEV && import.meta.env.MODE !== 'test';
-  const localUatStaticBuild = import.meta.env.MODE === 'local-uat' && import.meta.env.VITE_LOCAL_UAT_MODE === 'true';
   if (provider === 'disabled') return disabled();
   if (provider === 'osm') {
     return {
@@ -27,14 +26,9 @@ export function resolveMapTileConfig(theme: MapTheme): MapTileConfig {
     };
   }
   if (provider === 'synthetic') {
-    if (production && !localUatStaticBuild) return disabled();
-    const localTilePath = (import.meta.env.DEV || localUatStaticBuild) && import.meta.env.VITE_LOCAL_UAT_MODE === 'true';
+    if (production) return disabled();
     return {
-      provider,
-      enabled: true,
-      url: localTilePath
-        ? `/__local_uat/tiles/${theme}/{z}/{x}/{y}.svg`
-        : `https://synthetic.invalid/tiles/${theme}/{z}/{x}/{y}.png`,
+      provider, enabled: true, url: `https://synthetic.invalid/tiles/${theme}/{z}/{x}/{y}.png`,
       attribution: 'Synthetic local tiles', maxZoom: 20, nativeTheme: true,
     };
   }
@@ -55,12 +49,6 @@ export function resolveMapTileConfig(theme: MapTheme): MapTileConfig {
 
 function disabled(): MapTileConfig {
   return { provider: 'disabled', enabled: false, url: '', attribution: '', maxZoom: 20, nativeTheme: false };
-}
-
-export const MAP_TILES = resolveMapTileConfig('light');
-
-export function canDisplayPublicMapTiles(): boolean {
-  return resolveMapTileConfig('light').enabled;
 }
 
 export function canRecenterMapToDeviceLocation(): boolean {

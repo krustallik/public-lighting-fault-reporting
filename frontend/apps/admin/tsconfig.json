@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
-    "tsBuildInfoFile": "../../node_modules/.cache/p5-admin.tsbuildinfo"
+    "tsBuildInfoFile": "../../node_modules/.cache/admin.tsbuildinfo"
   },
   "include": ["src", "../../shared"]
 }

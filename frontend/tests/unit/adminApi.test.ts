@@ -43,7 +43,7 @@ describe('admin API client', () => {
     await adminApi.updateStreetLight(18, { inventoryNumber: 'INV-18A' });
     await adminApi.deleteStreetLight(18);
 
-    const listUrl = new URL(fetchMock.mock.calls[0][0] as string);
+    const listUrl = new URL(fetchMock.mock.calls[0][0] as string, 'http://site.test');
     expect(listUrl.pathname).toBe('/api/admin/street-lights');
     expect(Object.fromEntries(listUrl.searchParams)).toEqual({ page: '2', limit: '30', search: 'SOL 001, Aténska', sortBy: 'inventory_number', sortOrder: 'asc' });
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/street-lights\/18$/);
@@ -62,10 +62,10 @@ describe('admin API client', () => {
     await adminApi.getInventoryAuditLogs();
     await adminApi.listStreetLights({ period: '7d', sortBy: 'report_count', sortOrder: 'desc' });
 
-    expect(new URL(fetchMock.mock.calls[0][0] as string).search).toBe('?search=LP');
+    expect(new URL(fetchMock.mock.calls[0][0] as string, 'http://site.test').search).toBe('?search=LP');
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/logs\/inventory$/);
-    expect(new URL(fetchMock.mock.calls[2][0] as string).search).toBe('?sortBy=report_count&sortOrder=desc&period=7d');
+    expect(new URL(fetchMock.mock.calls[2][0] as string, 'http://site.test').search).toBe('?sortBy=report_count&sortOrder=desc&period=7d');
     expect(fetchMock.mock.calls[2][0]).not.toContain('status=');
   });
 
@@ -180,7 +180,7 @@ describe('admin API client', () => {
     expect(createElement).toHaveBeenCalledWith('a');
     expect(fetchMock.mock.calls[0][0]).toContain('/api/admin/street-lights/export?format=csv&search=main+street');
     expect(fetchMock.mock.calls[0][1]).toEqual({ credentials: 'include' });
-    expect(fetchMock.mock.calls.slice(1).map(([url]) => new URL(url as string).pathname)).toEqual([
+    expect(fetchMock.mock.calls.slice(1).map(([url]) => new URL(url as string, 'http://site.test').pathname)).toEqual([
       '/api/admin/logs/activity', '/api/admin/logs/imports', '/api/admin/logs/integration',
     ]);
     expect(fetchMock.mock.calls[2][0]).toContain('?limit=7&offset=14');

@@ -1,8 +1,7 @@
 import { config } from './index.js';
 
-export function createAuthCookiePolicy(nodeEnv: string, secureLocalUat = false) {
-  const production = nodeEnv === 'production';
-  const secure = production || secureLocalUat;
+export function createAuthCookiePolicy(nodeEnv: string) {
+  const secure = nodeEnv === 'production';
   const prefix = secure ? '__Host-' : '';
   return {
     access: `${prefix}access_token`,
@@ -14,7 +13,7 @@ export function createAuthCookiePolicy(nodeEnv: string, secureLocalUat = false) 
   };
 }
 
-export const authCookiePolicy = createAuthCookiePolicy(config.nodeEnv, config.localUatSecureCookies);
+export const authCookiePolicy = createAuthCookiePolicy(config.nodeEnv);
 
 export const AUTH_COOKIE = {
   access: authCookiePolicy.access,

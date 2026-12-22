@@ -19,8 +19,7 @@ import type { AdminStreetLightRow } from '@admin/types/admin';
 import type { ApiResponse } from '@admin/types/apiResponse';
 import { adminPath } from '@admin/config/adminRoutes';
 import { connectionErrorMessage, refusedRequestMessage, SESSION_EXPIRED, UNREADABLE_ANSWER } from '@admin/services/requestErrors';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import { API_BASE } from '@shared/apiBase';
 
 let refreshPromise: Promise<boolean> | null = null;
 

@@ -4,20 +4,9 @@ import { pool } from '../../src/db/pool.js';
 import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
 import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
 import { FAULT_HISTORY_SUMMARY_SQL, PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const isCiDisposable = process.env.P2C_POSTGRES_INTEGRATION === 'true' &&
-  process.env.DB_HOST === '127.0.0.1' && process.env.DB_NAME === 'p3_ci_test';
-const isLocalUatDisposable = process.env.REPORT_HISTORY_UAT_TEST === 'true' &&
-  process.env.LOCAL_UAT_MODE === 'true' && process.env.DB_HOST === '127.0.0.1' &&
-  process.env.DB_PORT === '5433' && process.env.DB_NAME === 'lighting_faults_local_uat_dev' &&
-  process.env.DB_USER === 'plfr_uat';
-const isLocalDockerTestDatabase = process.env.REPORT_HISTORY_DOCKER_TEST === 'true' &&
-  process.env.NODE_ENV === 'development' && process.env.LOCAL_UAT_MODE === 'true' &&
-  process.env.LOCAL_UAT_CONTAINER_MODE === 'true' && process.env.DB_HOST === 'db' &&
-  process.env.DB_PORT === '5432' && process.env.DB_NAME === 'p3_ci_test' &&
-  process.env.DB_USER === 'plfr_uat';
-const enabled = isCiDisposable || isLocalUatDisposable || isLocalDockerTestDatabase;
-const suite = enabled ? describe : describe.skip;
+const suite = databaseTestsEnabled ? describe : describe.skip;
 const service = new PostgresFaultHistoryStore(pool, () => 'inside');
 const crypto = new EmailVerificationCrypto(Buffer.alloc(32, 19).toString('base64url'));
 const verificationStore = new PostgresEmailVerificationStore(pool);

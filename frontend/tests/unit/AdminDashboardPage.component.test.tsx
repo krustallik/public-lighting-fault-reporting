@@ -24,11 +24,11 @@ describe('AdminDashboardPage', () => {
     render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
 
     expect(screen.getByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
-    expect((await screen.findByRole('link', { name: /^Svetelné body/ })).getAttribute('href')).toBe('/panel-svietidla/street-lights');
+    expect((await screen.findByRole('link', { name: /^Svetelné body/ })).getAttribute('href')).toBe('/street-lights');
     expect(screen.queryByRole('link', { name: 'Import údajov' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Štatistiky hlásení' })).toBeNull();
     for (const [name, period] of [['24 hodín', '24h'], ['7 dní', '7d'], ['30 dní', '30d']]) {
-      expect(screen.getByRole('link', { name: new RegExp(`^Hlásenia za ${name}`) }).getAttribute('href')).toBe(`/panel-svietidla/reports?period=${period}`);
+      expect(screen.getByRole('link', { name: new RegExp(`^Hlásenia za ${name}`) }).getAttribute('href')).toBe(`/reports?period=${period}`);
     }
     await waitFor(() => expect(screen.getByText('255')).toBeTruthy());
     expect(screen.getByText('Zatiaľ bez hlásení')).toBeTruthy();
@@ -55,7 +55,7 @@ describe('AdminDashboardPage', () => {
 
     render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
 
-    expect((await screen.findByRole('link', { name: '20557' })).getAttribute('href')).toBe('/panel-svietidla/street-lights/269');
+    expect((await screen.findByRole('link', { name: '20557' })).getAttribute('href')).toBe('/street-lights/269');
     expect(screen.getByText('Odstránený bod (ID 270)')).toBeTruthy();
     expect(screen.getByText('48.12346, 21.98765')).toBeTruthy();
     expect(screen.getByText('Miesto zadané ručne')).toBeTruthy();

@@ -3,17 +3,13 @@ import pg from 'pg';
 import { runMigrations } from '../../src/db/migrate.js';
 import { pool as applicationPool } from '../../src/db/pool.js';
 import { resetE2EDatabase } from './resetDatabase.js';
-import { assertDisposableE2EDatabaseConfig } from './disposableDatabaseConfig.js';
+import { assertDisposableDatabase } from './disposableDatabase.js';
 
 const { Pool } = pg;
 const databaseName = process.env.DB_NAME ?? '';
 
-function assertDisposableConfiguration(): void {
-  assertDisposableE2EDatabaseConfig(process.env);
-}
-
 async function prepare(): Promise<void> {
-  assertDisposableConfiguration();
+  assertDisposableDatabase(process.env);
   const connection = {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT ?? 5432),
@@ -33,33 +29,22 @@ async function prepare(): Promise<void> {
     await control.end();
   }
 
-  // E2E uses a disposable database and its setup credentials are the DBA for that database.
-  // Production instead preinstalls pg_trgm through the documented DBA provisioning step.
+  // In production the database administrator creates it.
   await applicationPool.query('CREATE EXTENSION IF NOT EXISTS pg_trgm');
   await runMigrations(applicationPool);
-  const postgis = await applicationPool.query<{ version: string | null }>(
-    'SELECT postgis_full_version() AS version'
-  );
-  const migrations = await applicationPool.query<{ version: string }>(
-    'SELECT version FROM schema_migrations ORDER BY version'
-  );
-  const versions = migrations.rows.map(({ version }) => version);
-  if (!postgis.rows[0]?.version || versions.join(',') !== '0001,0002,0003,0004,0005,0006,0007,0008,0009,0010') {
-    throw new Error(`P5 E2E requires the canonical PostGIS migration chain; found ${versions.join(',') || 'none'}.`);
-  }
 
   await resetE2EDatabase(applicationPool);
-  const passwordHash = await bcrypt.hash('p5-e2e-synthetic-password', 4);
+  const passwordHash = await bcrypt.hash('e2e-synthetic-password', 4);
   await applicationPool.query(
     `INSERT INTO admins (username, password_hash, full_name)
-     VALUES ('p5-e2e-synthetic-admin', $1, 'P5 Synthetic Admin')`,
+     VALUES ('e2e-synthetic-admin', $1, 'E2E Synthetic Admin')`,
     [passwordHash]
   );
   await applicationPool.query(
     `INSERT INTO light_points (inventory_number, geom)
-     VALUES ('P5-E2E-SEED-1', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))`
+     VALUES ('E2E-SEED-1', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))`
   );
-  console.log(`P5_E2E_DISPOSABLE_POSTGIS_READY database=${databaseName} migrations=${versions.join(',')} postgis=true synthetic_admin=true synthetic_inventory=true`);
+  console.log(`The E2E database ${databaseName} is ready.`);
 }
 
 try {

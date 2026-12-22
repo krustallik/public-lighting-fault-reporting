@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const apiUrl = 'http://127.0.0.1:5000/api';
 const browserArgs = [
   '--disable-background-networking',
   '--disable-component-update',
@@ -41,26 +40,18 @@ export default defineConfig({
       reuseExistingServer: false,
       port: 5000,
       timeout: 60_000,
-      wait: { stdout: /LOCAL_TEST_E2E_BACKEND_READY/ },
+      wait: { stdout: /E2E_BACKEND_READY/ },
       env: {
         NODE_ENV: 'test',
-        P5_E2E_ALLOW_DB_RESET: 'true',
+        E2E_ALLOW_DB_RESET: 'true',
         DB_HOST: process.env.DB_HOST ?? '127.0.0.1',
         DB_PORT: process.env.DB_PORT ?? '5432',
-        DB_NAME: 'p5_e2e_admin',
+        DB_NAME: 'lighting_e2e_test',
         DB_USER: process.env.DB_USER ?? '',
         DB_PASSWORD: process.env.DB_PASSWORD ?? '',
-        JWT_SECRET: 'p5-e2e-only-jwt-secret-never-used-outside-the-disposable-database',
-        LOCAL_TEST_SUBMIT_ENABLED: 'true',
+        JWT_SECRET: 'e2e-only-jwt-secret-never-used-outside-the-disposable-database',
         EMAIL_VERIFICATION_ENABLED: 'false',
         PORT: '5000',
-        CORS_ORIGIN: 'http://127.0.0.1:5173',
-        LOCAL_TEST_MAX_FILE_BYTES: '64',
-        LOCAL_TEST_MAX_FILES: '2',
-        LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES: '96',
-        AUSEMIO_BASE_URL: 'http://127.0.0.1:1/blocked-test-placeholder',
-        NOMINATIM_AUTO_GEOCODE: 'false',
-        GEOAPIFY_ENABLED: 'false',
       },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -72,7 +63,6 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 30_000,
       env: {
-        VITE_API_URL: apiUrl,
         VITE_MAP_TILE_PROVIDER: 'synthetic',
         VITE_CARTO_TILES_APPROVED: 'false',
         VITE_CARTO_PUBLIC_KEY: '',
@@ -87,10 +77,6 @@ export default defineConfig({
       url: 'http://127.0.0.1:5174',
       reuseExistingServer: false,
       timeout: 30_000,
-      env: {
-        VITE_API_URL: '/api',
-        VITE_ADMIN_BASE_PATH: '/panel-svietidla',
-      },
       stdout: 'pipe',
       stderr: 'pipe',
     },

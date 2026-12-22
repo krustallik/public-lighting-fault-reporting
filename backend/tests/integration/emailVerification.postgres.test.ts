@@ -5,24 +5,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EmailVerificationCrypto, EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_MAX_SENDS, EMAIL_OTP_RESEND_COOLDOWN_SECONDS, EMAIL_OTP_TTL_SECONDS } from '../../src/services/emailVerificationCrypto.js';
 import { createAppSettingsService } from '../../src/services/appSettings.service.js';
 import { PostgresEmailVerificationStore, type NewEmailChallenge, type VerifyChallengeInput } from '../../src/services/emailVerificationStore.js';
+import { config } from '../../src/config/index.js';
+import { databaseTestsEnabled } from '../support/testDatabase.js';
 
-const connectionString = process.env.EMAIL_VERIFICATION_TEST_DATABASE_URL;
-const explicitlyDisposable = process.env.P5_E2E_ALLOW_DB_RESET === 'true';
-
-function assertSafeDisposableTarget(value: string | undefined): asserts value is string {
-  if (!value || !explicitlyDisposable) {
-    throw new Error('PostgreSQL OTP integration tests require the explicit disposable E2E database opt-in.');
-  }
-  const parsed = new URL(value);
-  const database = decodeURIComponent(parsed.pathname.slice(1));
-  if (!['p5_e2e_email_otp', 'p5_e2e_admin'].includes(database) || parsed.search !== '' ||
-    !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
-    throw new Error('PostgreSQL OTP integration tests only accept an explicitly named local disposable database.');
-  }
-}
-
-const runPostgresTests = Boolean(connectionString && explicitlyDisposable);
-const suite = runPostgresTests ? describe : describe.skip;
+const suite = databaseTestsEnabled ? describe : describe.skip;
 const crypto = new EmailVerificationCrypto(
   Buffer.from(Array.from({ length: 32 }, (_, index) => ((index * 23 + 29) % 255) + 1)).toString('base64url')
 );
@@ -33,11 +19,11 @@ let schemaName = '';
 
 suite('email verification PostgreSQL persistence and concurrency', () => {
   beforeAll(async () => {
-    assertSafeDisposableTarget(connectionString);
-    adminPool = new Pool({ connectionString, max: 2 });
+    // Its own schema: the suite empties the tables before every test.
+    adminPool = new Pool({ ...config.db, max: 2 });
     schemaName = `email_otp_test_${process.pid}_${randomBytes(4).toString('hex')}`;
     await adminPool.query(`CREATE SCHEMA "${schemaName}"`);
-    testPool = new Pool({ connectionString, max: 10, options: `-c search_path=${schemaName},pg_catalog` });
+    testPool = new Pool({ ...config.db, max: 10, options: `-c search_path=${schemaName},pg_catalog` });
     const migration = readFileSync(new URL('../../src/db/migrations/0003_email_verification.sql', import.meta.url), 'utf8');
     await testPool.query(migration);
     store = new PostgresEmailVerificationStore(testPool);

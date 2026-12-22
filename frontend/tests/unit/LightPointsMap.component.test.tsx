@@ -236,7 +236,7 @@ describe('map-first lamp selection', () => {
     expect(screen.getByTestId('map-controls-bottom')).not.toBeNull();
   });
 
-  it('keeps CARTO diagnostics out of the explicit local UAT production build', () => {
+  it('keeps CARTO diagnostics out of a production build with another map', () => {
     vi.stubEnv('DEV', false);
     vi.stubEnv('VITE_LIVE_PROVIDER_UAT', 'true');
     vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'carto');

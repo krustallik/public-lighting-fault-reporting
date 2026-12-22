@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 
 let server: Server | undefined;
-let baseUrl: string;
 
 const productionTestEnv: Record<string, string> = {
   NODE_ENV: 'production',
@@ -17,22 +16,14 @@ const productionTestEnv: Record<string, string> = {
   DB_NAME: 'lighting_production_test',
   DB_USER: 'lighting_runtime',
   DB_PASSWORD: 'synthetic-runtime-password',
-  NOMINATIM_AUTO_GEOCODE: 'false',
-  LOCAL_TEST_SUBMIT_ENABLED: 'false',
-  REPORT_SUBMISSION_MODE: 'disabled',
 };
 
-async function startServer(env: Record<string, string | undefined> = {
-  NODE_ENV: 'test',
-  LOCAL_TEST_SUBMIT_ENABLED: 'true',
-}): Promise<void> {
+async function startServer(env: Record<string, string | undefined> = { NODE_ENV: 'test' }): Promise<void> {
   server = createServer(createApp(env, { serviceAreaClassifier: () => 'inside' }));
   await new Promise<void>((resolve, reject) => {
     server?.once('error', reject);
     server?.listen(0, '127.0.0.1', resolve);
   });
-  const address = server.address() as AddressInfo;
-  baseUrl = `http://127.0.0.1:${address.port}`;
 }
 
 async function stopServer(): Promise<void> {
@@ -42,7 +33,7 @@ async function stopServer(): Promise<void> {
   });
 }
 
-function postWithHost(path: string): Promise<number> {
+function postWithHost(path: string, host: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const address = server?.address() as AddressInfo;
     const request = nodeHttpRequest({
@@ -50,7 +41,7 @@ function postWithHost(path: string): Promise<number> {
       port: address.port,
       path,
       method: 'POST',
-      headers: { host: 'mapa.example.sk' },
+      headers: { host },
     }, (response: IncomingMessage) => {
       response.resume();
       response.once('end', () => resolve(response.statusCode ?? 0));
@@ -70,58 +61,19 @@ describe('application settings by environment', () => {
     expect(createApp({ NODE_ENV: 'test' }).get('trust proxy')).toBe(false);
   });
 
-  it('lets another origin read answers only outside production', async () => {
-    const allowedOrigin = async (host?: string) => {
-      const { port } = server!.address() as AddressInfo;
-      return new Promise<string | undefined>((resolve, reject) => {
-        nodeHttpRequest({ hostname: '127.0.0.1', port, path: '/api/none', headers: { origin: 'http://localhost:5173', ...(host ? { host } : {}) } }, (response) => {
-          response.resume();
-          resolve(response.headers['access-control-allow-origin']);
-        }).once('error', reject).end();
-      });
-    };
-    await startServer({ NODE_ENV: 'test', CORS_ORIGIN: 'http://localhost:5173' });
-    expect(await allowedOrigin()).toBe('http://localhost:5173');
-    await stopServer();
-    await startServer(productionTestEnv);
-    expect(await allowedOrigin('mapa.example.sk')).toBeUndefined();
+  it('never lets another origin read answers', async () => {
+    await startServer({ NODE_ENV: 'test' });
+    const { port } = server!.address() as AddressInfo;
+    const answer = await fetch(`http://127.0.0.1:${port}/api/none`, { headers: { origin: 'https://example.com' } });
+    expect(answer.headers.get('access-control-allow-origin')).toBeNull();
   });
 });
 
-describe('current API report transport boundary', () => {
-  it('does not expose the legacy public report submit route', async () => {
-    await startServer();
-    const response = await fetch(`${baseUrl}/api/reports/send`, { method: 'POST' });
-    expect(response.status).toBe(404);
-  });
-
-  it('keeps the explicitly enabled local test route available', async () => {
-    await startServer();
-    const response = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST' });
-    expect(response.status).toBe(400);
-    const body = await response.json() as { error?: { code?: string } };
-    expect(body.error?.code).toBe('LOCAL_TEST_INVALID_PAYLOAD');
-  });
-
-  it.each([
-    ['production with the local sink disabled', productionTestEnv],
-    ['test without explicit opt-in', { NODE_ENV: 'test' }],
-  ])('does not expose either report POST route in the full app when %s', async (reason, env) => {
-    await startServer(env);
-
-    const active = reason.startsWith('production')
-      ? { status: await postWithHost('/api/dev/ausemio-test-submit') }
-      : await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST' });
-    const legacy = reason.startsWith('production')
-      ? { status: await postWithHost('/api/reports/send') }
-      : await fetch(`${baseUrl}/api/reports/send`, { method: 'POST' });
-
-    expect(active.status).toBe(404);
-    expect(legacy.status).toBe(404);
-  });
-
-  it('fails closed when production attempts to enable the local test sink', () => {
-    expect(() => createApp({ ...productionTestEnv, LOCAL_TEST_SUBMIT_ENABLED: 'true' }))
-      .toThrow(/LOCAL_TEST_SUBMIT_ENABLED/);
+describe('the report endpoint', () => {
+  it('answers only on the address of the public site in production', async () => {
+    await startServer(productionTestEnv);
+    expect(await postWithHost('/api/reports', 'mapa.example.sk')).toBe(400);
+    expect(await postWithHost('/api/reports', 'admin.example.sk')).toBe(403);
+    expect(await postWithHost('/api/reports', 'another.example.sk')).toBe(403);
   });
 });

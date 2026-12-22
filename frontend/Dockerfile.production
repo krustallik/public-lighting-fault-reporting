@@ -3,15 +3,14 @@ WORKDIR /workspace/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+RUN npm run build:admin
 ARG VITE_CARTO_PUBLIC_KEY=
-ENV VITE_API_URL=/api
-RUN VITE_ADMIN_BASE_PATH=/ VITE_CARTO_PUBLIC_KEY= npm run build:admin
 RUN if [ -n "$VITE_CARTO_PUBLIC_KEY" ]; then \
       export VITE_MAP_TILE_PROVIDER=carto VITE_CARTO_TILES_APPROVED=true; \
     else \
       export VITE_MAP_TILE_PROVIDER=osm; \
     fi; \
-    VITE_REPORT_SUBMISSION_MODE=local-persistence VITE_ALLOW_DEVICE_MAP_RECENTER=true npm run build:public
+    VITE_ALLOW_DEVICE_MAP_RECENTER=true npm run build:public
 
 FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 LABEL org.public-lighting.application="web"

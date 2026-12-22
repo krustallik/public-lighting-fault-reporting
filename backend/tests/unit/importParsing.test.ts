@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
 
 describe('import source parser', () => {
-  it('provides a local UAT CSV fixture with rejected synthetic rows', () => {
-    const fixture = readFileSync(new URL('../../../database/import-examples/street-lights.invalid-local-uat.csv', import.meta.url));
-    const rows = parseImportSource(fixture, 'text/csv', 'street-lights.invalid-local-uat.csv');
-    expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row.errorCode)).toEqual(['invalid_coordinates', 'missing_inventory_number']);
-    expect(rows.every((row) => row.payload === null)).toBe(true);
+  it.each(['csv', 'json', 'geojson'])('reads the published %s example', (format) => {
+    const name = `street-lights.example.${format}`;
+    const example = readFileSync(new URL(`../../../database/import-examples/${name}`, import.meta.url));
+    const rows = parseImportSource(example, 'application/octet-stream', name);
+    expect(rows.map((row) => row.errorCode)).toEqual([undefined, undefined, undefined]);
+    expect(rows.map((row) => row.inventoryNumber)).toEqual(['VO-001', 'VO-002', 'VO-003']);
   });
 
   it('reads only id and coordinates; extra legacy columns are ignored, not errors', () => {

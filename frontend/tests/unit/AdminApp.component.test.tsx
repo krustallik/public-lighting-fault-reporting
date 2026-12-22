@@ -31,7 +31,7 @@ afterEach(() => {
 const admin = { id: 7, username: 'synthetic-admin', fullName: 'Synthetic Admin' };
 const lightPointRow = {
   id: 31,
-  inventory_number: 'P5-SYNTHETIC-31',
+  inventory_number: 'SYNTHETIC-31',
   latitude: '48.7164',
   longitude: '21.2611',
   created_at: '2026-10-01T10:00:00.000Z',
@@ -78,7 +78,7 @@ beforeEach(() => {
   api.exportStreetLights.mockResolvedValue(undefined);
   api.importPreview.mockResolvedValue({
     previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
-    results: [{ rowIndex: 1, inventoryNumber: 'P5-IMPORT-1', action: 'create' }],
+    results: [{ rowIndex: 1, inventoryNumber: 'IMPORT-1', action: 'create' }],
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
   });
@@ -94,7 +94,7 @@ beforeEach(() => {
   api.getInventoryAuditLogs.mockResolvedValue([]);
   api.getImportPreviewRows.mockResolvedValue({
     previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
-    results: [{ rowIndex: 1, inventoryNumber: 'P5-IMPORT-1', action: 'create' }],
+    results: [{ rowIndex: 1, inventoryNumber: 'IMPORT-1', action: 'create' }],
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
   });
@@ -109,19 +109,8 @@ beforeEach(() => {
 });
 
 describe('separated admin application', () => {
-  it('renders the protected dashboard at the origin root when deployed on a dedicated admin host', async () => {
-    vi.stubEnv('VITE_ADMIN_BASE_PATH', '/');
-    vi.resetModules();
-    const [{ default: RootAdminApp }, { AdminAuthProvider: RootAdminAuthProvider }] = await Promise.all([
-      import('@admin/App'),
-      import('@admin/context/AdminAuthContext'),
-    ]);
-
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <RootAdminAuthProvider><RootAdminApp /></RootAdminAuthProvider>
-      </MemoryRouter>
-    );
+  it('opens the protected dashboard at the root of the admin site', async () => {
+    renderAdmin('/');
 
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
@@ -133,7 +122,7 @@ describe('separated admin application', () => {
   it('bootstraps /me, redirects protected deep links to login, and returns after login', async () => {
     const user = userEvent.setup();
     api.me.mockResolvedValueOnce(null);
-    renderAdmin('/panel-svietidla/street-lights');
+    renderAdmin('/street-lights');
 
     expect(await screen.findByRole('heading', { name: 'Admin prihlásenie' })).toBeTruthy();
     expect(api.me).toHaveBeenCalledTimes(1);
@@ -143,50 +132,50 @@ describe('separated admin application', () => {
 
     expect(await screen.findByRole('heading', { name: 'Svetelné body (1)' })).toBeTruthy();
     expect(api.login).toHaveBeenCalledWith('synthetic-admin', 'synthetic-password');
-    expect(await screen.findByText('P5-SYNTHETIC-31')).toBeTruthy();
+    expect(await screen.findByText('SYNTHETIC-31')).toBeTruthy();
   });
 
   it('restores an existing session from the login URL to the canonical admin root', async () => {
     const onPathChange = vi.fn();
 
     render(
-      <MemoryRouter initialEntries={['/panel-svietidla/login']}>
+      <MemoryRouter initialEntries={['/login']}>
         <CurrentPath onChange={onPathChange} />
         <AdminAuthProvider><AdminApp /></AdminAuthProvider>
       </MemoryRouter>
     );
 
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
-    expect(onPathChange).toHaveBeenCalledWith('/panel-svietidla/');
+    expect(onPathChange).toHaveBeenCalledWith('/');
   });
 
   it('validates and creates an inventory record before opening its real admin detail view', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/street-lights/new');
+    renderAdmin('/street-lights/new');
     expect(await screen.findByRole('heading', { name: 'Nový svetelný bod' })).toBeTruthy();
     expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'Svetelné body' }).getAttribute('aria-current')).toBe('page');
-    await user.type(screen.getByLabelText('Číslo stožiara *'), 'P5-NEW-1');
+    await user.type(screen.getByLabelText('Číslo stožiara *'), 'NEW-1');
     await user.clear(screen.getByLabelText('Zemepisná šírka *'));
     await user.type(screen.getByLabelText('Zemepisná šírka *'), '48.71');
     await user.clear(screen.getByLabelText('Zemepisná dĺžka *'));
     await user.type(screen.getByLabelText('Zemepisná dĺžka *'), '21.25');
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
-    expect(await screen.findByRole('heading', { name: 'Svetelný bod P5-SYNTHETIC-31' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Svetelný bod SYNTHETIC-31' })).toBeTruthy();
     expect(api.createStreetLight).toHaveBeenCalledWith(expect.objectContaining({
-      inventoryNumber: 'P5-NEW-1', latitude: 48.71, longitude: 21.25,
+      inventoryNumber: 'NEW-1', latitude: 48.71, longitude: 21.25,
     }));
     expect(api.getStreetLight).toHaveBeenCalledWith(31);
   });
 
   it('previews an import from the dashboard, confirms it, tracks status, and opens import history', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/');
+    renderAdmin('/');
     expect(await screen.findByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nP5-IMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
+    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     expect(await screen.findByRole('heading', { name: 'Náhľad: synthetic.csv' })).toBeTruthy();
-    expect(screen.getByText('P5-IMPORT-1')).toBeTruthy();
+    expect(screen.getByText('IMPORT-1')).toBeTruthy();
     await screen.findByRole('button', { name: 'Náhľad importu' });
     await waitFor(() => expect((screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
@@ -210,13 +199,13 @@ describe('separated admin application', () => {
     const latestResponse = new Promise<Parameters<typeof resolveOlder>[0]>((resolve) => { resolveLatest = resolve; });
 
     render(
-      <MemoryRouter initialEntries={['/panel-svietidla/']}>
+      <MemoryRouter initialEntries={['/']}>
         <CurrentNavigate onReady={onNavigate} />
         <AdminAuthProvider><AdminApp /></AdminAuthProvider>
       </MemoryRouter>
     );
     await screen.findByRole('heading', { name: 'Import svetelných bodov' });
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nP5-IMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
+    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     await screen.findByRole('heading', { name: 'Náhľad: synthetic.csv' });
     await screen.findByRole('button', { name: 'Náhľad importu' });
@@ -225,9 +214,9 @@ describe('separated admin application', () => {
     api.getImportPreviewRows
       .mockImplementationOnce(() => olderResponse)
       .mockImplementationOnce(() => latestResponse);
-    await act(async () => navigate('/panel-svietidla/?preview=synthetic-preview&sortBy=action&sortOrder=asc'));
+    await act(async () => navigate('/?preview=synthetic-preview&sortBy=action&sortOrder=asc'));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledTimes(1));
-    await act(async () => navigate('/panel-svietidla/?preview=synthetic-preview&sortBy=message&sortOrder=asc'));
+    await act(async () => navigate('/?preview=synthetic-preview&sortBy=message&sortOrder=asc'));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2));
 
     expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2);
@@ -238,7 +227,7 @@ describe('separated admin application', () => {
 
     const response = (message: string) => ({
       previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
-      results: [{ rowIndex: 1, inventoryNumber: 'P5-IMPORT-1', action: 'create', message }],
+      results: [{ rowIndex: 1, inventoryNumber: 'IMPORT-1', action: 'create', message }],
       pagination: { page: 1, limit: 25, totalPages: 1 },
       summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
     });
@@ -253,9 +242,9 @@ describe('separated admin application', () => {
 
   it('keeps the displayed import sort state when the requested sort fails', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/');
+    renderAdmin('/');
     await screen.findByRole('heading', { name: 'Import svetelných bodov' });
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nP5-IMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
+    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     await screen.findByRole('heading', { name: 'Náhľad: synthetic.csv' });
     await screen.findByRole('button', { name: 'Náhľad importu' });
@@ -265,26 +254,26 @@ describe('separated admin application', () => {
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
 
     expect(await screen.findByText('sort request failed')).toBeTruthy();
-    expect(screen.getByText('P5-IMPORT-1')).toBeTruthy();
+    expect(screen.getByText('IMPORT-1')).toBeTruthy();
     expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Riadok'))?.getAttribute('aria-sort')).toBe('ascending');
     expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Akcia'))?.getAttribute('aria-sort')).toBe('none');
   });
 
   it('triggers export, redirects the legacy settings route, and loads logs through the admin client', async () => {
     const user = userEvent.setup();
-    const inventory = renderAdmin('/panel-svietidla/street-lights');
-    expect(await screen.findByText('P5-SYNTHETIC-31')).toBeTruthy();
+    const inventory = renderAdmin('/street-lights');
+    expect(await screen.findByText('SYNTHETIC-31')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /^Export/ }));
     await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     expect(api.exportStreetLights).toHaveBeenCalledWith('csv', expect.any(Object));
     inventory.unmount();
 
-    const settings = renderAdmin('/panel-svietidla/settings');
+    const settings = renderAdmin('/settings');
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
     expect(await screen.findByRole('checkbox', { name: /Overovať e-mail/ })).toBeTruthy();
     settings.unmount();
 
-    renderAdmin('/panel-svietidla/logs');
+    renderAdmin('/logs');
     expect(await screen.findByRole('heading', { name: 'Záznamy' })).toBeTruthy();
     await waitFor(() => expect(api.getActivityLogs).toHaveBeenCalled());
     expect(api.getInventoryAuditLogs).not.toHaveBeenCalled();
@@ -296,14 +285,14 @@ describe('separated admin application', () => {
     const recordUrl = (url: string) => { currentUrl = url; };
     api.getImportBatches.mockResolvedValue({ items: [], total: 51, limit: 25, offset: 0, page: 1, totalPages: 3 });
     render(
-      <MemoryRouter initialEntries={['/panel-svietidla/logs?tab=imports&page=99']}>
+      <MemoryRouter initialEntries={['/logs?tab=imports&page=99']}>
         <CurrentUrl onChange={recordUrl} />
         <AdminAuthProvider><AdminApp /></AdminAuthProvider>
       </MemoryRouter>
     );
 
     await waitFor(() => expect(api.getImportBatches).toHaveBeenLastCalledWith({ page: 3, limit: 25 }));
-    await waitFor(() => expect(currentUrl).toBe('/panel-svietidla/logs?tab=imports&page=3'));
+    await waitFor(() => expect(currentUrl).toBe('/logs?tab=imports&page=3'));
     expect(screen.getByLabelText('Stránkovanie').textContent).toContain('Strana 3 z 3');
   });
 
@@ -315,7 +304,7 @@ describe('separated admin application', () => {
     let currentUrl = '';
     const recordUrl = (url: string) => { currentUrl = url; };
     render(
-      <MemoryRouter initialEntries={['/panel-svietidla/logs']}>
+      <MemoryRouter initialEntries={['/logs']}>
         <CurrentUrl onChange={recordUrl} />
         <AdminAuthProvider><AdminApp /></AdminAuthProvider>
       </MemoryRouter>
@@ -338,20 +327,15 @@ describe('separated admin application', () => {
     expect(currentUrl).toContain('inventoryPage=2');
   });
 
-  it('marks the overview in the navigation even without the last slash of its address', async () => {
-    renderAdmin('/panel-svietidla');
-    await waitFor(() => expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'Prehľad' }).getAttribute('aria-current')).toBe('page'));
-  });
-
   it('answers an unknown admin address with a way back', async () => {
-    renderAdmin('/panel-svietidla/neexistuje');
+    renderAdmin('/neexistuje');
     expect(await screen.findByRole('heading', { name: 'Stránka neexistuje' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Späť na prehľad' }).getAttribute('href')).toBe('/panel-svietidla/');
+    expect(screen.getByRole('link', { name: 'Späť na prehľad' }).getAttribute('href')).toBe('/');
   });
 
   it('supports arrow, Home, and End keyboard navigation across log tabs', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/logs');
+    renderAdmin('/logs');
     const activity = await screen.findByRole('tab', { name: 'Admin aktivity' });
     activity.focus();
     await user.keyboard('{ArrowRight}');
@@ -368,7 +352,7 @@ describe('separated admin application', () => {
 
   it('persists an explicit admin theme preference and toggles it accessibly', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/');
+    renderAdmin('/');
     const toggle = await screen.findByRole('button', { name: /Prepnúť na tmavý režim|Prepnúť na svetlý režim/ });
     const expected = toggle.getAttribute('aria-label') === 'Prepnúť na tmavý režim' ? 'dark' : 'light';
     await user.click(toggle);
@@ -378,19 +362,19 @@ describe('separated admin application', () => {
 
   it('requests inventory sorting on the server for the lamp number', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/street-lights');
-    await screen.findByText('P5-SYNTHETIC-31');
+    renderAdmin('/street-lights');
+    await screen.findByText('SYNTHETIC-31');
     expect(screen.getAllByRole('combobox')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
     await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'inventory_number', sortOrder: 'asc', page: 1 })));
   });
 
   it('keeps old import, statistics and settings links working by sending them to the merged pages', async () => {
-    const statistics = renderAdmin('/panel-svietidla/statistics');
+    const statistics = renderAdmin('/statistics');
     expect(await screen.findByRole('heading', { name: /Svetelné body \(1\)/ })).toBeTruthy();
     statistics.unmount();
 
-    renderAdmin('/panel-svietidla/import');
+    renderAdmin('/import');
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
     const navigation = within(screen.getByRole('navigation'));
@@ -400,7 +384,7 @@ describe('separated admin application', () => {
 
   it('lets the admin switch e-mail verification on from the dashboard', async () => {
     const user = userEvent.setup();
-    renderAdmin('/panel-svietidla/');
+    renderAdmin('/');
     const toggle = await screen.findByRole('checkbox', { name: /Overovať e-mail/ }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     await user.click(toggle);
@@ -412,20 +396,20 @@ describe('separated admin application', () => {
       items: [{
         id: 'history-1', submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
         fault_type_code: 'Q1',
-        light_point_id: 31, inventory_number: 'P5-SYNTHETIC-31', latitude: 48.7164, longitude: 21.2611,
+        light_point_id: 31, inventory_number: 'SYNTHETIC-31', latitude: 48.7164, longitude: 21.2611,
         // A server that leaked them must still not get them on the screen.
         description: 'private user description', email: 'resident@example.test', phone: 'synthetic-phone',
         automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'],
       }],
       total: 1,
     });
-    renderAdmin('/panel-svietidla/reports');
+    renderAdmin('/reports');
 
     expect(await screen.findByRole('heading', { name: 'Hlásenia porúch' })).toBeTruthy();
     expect(await screen.findByText('2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.')).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Čas' })).toBeTruthy();
     expect(screen.getByText('25. 10. 2026, 11:00:00')).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'P5-SYNTHETIC-31' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'SYNTHETIC-31' })).toHaveLength(2);
     expect(document.body.textContent).not.toMatch(/private user description|resident@example\.test|synthetic-phone/i);
     expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 1 });
   });
@@ -440,13 +424,13 @@ describe('separated admin application', () => {
     api.getFaultReportHistory.mockImplementation(({ page }: { page: number }) => page === 1 ? firstResponse : secondResponse);
 
     render(
-      <MemoryRouter initialEntries={['/panel-svietidla/reports']}>
+      <MemoryRouter initialEntries={['/reports']}>
         <CurrentNavigate onReady={onNavigate} />
         <AdminAuthProvider><AdminApp /></AdminAuthProvider>
       </MemoryRouter>
     );
     await waitFor(() => expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 1 }));
-    await act(async () => navigate('/panel-svietidla/reports?page=2'));
+    await act(async () => navigate('/reports?page=2'));
     await waitFor(() => expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 2 }));
 
     const report = (id: string, faultType: string) => ({

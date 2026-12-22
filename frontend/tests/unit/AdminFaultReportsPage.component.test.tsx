@@ -26,7 +26,7 @@ function CurrentUrl() {
   return <output aria-label="Aktuálna URL">{location.search}</output>;
 }
 
-function renderReports(path = '/panel-svietidla/reports') {
+function renderReports(path = '/reports') {
   return render(<MemoryRouter initialEntries={[path]}><CurrentUrl /><AdminFaultReportsPage /></MemoryRouter>);
 }
 
@@ -105,7 +105,7 @@ describe('AdminFaultReportsPage', () => {
   });
 
   it.each(['24h', '7d', '30d'])('opens with the period %s from the address', async (period) => {
-    renderReports(`/panel-svietidla/reports?period=${period}`);
+    renderReports(`/reports?period=${period}`);
     expect((await screen.findByRole('combobox', { name: 'Obdobie' }) as HTMLSelectElement).value).toBe(period);
     expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period }));
   });
@@ -175,7 +175,7 @@ describe('AdminFaultReportsPage', () => {
 
   it('normalizes an out-of-range URL page and fetches only the bounded page', async () => {
     getFaultReportHistory.mockResolvedValue({ items: [], total: 26 });
-    renderReports('/panel-svietidla/reports?page=9');
+    renderReports('/reports?page=9');
 
     await waitFor(() => expect(getFaultReportHistory).toHaveBeenLastCalledWith({ limit: 25, page: 2 }));
     expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('?page=2');
