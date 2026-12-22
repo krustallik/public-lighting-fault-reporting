@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../../src/app.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { createAdminSettingsRouter } from '../../src/routes/adminSettings.routes.js';
 import { mountLocalTestSubmitRoutes, type ReportForwarding } from '../../src/routes/ausemioTest.routes.js';
@@ -160,6 +161,41 @@ describe('submitting a report while forwarding', () => {
     release();
     expect((await Promise.all(waiting)).map((response) => response.status)).toEqual([200, 200, 200, 200]);
     expect((await send('true')).status).toBe(200);
+  });
+});
+
+describe('the whole application with the switch in every position', () => {
+  it.each([
+    ['the server does not permit sending', {}, true, false],
+    ['the permission is misspelled', { AUSEMIO_LIVE_CONFIRM: 'yes' }, true, false],
+    ['the server permits it, the switch is off', { AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS' }, false, false],
+    ['the server permits it and the switch is on', { AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS' }, true, true],
+  ])('%s', async (_case, permission, switchedOn, sends) => {
+    const settings = memorySettings();
+    await settings.setAusemioForwardingEnabled(switchedOn, { allowed: true });
+    const submit = vi.fn(async () => ({ ok: true, status: 201, dryRun: false }));
+    const store: FaultHistoryStore = {
+      recordSubmission: async (_input, _authorize, deliver) => {
+        const operatorPayload = { serviceCode: 2 as const, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.74, longitude: 21.26 }, additionalInfo: '' };
+        await deliver?.(operatorPayload);
+        return { authorized: true, id: '31', automaticNotes: [], operatorPayload };
+      },
+      listHistory: async () => ({ items: [], total: 0 }),
+    };
+    await listen(createApp(
+      { NODE_ENV: 'test', LOCAL_TEST_SUBMIT_ENABLED: 'true', REPORT_SUBMISSION_MODE: 'local-persistence', ...permission },
+      { appSettings: settings, ausemioLiveSubmitter: { submit }, faultHistoryStore: store },
+    ));
+
+    expect(await (await fetch(`${baseUrl}/api/reports/submission/status`)).json()).toEqual({ forwarding: sends });
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      'properties[vyber_sluzby]': '2', 'properties[tel_cislo]': '+421900000000', email: 'resident@example.test', locale: 'sk',
+      lightPointId: '77', submissionAttemptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf', forwardingConsent: 'true',
+    })) form.append(key, value);
+    const response = await fetch(`${baseUrl}/api/dev/ausemio-test-submit`, { method: 'POST', body: form });
+    expect(await response.json()).toMatchObject({ success: true, forwarded: sends });
+    expect(submit).toHaveBeenCalledTimes(sends ? 1 : 0);
   });
 });
 

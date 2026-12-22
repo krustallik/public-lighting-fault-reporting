@@ -29,6 +29,10 @@ describe('production admin request provenance', () => {
     ['spoofed subdomain', { origin: `https://${ADMIN_HOST}.attacker.example` }],
     ['protocol-relative origin', { origin: `//${ADMIN_HOST}` }],
     ['missing provenance', {}],
+    ['referer of the public site', { referer: `${PUBLIC_ORIGIN}/map` }],
+    ['referer without HTTPS', { referer: `http://${ADMIN_HOST}/login` }],
+    ['referer with credentials', { referer: `https://user:secret@${ADMIN_HOST}/login` }],
+    ['referer that is not an address', { referer: 'admin' }],
   ])('rejects %s', (_case, provenance) => {
     expect(hasValidAdminRequestProvenance(provenance, ADMIN_ORIGIN)).toBe(false);
   });
