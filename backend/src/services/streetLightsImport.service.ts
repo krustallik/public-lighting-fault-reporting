@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../db/pool.js';
+import { COORDINATE_TOLERANCE_DEGREES } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
 import { parseCsvRecords } from './csvRecords.js';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, readImportSource } from './importSource/readImportSource.js';
@@ -57,6 +58,22 @@ const IMPORT_PREVIEW_SORT_COLUMNS: Record<ImportPreviewSortBy, string> = {
 const ALLOWED_FIELDS = ['inventory_number', 'latitude', 'longitude'] as const;
 export { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS };
 
+interface Position { latitude: number; longitude: number }
+
+const samePosition = (a: Position, b: Position) =>
+  Math.abs(a.latitude - b.latitude) <= COORDINATE_TOLERANCE_DEGREES
+  && Math.abs(a.longitude - b.longitude) <= COORDINATE_TOLERANCE_DEGREES;
+
+/** Short distances only, so a flat projection is exact enough. */
+function describeDistance(a: Position, b: Position): string {
+  const metres = Math.hypot(
+    (a.latitude - b.latitude) * 111_320,
+    (a.longitude - b.longitude) * 111_320 * Math.cos((a.latitude * Math.PI) / 180)
+  );
+  if (metres < 1) return 'menej ako 1 m';
+  return metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`;
+}
+
 async function cleanupExpiredPreviews(): Promise<void> {
   await pool.query("DELETE FROM import_batches WHERE status = 'preview' AND preview_expires_at <= NOW()");
 }
@@ -84,38 +101,34 @@ export async function buildImportPreview(
   sortOrder: ImportPreviewSortOrder = 'asc'
 ): Promise<ImportPreview> {
   await cleanupExpiredPreviews();
-  const duplicateGroups = new Map<string, { first: ParsedImportRow; firstSignature: string | null; duplicates: ParsedImportRow[]; conflict: boolean }>();
+  // Only usable rows take part: a broken twin reports its own problem and does not block the good one.
+  const duplicateGroups = new Map<string, ParsedImportRow[]>();
   const duplicateSkips = new Set<number>();
-  const duplicateConflicts = new Set<number>();
   for (const row of parsedRows) {
-    if (!row.inventoryNumber) continue;
-    const signature = row.payload ? JSON.stringify(row.payload) : null;
+    if (!row.payload) continue;
     const group = duplicateGroups.get(row.inventoryNumber);
-    if (!group) {
-      duplicateGroups.set(row.inventoryNumber, { first: row, firstSignature: signature, duplicates: [], conflict: signature === null });
+    if (group) group.push(row);
+    else duplicateGroups.set(row.inventoryNumber, [row]);
+  }
+  for (const [first, ...duplicates] of duplicateGroups.values()) {
+    if (!duplicates.length) continue;
+    if (duplicates.every((row) => samePosition(row.payload!, first.payload!))) {
+      for (const duplicate of duplicates) {
+        duplicateSkips.add(duplicate.rowIndex);
+        duplicate.duplicateOf = first.rowIndex;
+      }
       continue;
     }
-    group.duplicates.push(row);
-    if (signature === null || group.firstSignature === null || signature !== group.firstSignature) group.conflict = true;
-  }
-  for (const [identity, group] of duplicateGroups) {
-    if (!group.duplicates.length) continue;
-    if (group.conflict) {
-      for (const row of [group.first, ...group.duplicates]) {
-        duplicateConflicts.add(row.rowIndex);
-        row.errorCode = 'conflicting_duplicate_inventory_number';
-        row.message = 'Riadky s rovnakým číslom stožiara majú rozdielne súradnice';
-      }
-    } else {
-      for (const duplicate of group.duplicates) {
-        duplicateSkips.add(duplicate.rowIndex);
-        duplicate.duplicateOf = group.first.rowIndex;
-      }
-      group.first.inventoryNumber = identity;
+    const lines = [first, ...duplicates].map((row) => row.rowIndex);
+    const listed = `${lines.slice(0, 5).join(', ')}${lines.length > 5 ? ', …' : ''}`;
+    for (const row of [first, ...duplicates]) {
+      row.errorCode = 'conflicting_duplicate_inventory_number';
+      row.message = `Číslo stožiara sa v súbore opakuje s rozdielnymi súradnicami (riadky ${listed})`;
+      row.payload = null;
     }
   }
 
-  const identities = [...new Set(parsedRows.filter((row) => row.payload && !duplicateConflicts.has(row.rowIndex) && !duplicateSkips.has(row.rowIndex)).map((row) => row.payload!.inventory_number))];
+  const identities = [...new Set(parsedRows.filter((row) => row.payload && !duplicateSkips.has(row.rowIndex)).map((row) => row.payload!.inventory_number))];
   const existing = new Map<string, { id: number; latitude: number; longitude: number }>();
   for (let offset = 0; offset < identities.length; offset += 500) {
     const chunk = identities.slice(offset, offset + 500);
@@ -158,23 +171,28 @@ export async function buildImportPreview(
         let code: string | null = null;
         let reason: string | null = null;
         let existingIdValue: number | null = null;
-        if (duplicateSkips.has(row.rowIndex)) {
-          action = 'skip'; code = 'duplicate_in_same_import'; reason = `Duplicita riadku ${row.duplicateOf}`;
+        if (duplicateSkips.has(row.rowIndex) || row.skip) {
+          action = 'skip';
+          code = row.skip ? row.errorCode ?? 'skipped' : 'duplicate_in_same_import';
+          reason = row.skip ? row.message ?? null : `Duplicita riadku ${row.duplicateOf}`;
           summary.skipped += 1;
-        } else if (row.errorCode || !row.payload || duplicateConflicts.has(row.rowIndex)) {
+        } else if (row.errorCode || !row.payload) {
           action = 'error'; code = row.errorCode ?? 'invalid_row'; reason = row.message ?? 'Neplatný riadok';
           summary.errors += 1;
-        } else if (existingLamp && row.payload && existingLamp.latitude === row.payload.latitude && existingLamp.longitude === row.payload.longitude) {
+        } else if (existingLamp && samePosition(existingLamp, row.payload)) {
           action = 'unchanged'; existingIdValue = existingLamp.id;
           reason = 'Svetelný bod už existuje s rovnakými súradnicami';
           summary.unchanged += 1;
         } else if (existingLamp) {
           action = 'update'; existingIdValue = existingLamp.id;
-          reason = 'Svetelný bod už existuje; súradnice sa prepíšu iba pri zapnutej aktualizácii';
+          reason = `Poloha sa líši o ${describeDistance(existingLamp, row.payload)}; prepíše sa iba pri zapnutej aktualizácii`;
           summary.toUpdate += 1;
         } else {
           action = 'create';
           summary.toCreate += 1;
+        }
+        if (row.warning && action !== 'skip' && action !== 'error') {
+          reason = action === 'create' ? row.warning : `${reason}. ${row.warning}`;
         }
         sourceRows.push(row.rowIndex);
         inventoryNumbers.push(row.inventoryNumber || null);

@@ -18,3 +18,6 @@ export function canonicalizeInventoryNumber(value: string): string {
 export function isCanonicalInventoryNumber(value: string): boolean {
   return value.length > 0 && value === canonicalizeInventoryNumber(value);
 }
+
+/** Two positions closer than this (about a centimetre) are the same place. */
+export const COORDINATE_TOLERANCE_DEGREES = 1e-7;

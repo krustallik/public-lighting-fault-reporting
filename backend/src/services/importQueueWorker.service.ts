@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
+import { COORDINATE_TOLERANCE_DEGREES } from '../domain/inventoryIdentity.js';
 import { withTransaction } from '../db/transaction.js';
 
 const WORKER_LOCK = 812_771_039;
@@ -16,9 +17,9 @@ type RowOutcome = 'created' | 'updated' | 'unchanged' | 'skipped' | 'failed';
 
 function safeFailure(error: unknown): { code: string; reason: string } {
   const code = (error as { code?: unknown } | null)?.code;
-  if (code === '23505') return { code: 'inventory_identity_conflict', reason: 'Inventory number already exists' };
+  if (code === '23505') return { code: 'inventory_identity_conflict', reason: 'Toto číslo stožiara už v evidencii existuje' };
   if (code === '23502' || code === '23514' || code === '22003' || code === '22P02') {
-    return { code: 'invalid_row', reason: 'Row violates inventory data requirements' };
+    return { code: 'invalid_row', reason: 'Riadok nespĺňa pravidlá evidencie' };
   }
   throw error;
 }
@@ -36,7 +37,9 @@ WITH selected AS MATERIALIZED (
 ), existing AS MATERIALIZED (
   SELECT s.batch_id, s.row_id, s.worker_token, s.uploaded_by_admin_id, s.uploaded_by_username_snapshot,
          s.update_existing, s.payload, p.id AS point_id, p.inventory_number, p.geom,
-         ST_X(p.geom)::double precision AS longitude, ST_Y(p.geom)::double precision AS latitude
+         ST_X(p.geom)::double precision AS longitude, ST_Y(p.geom)::double precision AS latitude,
+         (abs(ST_X(p.geom) - (s.payload->>'longitude')::double precision) <= ${COORDINATE_TOLERANCE_DEGREES}
+           AND abs(ST_Y(p.geom) - (s.payload->>'latitude')::double precision) <= ${COORDINATE_TOLERANCE_DEGREES}) AS same_position
     FROM selected s
     JOIN light_points p ON p.inventory_number COLLATE "C" = (s.payload->>'inventory_number') COLLATE "C"
    FOR UPDATE OF p
@@ -53,9 +56,7 @@ WITH selected AS MATERIALIZED (
      SET geom = ST_SetSRID(ST_MakePoint((e.payload->>'longitude')::double precision, (e.payload->>'latitude')::double precision), 4326),
          updated_at = NOW()
     FROM existing e
-   WHERE p.id = e.point_id AND e.update_existing
-     AND (ST_X(p.geom)::double precision IS DISTINCT FROM (e.payload->>'longitude')::double precision
-       OR ST_Y(p.geom)::double precision IS DISTINCT FROM (e.payload->>'latitude')::double precision)
+   WHERE p.id = e.point_id AND e.update_existing AND NOT e.same_position
   RETURNING p.id, p.inventory_number, ST_X(p.geom)::double precision AS longitude,
             ST_Y(p.geom)::double precision AS latitude
 ), audit AS (
@@ -84,10 +85,10 @@ WITH selected AS MATERIALIZED (
     FROM existing e JOIN updated u ON u.id = e.point_id
   UNION ALL
   SELECT e.batch_id, e.row_id,
-         CASE WHEN e.update_existing THEN 'unchanged' ELSE 'skipped' END::text,
+         CASE WHEN e.same_position THEN 'unchanged' ELSE 'skipped' END::text,
          e.point_id,
-         CASE WHEN e.update_existing THEN NULL::varchar ELSE 'existing_update_disabled'::varchar END,
-         CASE WHEN e.update_existing THEN NULL::text ELSE 'Existujúci svetelný bod ostal bez zmeny'::text END
+         CASE WHEN e.same_position THEN NULL::varchar ELSE 'existing_update_disabled'::varchar END,
+         CASE WHEN e.same_position THEN NULL::text ELSE 'Poloha sa líši, ale aktualizácia existujúcich bodov bola vypnutá'::text END
     FROM existing e
    WHERE NOT EXISTS (SELECT 1 FROM updated u WHERE u.id = e.point_id)
 ), marked AS (

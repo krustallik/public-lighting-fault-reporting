@@ -194,7 +194,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
       { inventory_number: `${prefix}invalid`, longitude: 'not-a-number', latitude: 48.2 },
       { inventory_number: `${prefix}conflict`, longitude: 21.3, latitude: 48.3 },
       { inventory_number: `${prefix}conflict`, longitude: 21.4, latitude: 48.3 },
-      { inventory_number: `${prefix}other`, longitude: 0, latitude: 0 },
+      { inventory_number: `${prefix}other`, longitude: 0, latitude: 48 },
       { inventory_number: `${prefix}import-audit-fail`, longitude: 21.5, latitude: 48.5 },
     ]);
     expect(preview.totalRows).toBe(8);
