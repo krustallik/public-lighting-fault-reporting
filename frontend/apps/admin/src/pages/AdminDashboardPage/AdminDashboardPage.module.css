@@ -28,6 +28,8 @@
   gap: var(--space-md);
   align-items: start;
 }
+
+.settings { display: grid; gap: var(--space-md); min-width: 0; }
 .activity { margin-top: var(--space-lg); }
 .activityHeader { display: flex; justify-content: space-between; align-items: end; gap: var(--space-md); margin-bottom: var(--space-md); }
 .activityHeader h2 { margin: 0 0 var(--space-xs); }

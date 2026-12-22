@@ -42,8 +42,23 @@ const recordSubmission: (...args: Parameters<PostgresFaultHistoryStore['recordSu
 };
 
 suite('privacy-safe fault history PostgreSQL integration', () => {
+  it('keeps nothing of a report that could not be delivered, and delivers it on the next try only', async () => {
+    const input = { submissionAttemptId: randomUUID(), lightPointId: pointIds[7], faultTypeCode: 'Q1' };
+    const stored = async () => Number((await pool.query<{ count: string }>(
+      'SELECT count(*) FROM fault_report_history WHERE light_point_id = $1', [pointIds[7]])).rows[0].count);
+    const before = await stored();
+    expect(await recordSubmission(input, undefined, async () => false)).toEqual({ authorized: true, undelivered: true });
+    expect(await stored()).toBe(before);
+    let delivered = 0;
+    const deliver = async () => { delivered += 1; return true; };
+    expect((await recordSubmission(input, undefined, deliver)).duplicate).toBeUndefined();
+    expect((await recordSubmission(input, undefined, deliver)).duplicate).toBe(true);
+    expect(delivered).toBe(1);
+    expect(await stored()).toBe(before + 1);
+  });
+
   beforeAll(async () => {
-    for (let index = 0; index < 7; index += 1) {
+    for (let index = 0; index < 8; index += 1) {
       const result = await pool.query<{ id: number }>(
         `INSERT INTO light_points (inventory_number, geom)
          VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))

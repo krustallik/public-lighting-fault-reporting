@@ -2,6 +2,8 @@ export interface LocalTestSubmitResponse {
   success: true;
   status: 'local_test_received' | 'locally_recorded';
   duplicate: boolean;
+  /** The report was sent on to the city system. */
+  forwarded?: boolean;
   filesReceived: number;
   receiptId: string;
 }

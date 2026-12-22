@@ -65,10 +65,10 @@ describe('AUSEMIO submitter', () => {
     const result = await submitter.submit(parts([{ name: 'lamp.jpg', bytes: 'JPEGDATA' }]));
 
     expect(result).toEqual({ ok: true, status: 201, dryRun: false });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [calledUrl, init] = fetchImpl.mock.calls[0];
+    // One GET for the site's XSRF cookie, then exactly one POST.
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'POST']);
+    const [calledUrl, init] = fetchImpl.mock.calls[1];
     expect(calledUrl).toBe(URL);
-    expect(init?.method).toBe('POST');
     const body = init?.body as FormData;
     expect(body).toBeInstanceOf(FormData);
     expect([...body.keys()]).toEqual([

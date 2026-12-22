@@ -11,6 +11,7 @@ import {
 import type { EmailVerificationService } from '../services/emailVerification.service.js';
 import {
   FaultHistoryInputError,
+  type OperatorReportPayload,
   type FaultHistoryStore,
 } from '../services/faultReportHistory.service.js';
 import { ReportTargetError } from '../domain/reportTarget.js';
@@ -239,6 +240,9 @@ export function isProductionLocalPersistenceEnabled(env: Record<string, string |
     && ['local-persistence', 'ausemio-dry-run'].includes(env.REPORT_SUBMISSION_MODE ?? '');
 }
 
+/** Each delivery holds one database connection while the city answers; the pool has ten. */
+const MAX_PARALLEL_DELIVERIES = 4;
+
 /** Real sending to the city, behind the admin switch. */
 export interface ReportForwarding {
   isEnabled(): Promise<boolean>;
@@ -260,6 +264,7 @@ export function mountLocalTestSubmitRoutes(
   const productionLocalPersistence = isProductionLocalPersistenceEnabled(env);
   if (!isLocalTestSubmitEnabled(env) && !productionLocalPersistence) return undefined;
 
+  let deliveries = 0;
   const limits = resolveUploadLimits(env);
   const storage = new MetadataOnlyUploadStorage(limits, submitter !== undefined || forwarding !== undefined);
   const upload = multer({
@@ -307,6 +312,7 @@ export function mountLocalTestSubmitRoutes(
       }
 
       void (async () => {
+      let counted = false;
       try {
         // An intent that was started while verification was on may still arrive after it is switched off:
         // the verification fields are always accepted and simply ignored when the switch is off.
@@ -345,6 +351,33 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
+        // Runs only for a new attempt, inside its transaction: a repeat must not create a second issue.
+        const active = live ? forwarding.submitter : submitter;
+        const deliver = active ? async ({ lamp }: OperatorReportPayload) => (await active.submit(buildVoMultipart({
+          draft: {
+            faultType: mapping.draft.faultType,
+            otherFaultText: mapping.draft.otherFaultText,
+            detailDescription: mapping.draft.detailDescription,
+            telephone: mapping.draft.telephone,
+            email: mapping.draft.email,
+            locale: mapping.draft.locale,
+          },
+          lamp,
+          files: uploadedFiles.map((file) => ({
+            name: file.originalname,
+            type: file.mimetype || 'application/octet-stream',
+            data: new File([new Uint8Array(file.buffer ?? Buffer.alloc(0))], file.originalname, { type: file.mimetype || 'application/octet-stream' }),
+          })),
+        }))).ok : undefined;
+
+        if (live && deliveries >= MAX_PARALLEL_DELIVERIES) {
+          sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'Too many reports are being forwarded. Try again shortly.');
+          return;
+        }
+        if (live) {
+          deliveries += 1;
+          counted = true;
+        }
         const historyResult = await faultHistory.recordSubmission({
           submissionAttemptId: fields[FIELD.submissionAttemptId],
           lightPointId: mapping.draft.lightPointId,
@@ -360,7 +393,7 @@ export function mountLocalTestSubmitRoutes(
               verificationToken,
             }, client)
             : false;
-        } : undefined);
+        } : undefined, deliver);
 
         if (!historyResult.authorized) {
           sendError(
@@ -372,41 +405,19 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
-        const filesReceived = mapping.draft.attachments.length;
-
-        // Only a freshly recorded attempt is forwarded: a retry of the same attempt must not create a second issue.
-        const lamp = historyResult.operatorPayload?.lamp;
-        const active = live ? forwarding.submitter : submitter;
-        if (active && lamp && historyResult.duplicate !== true) {
-          const outcome = await active.submit(buildVoMultipart({
-            draft: {
-              faultType: mapping.draft.faultType,
-              otherFaultText: mapping.draft.otherFaultText,
-              detailDescription: mapping.draft.detailDescription,
-              telephone: mapping.draft.telephone,
-              email: mapping.draft.email,
-              locale: mapping.draft.locale,
-            },
-            lamp,
-            files: uploadedFiles.map((file) => ({
-              name: file.originalname,
-              type: file.mimetype || 'application/octet-stream',
-              data: new File([new Uint8Array(file.buffer ?? Buffer.alloc(0))], file.originalname, { type: file.mimetype || 'application/octet-stream' }),
-            })),
-          }));
-          if (!outcome.ok) {
-            // Otherwise the next try would be taken for a repeat and never reach the city.
-            if (historyResult.id) await faultHistory.discardSubmission?.(historyResult.id);
-            sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'The report could not be forwarded to the city system.');
-            return;
-          }
+        if (historyResult.undelivered) {
+          sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'The report could not be forwarded to the city system.');
+          return;
         }
+
+        const filesReceived = mapping.draft.attachments.length;
 
         response.status(200).json({
           success: true,
           status: productionLocalPersistence ? 'locally_recorded' : 'local_test_received',
           duplicate: historyResult.duplicate === true,
-          forwarded: live,
+          // A repeat says nothing about whether the first try was sent.
+          forwarded: live && historyResult.duplicate !== true,
           filesReceived,
           receiptId: historyResult.receiptId ?? fields[FIELD.submissionAttemptId],
         });
@@ -418,6 +429,7 @@ export function mountLocalTestSubmitRoutes(
         }
         sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');
       } finally {
+        if (counted) deliveries -= 1;
         storage.cleanupRequest(request);
       }
       })();

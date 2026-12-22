@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { adminPath } from '@admin/config/adminRoutes';
 import { useAdminAuth } from '@admin/context/AdminAuthContext';
+import { useAusemioForwarding } from '@admin/hooks/useAusemioForwarding';
 import { useAdminTheme } from '@admin/hooks/useAdminTheme';
 import styles from './AdminLayout.module.css';
 
@@ -15,6 +16,7 @@ const links = [
 export function AdminLayout() {
   const { admin, logout } = useAdminAuth();
   const [theme, chooseTheme] = useAdminTheme();
+  const { setting: forwarding } = useAusemioForwarding();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -62,6 +64,12 @@ export function AdminLayout() {
           <button type="button" className={styles.logout} onClick={handleLogout}>Odhlásiť sa</button>
         </div>
       </header>
+      {forwarding?.enabled && (
+        <p className={styles.liveBanner} role="status">
+          <strong>Odosielanie do AUSEMIO je zapnuté.</strong> Hlásenia obyvateľov idú mestu.{' '}
+          <NavLink to={adminPath()} end>Vypnúť na prehľade</NavLink>
+        </p>
+      )}
       <main className={styles.content}>
         <Outlet />
       </main>

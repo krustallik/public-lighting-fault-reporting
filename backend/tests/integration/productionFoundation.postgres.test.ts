@@ -614,6 +614,12 @@ describe.skipIf(!enabled)('production database-role and first-admin foundation',
       'DELETE FROM public.fault_report_history WHERE id = $1', [localHistory.rows[0]!.id]
     )).rejects.toMatchObject({ code: '42501' });
 
+    // Forwarding attempts must show up in the admin log, and the runtime may not rewrite them.
+    await pools!.runtime.query(
+      "INSERT INTO public.integration_logs (integration_type, status) VALUES ('ausemio-live', 'failed')"
+    );
+    await expect(pools!.runtime.query('DELETE FROM public.integration_logs')).rejects.toMatchObject({ code: '42501' });
+
     const attemptId = randomUUID();
     const receipt = await pools!.runtime.query<{ attempt_id: string }>(
       `WITH expiry AS (SELECT clock_timestamp() - interval '1 second' AS at)

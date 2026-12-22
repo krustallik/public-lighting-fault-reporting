@@ -15,6 +15,7 @@ import {
   LocalTestTransportUnavailableError,
 } from '@/services/api';
 import { getLightPoint } from '@/services/lightPointsApi';
+import { getReportFormMessages } from '@/i18n/reportFormMessages';
 import { buildReportFormData } from '@/utils/buildReportFormData';
 import { readReportTarget } from '@/utils/reportNavigationTarget';
 import {
@@ -57,7 +58,15 @@ export function ReportFormPage() {
 function ReportFormPageContent() {
   const navigate = useNavigate();
   const routeLocation = useLocation();
-  const { locale, messages } = useReportFormLocale();
+  const { locale, messages: storedOnlyMessages } = useReportFormLocale();
+  // Whether reports go on to the city system right now. The notice and the consent are worded by it.
+  const [forwarding, setForwarding] = useState(false);
+  // True only when the consent was ticked under the forwarding notice; a restored tick does not count.
+  const [forwardingConsent, setForwardingConsent] = useState(false);
+  const messages = useMemo(
+    () => forwarding ? getReportFormMessages(locale, true) : storedOnlyMessages,
+    [forwarding, locale, storedOnlyMessages]
+  );
   const { form: t } = messages;
   const routeDraftId = useMemo(() => getReportDraftId(routeLocation.search), [routeLocation.search]);
   const storedDraft = useMemo(() => readReportDraft(routeDraftId), [routeDraftId]);
@@ -223,6 +232,16 @@ function ReportFormPageContent() {
       });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.getSubmissionForwarding().then((enabled) => { if (!cancelled) setForwarding(enabled); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (forwarding && consent && !forwardingConsent && !submissionPending) setValue('consent', false);
+  }, [forwarding, consent, forwardingConsent, submissionPending, setValue]);
 
   useEffect(() => {
     if (verificationExpiresAt === null && verificationRetryAt === null) return;
@@ -765,7 +784,8 @@ function ReportFormPageContent() {
       filesCheck.data,
       submissionLocale,
       selectedLightPointId!,
-      routeDraftId
+      routeDraftId,
+      forwarding && forwardingConsent
     );
     if (emailVerificationEnabled && verificationIntentId && verificationToken) {
       formData.set('emailVerificationIntentId', verificationIntentId);
@@ -803,7 +823,10 @@ function ReportFormPageContent() {
         replace: true,
         state: {
           success: true,
-          message: 'Local metadata history was updated; nothing was sent to AUSEMIO.',
+          message: result.forwarded
+            ? 'The report was sent to AUSEMIO.'
+            : 'Local metadata history was updated; nothing was sent to AUSEMIO.',
+          forwarded: result.forwarded ? 'sent' : forwarding && result.duplicate ? 'repeat' : undefined,
           status: result.status,
           alreadyRecorded: result.duplicate === true,
           attachmentCleanup,
@@ -811,6 +834,23 @@ function ReportFormPageContent() {
         },
       });
     } catch (err) {
+      // Neither answer left anything recorded, so the same form can simply be sent again.
+      if (err instanceof LocalTestEndpointError &&
+        (err.code === 'REPORT_FORWARDING_CONSENT_REQUIRED' || err.code === 'REPORT_FORWARDING_FAILED')) {
+        persistSubmissionPending(false, getValues(), step, null);
+        setSubmissionPending(false);
+        setPreparedSubmission(null);
+        localSubmissionStarted.current = false;
+        if (err.code === 'REPORT_FORWARDING_CONSENT_REQUIRED') {
+          setForwarding(true);
+          setForwardingConsent(false);
+          setStep(2);
+          setSubmitError(t.forwardingConsentNeeded);
+        } else {
+          setSubmitError(t.forwardingFailed);
+        }
+        return;
+      }
       if (err instanceof LocalTestEndpointError && err.code === 'EMAIL_VERIFICATION_REQUIRED') {
         persistSubmissionPending(false, getValues(), 2, null);
         setSubmissionPending(false);
@@ -1135,7 +1175,7 @@ function ReportFormPageContent() {
                 type="checkbox"
                 aria-invalid={Boolean(errors.consent)}
                 aria-describedby={errors.consent ? 'consent-error' : undefined}
-                {...register('consent')}
+                {...register('consent', { onChange: (event) => setForwardingConsent(forwarding && event.target.checked) })}
               />
               <span>{t.consentCheckbox}</span>
             </label>

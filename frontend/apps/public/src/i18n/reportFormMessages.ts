@@ -78,6 +78,8 @@ export interface ReportFormMessages {
     submit: string;
     submitting: string;
     submitFailed: string;
+    forwardingFailed: string;
+    forwardingConsentNeeded: string;
     submissionRetryPending: string;
     submissionRetryUnavailable: string;
     retrySubmission: string;
@@ -219,6 +221,8 @@ const sk: ReportFormMessages = {
     submit: 'Odoslať na lokálny testovací endpoint',
     submitting: 'Odosiela sa…',
     submitFailed: 'Odoslanie zlyhalo',
+    forwardingFailed: 'Systém mesta hlásenie neprijal. Nič sa neuložilo, skúste ho odoslať znova o chvíľu.',
+    forwardingConsentNeeded: 'Hlásenia sa odteraz odosielajú do systému mesta. Prečítajte si upravené upozornenie a potvrďte súhlas znova.',
     submissionRetryPending: 'Výsledok predchádzajúceho pokusu nie je potvrdený. Údaje zostávajú uzamknuté; zopakujte odoslanie toho istého hlásenia.',
     submissionRetryUnavailable: 'Toto hlásenie nemožno bezpečne zopakovať, pretože uložený pokus vypršal alebo sa nedá obnoviť. Pred vytvorením nového hlásenia si overte, či predchádzajúce už nebolo prijaté.',
     retrySubmission: 'Zopakovať odoslanie hlásenia',
@@ -373,6 +377,8 @@ const en: ReportFormMessages = {
     submit: 'Send to local test endpoint',
     submitting: 'Submitting…',
     submitFailed: 'Submission failed',
+    forwardingFailed: 'The city system did not accept the report. Nothing was stored; please try again in a moment.',
+    forwardingConsentNeeded: 'Reports are now sent to the city system. Please read the updated notice and confirm your consent again.',
     submissionRetryPending: 'The previous attempt has no confirmed result. Your report stays locked; retry this same report to resolve it.',
     submissionRetryUnavailable: 'This report cannot be retried safely because its saved attempt expired or could not be restored. Check whether the previous report was accepted before creating a new one.',
     retrySubmission: 'Retry this report',
@@ -453,7 +459,86 @@ const en: ReportFormMessages = {
 
 const MESSAGES: Record<ReportFormLocale, ReportFormMessages> = { sk, en };
 
-export function getReportFormMessages(locale: ReportFormLocale): ReportFormMessages {
+/** Texts for the time when reports really go to the city system. */
+const FORWARDING: Record<ReportFormLocale, { form: Partial<ReportFormMessages['form']>; result: Partial<ReportFormMessages['result']> }> = {
+  sk: {
+    form: {
+      testModeHint: 'Hlásenie sa odošle do systému mesta AUSEMIO.',
+      reviewFinalHint: 'Popis, telefón, e-mail a prílohy sa odošlú do systému AUSEMIO. V našej histórii zostane iba čas, typ a poloha poruchy.',
+      consentCheckbox: 'Súhlasím s odoslaním hlásenia a mojich kontaktných údajov do systému mesta AUSEMIO.',
+      consentDataNoticeBefore: 'Popis, telefón, e-mail a prílohy sa odošlú do systému ',
+      consentDataNoticeAfter: '. V našej histórii zostane iba čas, typ a poloha poruchy.',
+      submit: 'Odoslať hlásenie',
+      submitFailed: 'Hlásenie sa nepodarilo odoslať',
+    },
+    result: {
+      successTitle: 'Hlásenie bolo odoslané',
+      statusAccessibleLabel: 'Stav hlásenia',
+      localTestBadge: 'ODOSLANÉ',
+      successMessage: 'Vaše hlásenie sme odoslali do systému mesta AUSEMIO.',
+      endpointResult: 'Stav: ',
+      statusLocalTestReceived: 'odoslané do AUSEMIO',
+      explanation: 'Ďalšie spracovanie je na meste. V našej histórii zostal iba čas, typ a poloha poruchy.',
+      newTest: 'Nové hlásenie',
+    },
+  },
+  en: {
+    form: {
+      testModeHint: 'The report will be sent to the city system AUSEMIO.',
+      reviewFinalHint: 'Your description, phone, e-mail and attachments are sent to AUSEMIO. Our history keeps only the time, type and location of the fault.',
+      consentCheckbox: 'I agree that the report and my contact details are sent to the city system AUSEMIO.',
+      consentDataNoticeBefore: 'Your description, phone, e-mail and attachments are sent to ',
+      consentDataNoticeAfter: '. Our history keeps only the time, type and location of the fault.',
+      submit: 'Send report',
+      submitFailed: 'The report could not be sent',
+    },
+    result: {
+      successTitle: 'The report was sent',
+      statusAccessibleLabel: 'Report status',
+      localTestBadge: 'SENT',
+      successMessage: 'We sent your report to the city system AUSEMIO.',
+      endpointResult: 'Status: ',
+      statusLocalTestReceived: 'sent to AUSEMIO',
+      explanation: 'The city handles it from here. Our history keeps only the time, type and location of the fault.',
+      newTest: 'New report',
+    },
+  },
+};
+
+/** A repeat of an attempt we already have: we cannot say here whether the first one reached the city. */
+const REPEATED: Record<ReportFormLocale, Partial<ReportFormMessages['result']>> = {
+  sk: {
+    successTitle: 'Toto hlásenie sme už prijali',
+    localTestBadge: 'PRIJATÉ',
+    alreadyRecordedMessage: 'Hlásenie už máme uložené z predchádzajúceho pokusu. Druhýkrát sme ho neodoslali.',
+    statusLocalTestReceived: 'prijaté skôr',
+    explanation: 'V našej histórii zostal iba čas, typ a poloha poruchy.',
+  },
+  en: {
+    successTitle: 'We already have this report',
+    localTestBadge: 'RECEIVED',
+    alreadyRecordedMessage: 'The report is already stored from your earlier attempt. We did not send it a second time.',
+    statusLocalTestReceived: 'received earlier',
+    explanation: 'Our history keeps only the time, type and location of the fault.',
+  },
+};
+
+export function getForwardedResultMessages(locale: ReportFormLocale, outcome: 'sent' | 'repeat'): ReportFormMessages['result'] {
+  const { result } = getReportFormMessages(locale, true);
+  return outcome === 'repeat' ? { ...result, ...REPEATED[locale] } : result;
+}
+
+export function getReportFormMessages(locale: ReportFormLocale, forwarding = false): ReportFormMessages {
+  const messages = getStoredOnlyMessages(locale);
+  if (!forwarding) return messages;
+  return {
+    ...messages,
+    form: { ...messages.form, ...FORWARDING[locale].form },
+    result: { ...messages.result, ...FORWARDING[locale].result },
+  };
+}
+
+function getStoredOnlyMessages(locale: ReportFormLocale): ReportFormMessages {
   const messages = MESSAGES[locale];
   if (import.meta.env.VITE_REPORT_SUBMISSION_MODE !== 'local-persistence') return messages;
 

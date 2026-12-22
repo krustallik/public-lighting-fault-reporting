@@ -6,16 +6,17 @@ import { afterEach } from 'vitest';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 
-const { getDashboardOverview, getEmailVerificationSetting } = vi.hoisted(() => ({
-  getDashboardOverview: vi.fn(), getEmailVerificationSetting: vi.fn(),
+const { getDashboardOverview, getEmailVerificationSetting, getAusemioForwardingSetting } = vi.hoisted(() => ({
+  getDashboardOverview: vi.fn(), getEmailVerificationSetting: vi.fn(), getAusemioForwardingSetting: vi.fn(),
 }));
-vi.mock('@admin/services/adminApi', () => ({ adminApi: { getDashboardOverview, getEmailVerificationSetting } }));
+vi.mock('@admin/services/adminApi', () => ({ adminApi: { getDashboardOverview, getEmailVerificationSetting, getAusemioForwardingSetting } }));
 
 afterEach(cleanup);
 
 beforeEach(() => {
   getDashboardOverview.mockResolvedValue({ inventoryTotal: 255, reports24h: 2, reports7d: 6, reports30d: 12, recent: [] });
   getEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: true });
+  getAusemioForwardingSetting.mockResolvedValue({ enabled: false, allowed: false, target: 'https://city.test/public_issues' });
 });
 
 describe('AdminDashboardPage', () => {

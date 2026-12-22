@@ -51,6 +51,8 @@ export interface FaultHistoryRecordResult {
   authorized: boolean;
   /** True when this opaque client attempt already has an anonymous history receipt. */
   duplicate?: boolean;
+  /** `deliver` refused the report; nothing was recorded. */
+  undelivered?: boolean;
   id?: string;
   receiptId?: string;
   submittedAt?: string;
@@ -62,14 +64,14 @@ export interface FaultHistoryRecordResult {
 export interface FaultHistoryStore {
   recordSubmission(
     input: FaultHistorySubmissionInput,
-    authorize?: (client: PoolClient) => Promise<boolean>
+    authorize?: (client: PoolClient) => Promise<boolean>,
+    /** Hands a new report on before it is committed. On `false` nothing stays recorded, so a retry starts afresh. */
+    deliver?: (payload: OperatorReportPayload) => Promise<boolean>
   ): Promise<FaultHistoryRecordResult>;
   listHistory(input: { limit: number; offset: number }): Promise<{
     items: FaultHistoryAdminRow[];
     total: number;
   }>;
-  /** Removes a report that could not be forwarded, together with its retry receipt. */
-  discardSubmission?(historyId: string): Promise<void>;
 }
 
 export interface FaultHistoryAdminRow {
@@ -167,7 +169,8 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
 
   async recordSubmission(
     input: FaultHistorySubmissionInput,
-    authorize?: (client: PoolClient) => Promise<boolean>
+    authorize?: (client: PoolClient) => Promise<boolean>,
+    deliver?: (payload: OperatorReportPayload) => Promise<boolean>
   ): Promise<FaultHistoryRecordResult> {
     validateSubmission(input);
     // PostgreSQL UUID input is case-insensitive. Canonicalize before deriving
@@ -282,6 +285,11 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
           [attemptId, inserted.rows[0]?.id]
         );
       }
+      if (deliver && !await deliver(operatorPayload)) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
+        return { authorized: true, undelivered: true };
+      }
       await client.query('COMMIT');
       transactionOpen = false;
       return {
@@ -298,11 +306,6 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     } finally {
       client.release();
     }
-  }
-
-  async discardSubmission(historyId: string): Promise<void> {
-    // The retry receipt goes with it (ON DELETE CASCADE).
-    await this.pool.query('DELETE FROM fault_report_history WHERE id = $1', [historyId]);
   }
 
   async cleanupExpiredSubmissionAttempts(limit = 500): Promise<number> {

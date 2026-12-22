@@ -155,6 +155,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       success: true,
       status: 'local_test_received',
       duplicate: false,
+      forwarded: false,
       filesReceived: 1,
       receiptId: submissionAttemptId,
     });
@@ -175,6 +176,7 @@ describe.skipIf(!enabled)('public and admin HTTP API with disposable PostgreSQL'
       success: true,
       status: 'local_test_received',
       duplicate: true,
+      forwarded: false,
       filesReceived: 1,
       receiptId: submissionAttemptId,
     });

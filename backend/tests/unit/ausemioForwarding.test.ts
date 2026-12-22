@@ -71,8 +71,8 @@ describe('the forwarding setting', () => {
     }
     expect(audit).not.toHaveBeenCalled();
 
-    expect((await (await put({ enabled: true, confirmation: 'ODOSLAT' })).json()).data.enabled).toBe(true);
-    expect((await (await put({ enabled: false })).json()).data.enabled).toBe(false);
+    expect((await (await put({ enabled: true, confirmation: 'ODOSLAT' })).json() as { data: { enabled: boolean } }).data.enabled).toBe(true);
+    expect((await (await put({ enabled: false })).json() as { data: { enabled: boolean } }).data.enabled).toBe(false);
     expect(audit.mock.calls.map((call) => (call as unknown[]).slice(0, 2))).toEqual([
       [7, 'ausemio_forwarding_enabled'], [7, 'ausemio_forwarding_disabled'],
     ]);
@@ -82,7 +82,7 @@ describe('the forwarding setting', () => {
     const { put } = await startAdmin(false);
     const response = await put({ enabled: true, confirmation: 'ODOSLAT' });
     expect(response.status).toBe(409);
-    expect((await response.json()).message).toContain('AUSEMIO_LIVE_CONFIRM');
+    expect((await response.json() as { message: string }).message).toContain('AUSEMIO_LIVE_CONFIRM');
   });
 });
 
@@ -91,11 +91,11 @@ describe('submitting a report while forwarding', () => {
 
   function history() {
     const store = {
-      recordSubmission: vi.fn(async () => ({
-        authorized: true, id: '31', automaticNotes: [],
-        operatorPayload: { serviceCode: 2 as const, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.74, longitude: 21.26 }, additionalInfo: '' },
-      })),
-      discardSubmission: vi.fn(async () => undefined),
+      recordSubmission: vi.fn<FaultHistoryStore['recordSubmission']>(async (_input, _authorize, deliver) => {
+        const operatorPayload = { serviceCode: 2 as const, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.74, longitude: 21.26 }, additionalInfo: '' };
+        if (deliver && !await deliver(operatorPayload)) return { authorized: true, undelivered: true };
+        return { authorized: true, id: '31', automaticNotes: [], operatorPayload };
+      }),
       listHistory: vi.fn(async () => ({ items: [], total: 0 })),
     };
     return store satisfies FaultHistoryStore;
@@ -131,24 +131,35 @@ describe('submitting a report while forwarding', () => {
     const { store, submit, send } = await start(true);
     const response = await send();
     expect(response.status).toBe(409);
-    expect((await response.json()).error.code).toBe('REPORT_FORWARDING_CONSENT_REQUIRED');
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('REPORT_FORWARDING_CONSENT_REQUIRED');
     expect(store.recordSubmission).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
   });
 
   it('forwards a consented report once', async () => {
-    const { store, submit, send } = await start(true);
+    const { submit, send } = await start(true);
     expect(await (await send('true')).json()).toMatchObject({ success: true, forwarded: true });
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(store.discardSubmission).not.toHaveBeenCalled();
   });
 
-  it('forgets a report the city did not take, so sending again really sends', async () => {
-    const { store, submit, send } = await start(true, false);
+  it('reports a refusal by the city as a failure', async () => {
+    const { send } = await start(true, false);
+    const response = await send('true');
+    expect(response.status).toBe(502);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('REPORT_FORWARDING_FAILED');
+  });
+
+  it('holds only a few database transactions open while the city is slow', async () => {
+    const { submit, send } = await start(true);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    submit.mockImplementation(async () => { await gate; return { ok: true, status: 201, dryRun: false }; });
+    const waiting = Array.from({ length: 4 }, () => send('true'));
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(4));
     expect((await send('true')).status).toBe(502);
-    expect(store.discardSubmission).toHaveBeenCalledWith('31');
-    await send('true');
-    expect(submit).toHaveBeenCalledTimes(2);
+    release();
+    expect((await Promise.all(waiting)).map((response) => response.status)).toEqual([200, 200, 200, 200]);
+    expect((await send('true')).status).toBe(200);
   });
 });
 

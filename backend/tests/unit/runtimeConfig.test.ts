@@ -107,17 +107,14 @@ describe('production runtime configuration boundary', () => {
       expect(createRuntimeConfig({ NODE_ENV: 'test' }).reportSubmissionMode).toBe('disabled');
     });
 
-    it('rejects live mode unless AUSEMIO_LIVE_CONFIRM is exactly SEND_REAL_REPORTS, in production and elsewhere', () => {
-      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live' }))).toThrow(/AUSEMIO_LIVE_CONFIRM/);
-      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'true' })))
-        .toThrow(/AUSEMIO_LIVE_CONFIRM/);
-      expect(() => createRuntimeConfig({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: 'ausemio-live' })).toThrow(/AUSEMIO_LIVE_CONFIRM/);
-
-      const live = createRuntimeConfig(productionEnv({
-        REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS',
-      }));
-      expect(live.reportSubmissionMode).toBe('ausemio-live');
-      expect(live.ausemioSubmit.liveConfirm).toBe('SEND_REAL_REPORTS');
+    it('has no live mode, and permits the admin switch only with the exact confirmation', () => {
+      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live' }))).toThrow(/REPORT_SUBMISSION_MODE/);
+      const permission = (value?: string) => createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'local-persistence', AUSEMIO_LIVE_CONFIRM: value,
+      })).ausemioSubmit.liveConfirm;
+      expect(permission('SEND_REAL_REPORTS')).toBe('SEND_REAL_REPORTS');
+      expect(permission('true')).toBe('');
+      expect(permission()).toBe('');
     });
 
     it('only accepts an https submit URL, and a stray confirmation does not turn another mode live', () => {

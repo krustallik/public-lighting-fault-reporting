@@ -112,6 +112,13 @@ export interface EmailVerificationSetting {
   resendConfigured: boolean;
 }
 
+export interface AusemioForwardingSetting {
+  enabled: boolean;
+  /** The server itself permits real sending (`AUSEMIO_LIVE_CONFIRM`). Without it the switch cannot be turned on. */
+  allowed: boolean;
+  target: string;
+}
+
 export interface AdminActivityLog {
   id: number;
   action: string;

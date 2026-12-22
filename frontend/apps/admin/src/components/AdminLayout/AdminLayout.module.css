@@ -89,6 +89,16 @@
   outline-offset: 2px;
 }
 
+.liveBanner {
+  margin: 0 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-text);
+  background: color-mix(in srgb, #d97706 16%, var(--color-surface));
+  border: 1px solid #d97706;
+  border-radius: var(--radius);
+}
+.liveBanner a { color: inherit; font-weight: 650; }
+
 .content { min-width: 0; width: 100%; }
 
 @media (max-width: 75rem) {

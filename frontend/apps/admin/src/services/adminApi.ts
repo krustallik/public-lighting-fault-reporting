@@ -8,6 +8,7 @@ import type {
   ImportPreview,
   ImportBatchRowPage,
   IntegrationLog,
+  AusemioForwardingSetting,
   EmailVerificationSetting,
   PaginatedStreetLights,
   StreetLightsListParams,
@@ -265,6 +266,15 @@ export const adminApi = {
     adminRequest<EmailVerificationSetting>('/admin/settings/email-verification', {
       method: 'PUT',
       body: JSON.stringify({ enabled }),
+    }),
+
+  getAusemioForwardingSetting: () =>
+    adminRequest<AusemioForwardingSetting>('/admin/settings/ausemio-forwarding'),
+
+  setAusemioForwardingSetting: (enabled: boolean, confirmation?: string) =>
+    adminRequest<AusemioForwardingSetting>('/admin/settings/ausemio-forwarding', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled, ...(confirmation === undefined ? {} : { confirmation }) }),
     }),
 
   getActivityLogs: (params: { page?: number; limit?: number } = {}) =>

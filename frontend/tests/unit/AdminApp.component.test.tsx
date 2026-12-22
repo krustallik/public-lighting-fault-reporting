@@ -15,6 +15,7 @@ const { api } = vi.hoisted(() => ({
     importPreview: vi.fn(), getImportPreviewRows: vi.fn(), importConfirm: vi.fn(),
     getImportStatus: vi.fn(), getImportRows: vi.fn(),
     getEmailVerificationSetting: vi.fn(), setEmailVerificationSetting: vi.fn(),
+    getAusemioForwardingSetting: vi.fn(async () => ({ enabled: false, allowed: false, target: '' })), setAusemioForwardingSetting: vi.fn(),
     getInventoryAuditLogs: vi.fn(),
     getActivityLogs: vi.fn(), getImportBatches: vi.fn(), getIntegrationLogs: vi.fn(), getFaultReportHistory: vi.fn(), getDashboardOverview: vi.fn(),
   },

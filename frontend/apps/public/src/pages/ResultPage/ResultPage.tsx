@@ -1,13 +1,14 @@
 import { Link, useLocation } from 'react-router-dom';
 import type { ReportResultState } from '@/types/reportResult';
 import { useReportFormLocale } from '@/context/ReportFormLocaleContext';
+import { getForwardedResultMessages } from '@/i18n/reportFormMessages';
 import styles from './ResultPage.module.css';
 
 export function ResultPage() {
   const location = useLocation();
   const state = (location.state as ReportResultState | null) ?? null;
-  const { messages } = useReportFormLocale();
-  const t = messages.result;
+  const { locale, messages } = useReportFormLocale();
+  const t = state?.forwarded ? getForwardedResultMessages(locale, state.forwarded) : messages.result;
 
   if (!state) {
     return (

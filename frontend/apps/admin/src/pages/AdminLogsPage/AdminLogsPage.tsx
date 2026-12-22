@@ -16,6 +16,7 @@ const tabs: Array<{ key: LogTab; label: string }> = [
 const PAGE_SIZE = 25;
 const activityLabels: Record<string, string> = {
   login: 'Prihlásenie', logout: 'Odhlásenie', admin_created: 'Vytvorenie administrátorského účtu',
+  ausemio_forwarding_enabled: 'Zapnutie odosielania do AUSEMIO', ausemio_forwarding_disabled: 'Vypnutie odosielania do AUSEMIO',
 };
 const inventoryActionLabels: Record<string, string> = { create: 'Vytvorenie bodu', update: 'Úprava bodu', delete: 'Odstránenie bodu' };
 const importStatusLabels: Record<string, string> = {
