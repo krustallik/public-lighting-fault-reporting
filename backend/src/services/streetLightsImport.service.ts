@@ -1,10 +1,9 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../db/pool.js';
-import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
 import { parseCsvRecords } from './csvRecords.js';
-import { isGisplanCsv, parseGisplanImportRows } from './gisplanImport.js';
+import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, readImportSource } from './importSource/readImportSource.js';
 
 export { parseCsvRecords };
 
@@ -21,6 +20,10 @@ export interface ParsedImportRow {
   errorCode?: string;
   message?: string;
   duplicateOf?: number;
+  /** Left out on purpose (a placeholder row), not a failure. */
+  skip?: boolean;
+  /** Importable, but worth a look. */
+  warning?: string;
 }
 
 export interface ImportRowResult {
@@ -52,8 +55,7 @@ const IMPORT_PREVIEW_SORT_COLUMNS: Record<ImportPreviewSortBy, string> = {
 };
 
 const ALLOWED_FIELDS = ['inventory_number', 'latitude', 'longitude'] as const;
-export const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
-export const MAX_IMPORT_ROWS = 50_000;
+export { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS };
 
 async function cleanupExpiredPreviews(): Promise<void> {
   await pool.query("DELETE FROM import_batches WHERE status = 'preview' AND preview_expires_at <= NOW()");
@@ -63,96 +65,9 @@ function safeFilename(filename: string): string {
   return path.basename(filename.replace(/\\/g, '/')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255) || 'import';
 }
 
-function firstOwn(record: Record<string, unknown>, keys: string[]): { found: boolean; value?: unknown } {
-  const key = keys.find((candidate) => Object.prototype.hasOwnProperty.call(record, candidate));
-  return key === undefined ? { found: false } : { found: true, value: record[key] };
-}
-
-function parseNumber(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
-  return undefined;
-}
-
-function parseRecord(raw: unknown, rowIndex: number, coordinates?: unknown): ParsedImportRow {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { rowIndex, inventoryNumber: '', payload: null, errorCode: 'invalid_row', message: 'Riadok musí byť objekt' };
-  }
-  const record = raw as Record<string, unknown>;
-  const identityField = firstOwn(record, ['inventory_number', 'inventoryNumber']);
-  const rawIdentity = typeof identityField.value === 'string' ? identityField.value : '';
-  const inventoryNumber = canonicalizeInventoryNumber(rawIdentity);
-  if (!inventoryNumber) return { rowIndex, inventoryNumber: '', payload: null, errorCode: 'missing_inventory_number', message: 'Chýba číslo stožiara' };
-
-  const geo = Array.isArray(coordinates) ? coordinates : undefined;
-  const longitudeField = geo ? { found: true, value: geo[0] } : firstOwn(record, ['longitude', 'lon', 'lng']);
-  const latitudeField = geo ? { found: true, value: geo[1] } : firstOwn(record, ['latitude', 'lat']);
-  const longitude = parseNumber(longitudeField.value);
-  const latitude = parseNumber(latitudeField.value);
-  if (!longitudeField.found || !latitudeField.found || latitude === undefined || longitude === undefined) {
-    return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_coordinates', message: 'Chýba platná zemepisná šírka alebo dĺžka' };
-  }
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-    return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_coordinates', message: 'Súradnice sú mimo platného rozsahu' };
-  }
-
-  const payload: ImportPayload = { inventory_number: inventoryNumber, latitude, longitude };
-  return { rowIndex, inventoryNumber, payload };
-}
-
-function parseCsv(text: string): ParsedImportRow[] {
-  const records = parseCsvRecords(text.replace(/^\uFEFF/, ''));
-  if (records.length < 2) throw new AppError(400, 'Súbor neobsahuje žiadne dátové riadky');
-  if (records.length - 1 > MAX_IMPORT_ROWS) throw new AppError(413, `Súbor presahuje limit ${MAX_IMPORT_ROWS} riadkov`);
-  const headers = records[0].map((cell) => cell.trim());
-  if (new Set(headers).size !== headers.length) throw new AppError(400, 'Hlavička CSV obsahuje duplicitné stĺpce');
-  const findHeader = (aliases: string[]) => headers.findIndex((header) => aliases.includes(header));
-  const identity = findHeader(['inventory_number', 'inventoryNumber']);
-  const latitude = findHeader(['latitude', 'lat']);
-  const longitude = findHeader(['longitude', 'lon', 'lng']);
-  if (identity < 0 || latitude < 0 || longitude < 0) throw new AppError(400, 'CSV musí obsahovať stĺpce s číslom stožiara (inventory_number), zemepisnou šírkou (latitude) a dĺžkou (longitude)');
-  const rows: ParsedImportRow[] = [];
-  for (let rowIdx = 1; rowIdx < records.length; rowIdx += 1) {
-    const values = records[rowIdx];
-    if (values.length !== headers.length) {
-      rows.push({ rowIndex: rowIdx, inventoryNumber: '', payload: null, errorCode: 'malformed_record', message: 'Riadok má iný počet stĺpcov než hlavička' });
-      continue;
-    }
-    const obj: Record<string, unknown> = {};
-    headers.forEach((header, index) => { obj[header] = values[index]; });
-    rows.push(parseRecord(obj, rowIdx));
-  }
-  return rows;
-}
-
+/** The rows of an uploaded file; see `readImportSource` for what was detected in it. */
 export function parseImportSource(buffer: Buffer, mimetype: string, originalname: string): ParsedImportRow[] {
-  if (buffer.byteLength > MAX_IMPORT_FILE_BYTES) throw new AppError(413, 'Súbor presahuje limit 16 MiB');
-  const text = buffer.toString('utf8');
-  if (!text.trim()) throw new AppError(400, 'Súbor je prázdny');
-  const name = originalname.toLowerCase();
-  const isJson = mimetype.includes('json') || name.endsWith('.json') || name.endsWith('.geojson');
-  if (!isJson) return isGisplanCsv(text) ? parseGisplanImportRows(text) : parseCsv(text);
-  let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { throw new AppError(400, 'Súbor nie je platný JSON'); }
-  if (Array.isArray(parsed)) {
-    if (parsed.length > MAX_IMPORT_ROWS) throw new AppError(413, `Súbor presahuje limit ${MAX_IMPORT_ROWS} riadkov`);
-    return parsed.map((item, index) => parseRecord(item, index + 1));
-  }
-  if (parsed && typeof parsed === 'object' && 'features' in parsed) {
-    const features = (parsed as { features?: unknown }).features;
-    if (!Array.isArray(features)) throw new AppError(400, 'GeoJSON FeatureCollection musí obsahovať pole features');
-    if (features.length > MAX_IMPORT_ROWS) throw new AppError(413, `Súbor presahuje limit ${MAX_IMPORT_ROWS} riadkov`);
-    return features.map((item, index) => {
-      if (!item || typeof item !== 'object') return parseRecord(null, index + 1);
-      const feature = item as { properties?: unknown; geometry?: { type?: unknown; coordinates?: unknown } | null };
-      if (!feature.geometry || feature.geometry.type !== 'Point' || !Array.isArray(feature.geometry.coordinates)) {
-        return { rowIndex: index + 1, inventoryNumber: '', payload: null, errorCode: 'invalid_geometry', message: 'Prvok GeoJSON musí obsahovať geometriu typu Point' };
-      }
-      return parseRecord(feature.properties, index + 1, feature.geometry.coordinates);
-    });
-  }
-  if (parsed && typeof parsed === 'object') return [parseRecord(parsed, 1)];
-  throw new AppError(400, 'Nepodporovaná štruktúra JSON súboru');
+  return readImportSource(buffer, originalname, undefined, mimetype).rows;
 }
 
 /** Backward-named export retained for focused parser callers; now returns all source rows with errors. */

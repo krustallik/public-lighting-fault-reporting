@@ -40,5 +40,7 @@ export function errorHandler(
   res.status(status).json({
     success: false,
     message,
+    ...(err instanceof AppError && err.status < 500 && err.code ? { code: err.code } : {}),
+    ...(err instanceof AppError && err.status < 500 && err.details !== undefined ? { details: err.details } : {}),
   });
 }

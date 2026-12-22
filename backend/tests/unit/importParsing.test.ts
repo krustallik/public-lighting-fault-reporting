@@ -93,13 +93,14 @@ describe('import source parser', () => {
       expect(rows[0].payload).toEqual({ inventory_number: '20557', latitude: 48.7431, longitude: 21.2678 });
     });
 
-    it('turns placeholder ids and bad coordinates into row errors with Slovak messages', () => {
+    it('skips placeholder ids and explains bad coordinates in Slovak', () => {
       const rows = parseImportBuffer(
         gisplan('1;ID;x;0;48,7;21,2', '2;20558;x;0;abc;21,2', '3;20559;x;0;48,8;21,3'), 'text/csv', 'pasport.csv'
       );
       expect(rows.map((row) => row.errorCode)).toEqual(['placeholder_id', 'invalid_coordinates', undefined]);
       expect(rows[0].message).toMatch(/Zástupné/);
-      expect(rows[1].message).toMatch(/Neplatné súradnice/);
+      expect(rows[0].skip).toBe(true);
+      expect(rows[1].message).toBe('Neplatná zemepisná šírka „abc“');
       expect(rows[2].payload).toEqual({ inventory_number: '20559', latitude: 48.8, longitude: 21.3 });
     });
 
@@ -111,6 +112,6 @@ describe('import source parser', () => {
 
   it('reports a CSV without the required columns in Slovak', () => {
     expect(() => parseImportBuffer(Buffer.from('a,b\n1,2\n'), 'text/csv', 'x.csv'))
-      .toThrow(/CSV musí obsahovať stĺpce/);
+      .toThrow(/nepodarilo rozpoznať/);
   });
 });
