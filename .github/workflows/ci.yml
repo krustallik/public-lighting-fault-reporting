@@ -19,6 +19,26 @@ env:
   NODE_VERSION: '24.24.0'
 
 jobs:
+  # Style, unused code, files that grew too large, and secrets.
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      # The checks follow the types and the imports into the packages of both applications.
+      - run: npm ci --prefix backend --ignore-scripts
+      - run: npm ci --prefix frontend --ignore-scripts
+      - run: npm run check
+      - run: scripts/quality/find-secrets.sh
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -117,7 +137,7 @@ jobs:
 
   deploy:
     if: github.event_name == 'push' && vars.DEPLOY_HOST != ''
-    needs: [frontend, backend, browser, release]
+    needs: [quality, frontend, backend, browser, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production
