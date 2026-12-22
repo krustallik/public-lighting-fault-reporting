@@ -114,20 +114,3 @@ export function createServiceAreaClassifier(boundary: unknown): (point: unknown)
 }
 
 export const kosiceServiceAreaClassifier = loadServiceAreaArtifact();
-
-function loadRepresentativePoint(): readonly [number, number] | undefined {
-  try {
-    const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as ServiceAreaArtifactManifest;
-    const point = manifest.output?.representativePoint;
-    if (Array.isArray(point) && point.length === 2 && point.every((value) => typeof value === 'number' && Number.isFinite(value))) {
-      return [point[0], point[1]];
-    }
-  } catch { /* unavailable manifests fail closed at the address-service boundary */ }
-  return undefined;
-}
-
-export const KOSICE_REPRESENTATIVE_POINT = loadRepresentativePoint();
-
-export function classifyServiceAreaPoint(point: unknown, boundary: unknown): ServiceAreaClassification {
-  return createServiceAreaClassifier(boundary)(point);
-}

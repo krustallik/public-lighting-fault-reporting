@@ -87,9 +87,6 @@ export function parseImportSource(buffer: Buffer, mimetype: string, originalname
   return readImportSource(buffer, originalname, undefined, mimetype).rows;
 }
 
-/** Backward-named export retained for focused parser callers; now returns all source rows with errors. */
-export const parseImportBuffer = parseImportSource;
-
 export async function buildImportPreview(
   adminId: number,
   filename: string,
