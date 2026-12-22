@@ -43,9 +43,9 @@ export function AdminDashboardPage() {
           <div className={pageStyles.metrics} aria-label="Súhrnné údaje">
             {([
               ['Svetelné body', overview.inventoryTotal, 'street-lights'],
-              ['Hlásenia za 24 hodín', overview.reports24h, 'reports'],
-              ['Hlásenia za 7 dní', overview.reports7d, 'reports'],
-              ['Hlásenia za 30 dní', overview.reports30d, 'reports'],
+              ['Hlásenia za 24 hodín', overview.reports24h, 'reports?period=24h'],
+              ['Hlásenia za 7 dní', overview.reports7d, 'reports?period=7d'],
+              ['Hlásenia za 30 dní', overview.reports30d, 'reports?period=30d'],
             ] as const).map(([label, value, target]) => (
               <Link key={label} to={adminPath(target)} className={pageStyles.metric}>
                 <span className={pageStyles.metricLabel}>{label}</span>

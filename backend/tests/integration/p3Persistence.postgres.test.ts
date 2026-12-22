@@ -297,6 +297,12 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     expect(mixedBatch).toMatchObject({ status: 'completed', total_rows: 2, successful_rows: 1, created_rows: 1, skipped_rows: 1, failed_rows: 0 });
     const mixedOutcomes = await listImportBatchRows(mixedConfirmed.batchId, undefined, 10, 0);
     expect(mixedOutcomes.items.map((row) => row.outcome).sort()).toEqual(['created', 'skipped']);
+    const linesOnPage = async (page: number, outcome?: string) =>
+      (await listImportBatchRows(mixedConfirmed.batchId, outcome, 1, 0, page)).items.map((row) => row.source_row_number);
+    const lines = mixedOutcomes.items.map((row) => row.source_row_number);
+    expect([await linesOnPage(1), await linesOnPage(2), await linesOnPage(3)]).toEqual([[lines[0]], [lines[1]], []]);
+    const createdLine = mixedOutcomes.items.find((row) => row.outcome === 'created')!.source_row_number;
+    expect([await linesOnPage(1, 'created'), await linesOnPage(2, 'created')]).toEqual([[createdLine], []]);
     const mixedKept = await coordinatesOf(mixedExistingId);
     expect([mixedKept.longitude, mixedKept.latitude]).toEqual([21.25, 48.75]);
     const mixedCreated = await pool.query<{ longitude: number; latitude: number }>(

@@ -85,6 +85,12 @@ describe('AdminFaultReportsPage', () => {
     expect(await screen.findByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeTruthy();
   });
 
+  it.each(['24h', '7d', '30d'])('opens with the period %s from the address', async (period) => {
+    renderReports(`/panel-svietidla/reports?period=${period}`);
+    expect((await screen.findByRole('combobox', { name: 'Obdobie' }) as HTMLSelectElement).value).toBe(period);
+    expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period }));
+  });
+
   it('says it is loading, then why the lamps did not load, and loads them on another try', async () => {
     let refuse!: (cause: Error) => void;
     listStreetLights.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
