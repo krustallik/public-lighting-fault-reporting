@@ -41,7 +41,8 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
     const top = document.querySelector<HTMLElement>('[data-testid="map-controls-top"]');
     const bottom = document.querySelector<HTMLElement>('[data-testid="map-controls-bottom"]');
     const attribution = document.querySelector<HTMLElement>('.leaflet-control-attribution');
-    if (!wrapper || !map || !top || !bottom || !attribution) return null;
+    const zoom = document.querySelector<HTMLElement>('.leaflet-control-zoom');
+    if (!wrapper || !map || !top || !bottom || !attribution || !zoom) return null;
     const rect = (element: HTMLElement) => {
       const box = element.getBoundingClientRect();
       return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
@@ -60,6 +61,9 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
       viewportWidth: document.documentElement.clientWidth,
       topBottomOverlap: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
       bottomCoversAttribution: b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top,
+      topCoversZoom: a.left < rect(zoom).right,
+      // A button narrower than its text stays inside the page while the text runs over its edge.
+      cutOffButtons: [...top.querySelectorAll('button')].filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent),
       bottomCenterOffset: Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2),
     };
   });
@@ -70,6 +74,9 @@ async function assertMapLayout(page: Page, viewportWidth: number) {
   expect(result!.map.width).toBe(viewportWidth);
   expect(result!.map.height).toBeGreaterThanOrEqual(700);
   expect(result!.documentWidth).toBeLessThanOrEqual(result!.viewportWidth);
+  expect(result!.top.right).toBeLessThanOrEqual(viewportWidth);
+  expect(result!.topCoversZoom).toBe(false);
+  expect(result!.cutOffButtons).toEqual([]);
   expect(result!.topBottomOverlap).toBe(false);
   expect(result!.bottomCoversAttribution).toBe(false);
   expect(result!.bottomCenterOffset).toBeLessThanOrEqual(1);
@@ -128,6 +135,9 @@ test('mobile map controls fit at 390×844 and 320×700 in both themes without co
   await expect(page.getByRole('region', { name: 'Map of Košice and recorded street lights' })).toBeVisible();
   await expect(page.getByText('Select a street light on the map to report its fault.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+  await assertMapLayout(page, 320);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await assertMapLayout(page, 360);
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
