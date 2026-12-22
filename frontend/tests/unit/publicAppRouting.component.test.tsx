@@ -38,9 +38,9 @@ describe('public app routing', () => {
 
   it('tells the browser the language and the title of the page', async () => {
     render(<MemoryRouter initialEntries={['/map']}><PublicApp /></MemoryRouter>);
-    expect([document.documentElement.lang, document.title]).toEqual(['sk', 'Oznamovanie porúch verejného osvetlenia']);
+    expect([document.documentElement.lang, document.title]).toEqual(['sk', 'Nahlásiť poruchu verejného osvetlenia – Košice']);
     await userEvent.click(screen.getByRole('button', { name: 'EN' }));
-    expect([document.documentElement.lang, document.title]).toEqual(['en', 'Public lighting fault reporting']);
+    expect([document.documentElement.lang, document.title]).toEqual(['en', 'Report a broken street light – Košice']);
   });
 
   it('keeps form and result pages inside the shared main layout', () => {

@@ -45,6 +45,17 @@ expect 401 "$ADMIN_HOST" /api/admin/street-lights
 expect 403 "$ADMIN_HOST" /api/light-points
 expect 404 unknown.example /
 
+echo "Search engines get full addresses of the public pages and stay out of the admin."
+page() { compose exec -T web curl -s -i -H "Host: $1" "http://$name-web:8080$2"; }
+for path in / /ako-nahlasit-poruchu; do
+  page "$PUBLIC_HOST" "$path" | grep -q "rel=\"canonical\" href=\"https://$PUBLIC_HOST$path\""
+  page "$PUBLIC_HOST" /sitemap.xml | grep -q "<loc>https://$PUBLIC_HOST$path</loc>"
+done
+page "$PUBLIC_HOST" /robots.txt | grep -q "Sitemap: https://$PUBLIC_HOST/sitemap.xml"
+if page "$PUBLIC_HOST" / | grep -qi '^X-Robots-Tag'; then exit 1; fi
+page "$PUBLIC_HOST" '/report?step=1' | grep -qi '^X-Robots-Tag: noindex'
+page "$ADMIN_HOST" /login | grep -qi '^X-Robots-Tag: noindex'
+
 echo "A deleted lamp comes back from the copy made before an update."
 sql() { compose exec -T db psql -v ON_ERROR_STOP=1 -qAt -U postgres -d "$DB_NAME" -c "$1"; }
 sql "INSERT INTO light_points (inventory_number, geom) VALUES ('SMOKE-1', ST_SetSRID(ST_MakePoint(21.26, 48.72), 4326))"

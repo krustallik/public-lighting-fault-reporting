@@ -29,7 +29,7 @@ function useLightPoints() {
 
 export function LightPointsMap() {
   const [theme, setTheme] = usePrefersColorScheme();
-  const { locale, messages: { map: messages, form } } = useReportFormLocale();
+  const { locale, messages: { page, map: messages, form } } = useReportFormLocale();
   const navigate = useNavigate();
   const { state: navigationState } = useLocation();
   const { points, failed: pointsFailed } = useLightPoints();
@@ -53,7 +53,7 @@ export function LightPointsMap() {
 
   return (
     <main className={styles.wrapper} data-theme={theme} data-darken-tiles={tiles.darkened}>
-      <h1 className={styles.srOnly}>{messages.regionLabel}</h1>
+      <h1 className={styles.srOnly}>{page.title}</h1>
       <div className={styles.mapRegion} role="region" aria-label={messages.regionLabel} tabIndex={-1}>
         <MapRenderBoundary onFailure={() => setMapFailed(true)}>
           <LeafletMap
@@ -82,7 +82,7 @@ export function LightPointsMap() {
 
       {!mapUnavailable && (
         <div className={styles.bottomControls} data-testid="map-controls-bottom">
-          <p className={styles.mapHint}>{messages.hint}</p>
+          <p className={styles.mapHint}>{messages.hint} <a href="/ako-nahlasit-poruchu">{messages.guideLink}</a></p>
         </div>
       )}
 

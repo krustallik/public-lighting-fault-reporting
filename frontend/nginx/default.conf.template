@@ -11,9 +11,10 @@ map "${ACCESS_KEY}|$cookie_access|$uri" $closed {
   "~^([^|]+)\|[^|]*\|/vstup/\1$" 0;
 }
 
-# Search engines have nothing to look for in the admin.
-map $host $robots {
-  ${ADMIN_HOST} noindex;
+# Search engines have nothing to look for in the admin and in a half-filled form.
+map $host$request_uri $robots {
+  "~^${ADMIN_HOST}/" noindex;
+  "~^[^/]+/(report|result)([?]|$)" noindex;
 }
 
 server {
@@ -27,6 +28,10 @@ server {
   listen 8080;
   server_name ${PUBLIC_HOST};
   root /usr/share/nginx/public;
+  # Search engines and social networks need full addresses; the files do not know their own.
+  sub_filter https://site.invalid https://$host;
+  sub_filter_once off;
+  sub_filter_types text/plain text/xml;
   include /etc/nginx/snippets/site.conf;
   include /etc/nginx/conf.d/access.inc;
 }

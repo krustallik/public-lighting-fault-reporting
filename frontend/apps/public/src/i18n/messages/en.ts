@@ -7,7 +7,7 @@ import type { ReportFormMessages } from './types';
 
 export const en: ReportFormMessages = {
   page: {
-    title: 'Public lighting fault reporting',
+    title: 'Report a broken street light – Košice',
     notFoundTitle: 'Page not found',
     notFoundHint: 'Check the address or continue to the map.',
   },
@@ -117,6 +117,7 @@ export const en: ReportFormMessages = {
   map: {
     regionLabel: 'Map of Košice and recorded street lights',
     hint: 'Select a street light on the map to report its fault.',
+    guideLink: 'How it works (in Slovak)',
     languageControlLabel: 'Interface language',
     slovakLanguageLabel: 'SK – Slovak',
     englishLanguageLabel: 'EN – English',

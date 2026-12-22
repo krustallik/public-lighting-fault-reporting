@@ -100,6 +100,7 @@ export interface ReportFormMessages {
   map: {
     regionLabel: string;
     hint: string;
+    guideLink: string;
     languageControlLabel: string;
     slovakLanguageLabel: string;
     englishLanguageLabel: string;

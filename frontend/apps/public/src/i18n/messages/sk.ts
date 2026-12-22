@@ -7,7 +7,7 @@ import type { ReportFormMessages } from './types';
 
 export const sk: ReportFormMessages = {
   page: {
-    title: 'Oznamovanie porúch verejného osvetlenia',
+    title: 'Nahlásiť poruchu verejného osvetlenia – Košice',
     notFoundTitle: 'Stránka neexistuje',
     notFoundHint: 'Skontrolujte adresu alebo pokračujte na mapu.',
   },
@@ -117,6 +117,7 @@ export const sk: ReportFormMessages = {
   map: {
     regionLabel: 'Mapa Košíc a evidovaných svetelných bodov',
     hint: 'Vyberte svetelný bod na mape a nahláste jeho poruchu.',
+    guideLink: 'Ako na to',
     languageControlLabel: 'Jazyk rozhrania',
     slovakLanguageLabel: 'SK – Slovenčina',
     englishLanguageLabel: 'EN – Angličtina',
