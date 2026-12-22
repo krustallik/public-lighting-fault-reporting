@@ -172,7 +172,9 @@ suite('email verification PostgreSQL persistence and concurrency', () => {
     expect(await store.verifyChallenge(verifyInput(challenge, email, code))).toEqual({ status: 'invalid', attemptsRemaining: 4 });
     const verified = await store.verifyChallenge(verifyInput(challenge, email, newCode));
     expect(verified.status).toBe('verified');
-    expect('expiresInSeconds' in verified ? verified.expiresInSeconds : 0).toBeGreaterThan(EMAIL_OTP_TTL_SECONDS - 30);
+    const secondsLeft = 'expiresInSeconds' in verified ? verified.expiresInSeconds : 0;
+    expect(secondsLeft).toBeGreaterThan(EMAIL_OTP_TTL_SECONDS - 30);
+    expect(secondsLeft).toBeLessThanOrEqual(EMAIL_OTP_TTL_SECONDS);
   });
 
   it('gives a new code ten minutes, by the database clock', async () => {

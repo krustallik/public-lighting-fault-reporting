@@ -138,7 +138,6 @@ export async function buildImportPreview(
     );
     for (const row of rows) existing.set(row.inventory_number, { id: row.id, latitude: row.latitude, longitude: row.longitude });
   }
-  const summary = { toCreate: 0, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 };
   const previewId = crypto.randomUUID();
   const safePage = Math.max(1, Math.trunc(page));
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
@@ -148,10 +147,10 @@ export async function buildImportPreview(
     const { rows: batchRows } = await client.query<{ id: number }>(
       `INSERT INTO import_batches
          (filename, uploaded_by_admin_id, uploaded_by_username_snapshot, total_rows, status, update_existing,
-          confirmation_key, preview_expires_at, skipped_rows, failed_rows)
-       VALUES ($1, $2, $3, $4, 'preview', FALSE, $5, NOW() + INTERVAL '15 minutes', $6, $7)
+          confirmation_key, preview_expires_at)
+       VALUES ($1, $2, $3, $4, 'preview', FALSE, $5, NOW() + INTERVAL '15 minutes')
        RETURNING id`,
-      [safeFilename(filename), adminId, uploaderUsername, parsedRows.length, previewId, summary.skipped, summary.errors]
+      [safeFilename(filename), adminId, uploaderUsername, parsedRows.length, previewId]
     );
     const batchId = batchRows[0].id;
     const insertChunkSize = 500;
@@ -175,21 +174,16 @@ export async function buildImportPreview(
           action = 'skip';
           code = row.skip ? row.errorCode ?? 'skipped' : 'duplicate_in_same_import';
           reason = row.skip ? row.message ?? null : `Duplicita riadku ${row.duplicateOf}`;
-          summary.skipped += 1;
         } else if (row.errorCode || !row.payload) {
           action = 'error'; code = row.errorCode ?? 'invalid_row'; reason = row.message ?? 'Neplatný riadok';
-          summary.errors += 1;
         } else if (existingLamp && samePosition(existingLamp, row.payload)) {
           action = 'unchanged'; existingIdValue = existingLamp.id;
           reason = 'Svetelný bod už existuje s rovnakými súradnicami';
-          summary.unchanged += 1;
         } else if (existingLamp) {
           action = 'update'; existingIdValue = existingLamp.id;
           reason = `Poloha sa líši o ${describeDistance(existingLamp, row.payload)}; prepíše sa iba pri zapnutej aktualizácii`;
-          summary.toUpdate += 1;
         } else {
           action = 'create';
-          summary.toCreate += 1;
         }
         if (row.warning && action !== 'skip' && action !== 'error') {
           reason = action === 'create' ? row.warning : `${reason}. ${row.warning}`;

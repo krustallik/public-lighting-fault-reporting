@@ -413,6 +413,18 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     expect(remaining.rows[0]).toEqual({ attempts: '0', history: '1' });
   });
 
+  it('records a report again when its retry receipt has expired', async () => {
+    const report = { submissionAttemptId: randomUUID(), lightPointId: pointIds[6] };
+    const first = await recordSubmission(report);
+    await pool.query(
+      `UPDATE report_submission_attempts SET created_at = created_at - interval '31 days', expires_at = expires_at - interval '31 days'
+        WHERE attempt_id = $1`, [report.submissionAttemptId]
+    );
+    const second = await recordSubmission(report);
+    expect(second.id).not.toBe(first.id);
+    expect((await recordSubmission(report)).id).toBe(second.id);
+  });
+
   it('rejects non-v4 or malformed attempt identifiers before opening a transaction', async () => {
     await expect(recordSubmission({
       submissionAttemptId: 'not-an-opaque-v4-id',

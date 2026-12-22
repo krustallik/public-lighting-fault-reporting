@@ -4,7 +4,7 @@ import { pool } from '../../src/db/pool.js';
 import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/importQueueWorker.service.js';
 import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
 import {
-  buildImportPreview, confirmImport, getImportBatch, listImportBatchRows, parseImportSource,
+  buildImportPreview, confirmImport, getImportBatch, getImportPreviewPage, listImportBatchRows, parseImportSource,
 } from '../../src/services/streetLightsImport.service.js';
 
 const enabled = process.env.P3_POSTGRES_INTEGRATION === 'true';
@@ -115,6 +115,40 @@ describe.skipIf(!enabled)('import results match what happened', () => {
       ['create', ''],
       ['error', 'Neplatná zemepisná šírka „abc“'],
     ]);
+  });
+
+  it('imports a file of 1,100 lamps completely, and pages and sorts its preview', async () => {
+    const names = Array.from({ length: 1100 }, (_, index) => `big-${String(index + 1).padStart(4, '0')}`);
+    const { previewId, ...first } = await previewCsv(...names.map((name) => line(name, 48.7, 21.3)));
+    expect(first).toMatchObject({
+      totalRows: 1100, summary: { toCreate: 1100, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
+      pagination: { page: 1, limit: 100, totalPages: 11 },
+    });
+    const numbers = async (...page: [number, number, 'inventoryNumber', 'asc' | 'desc']) =>
+      (await getImportPreviewPage(adminId, previewId, ...page)).results.map((row) => row.inventoryNumber.slice(prefix.length));
+    expect(await numbers(2, 2, 'inventoryNumber', 'asc')).toEqual(['big-0003', 'big-0004']);
+    expect(await numbers(1, 2, 'inventoryNumber', 'desc')).toEqual(['big-1100', 'big-1099']);
+    await expect(getImportPreviewPage(adminId + 1, previewId)).rejects.toMatchObject({ status: 404 });
+    await expect(confirmImport(adminId + 1, previewId, false)).rejects.toMatchObject({ status: 400 });
+
+    expect((await run(previewId, false)).batch).toMatchObject({ total_rows: 1100, created_rows: 1100, successful_rows: 1100 });
+    const stored = await pool.query<{ total: number }>(
+      "SELECT COUNT(*)::int AS total FROM light_points WHERE inventory_number LIKE $1", [`${prefix}big-%`]
+    );
+    expect(stored.rows[0].total).toBe(1100);
+  });
+
+  it('says how far a lamp would move, in metres or kilometres', async () => {
+    const moved = async (latitude: number, longitude: number) =>
+      (await previewCsv(line('same', latitude, longitude))).results[0].message?.match(/o (.*);/)?.[1];
+    expect(await moved(48.720005, 21.25)).toBe('menej ako 1 m');
+    expect(await moved(48.72, 21.251)).toBe('73 m');
+    expect(await moved(48.74, 21.25)).toBe('2,2 km');
+  });
+
+  it('shortens a long list of clashing rows', async () => {
+    const preview = await previewCsv(...[1, 2, 3, 4, 5, 6].map((step) => line('many', 48.71, 21.2 + step / 100)));
+    expect(preview.results[5].message).toContain('(riadky 1, 2, 3, 4, 5, …)');
   });
 
   it('shows the outside-Košice warning next to the row that will be imported', async () => {

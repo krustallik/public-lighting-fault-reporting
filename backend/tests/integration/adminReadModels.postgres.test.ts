@@ -63,6 +63,7 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
   afterAll(removeRows);
 
   it('counts reports of the last 24 hours, 7 and 30 days, and lists the newest eight first', async () => {
+    await report(lamp.old, '40 days');
     const before = await getAdminDashboardOverview();
     for (const age of ['1 hour', '23 hours 59 minutes']) await report(lamp.busy, age);
     for (const age of ['24 hours 1 minute', '6 days 23 hours']) await report(lamp.busy, age);
@@ -97,6 +98,7 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
       const second = await history.listHistory({ limit: 1, offset: 1 });
       expect(first.items).toEqual([expect.objectContaining({ light_point_id: 2_147_483_647, inventory_number: null, latitude: 48.6, longitude: 21.5 })]);
       expect(second.items).toEqual([expect.objectContaining({ light_point_id: lamp.quiet, inventory_number: `${tag}-quiet` })]);
+      expect((await getAdminDashboardOverview()).recent.slice(0, 2).map((row) => row.light_point_id)).toEqual([2_147_483_647, lamp.quiet]);
       const stored = await pool.query<{ total: number }>('SELECT COUNT(*)::int AS total FROM fault_report_history');
       expect(first.total).toBe(stored.rows[0].total);
     } finally {
@@ -115,11 +117,11 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
     expect(await counts('24h')).toEqual({ busy: 2, recent: 2, old: 1 });
     expect(await counts('7d')).toEqual({ busy: 4, recent: 2, old: 1 });
     expect(await counts('30d')).toEqual({ busy: 6, recent: 2, old: 1 });
-    expect(await counts('90d')).toEqual({ busy: 6, recent: 2, old: 2 });
-    expect(await counts('all')).toEqual({ busy: 6, recent: 2, old: 2 });
+    expect(await counts('90d')).toEqual({ busy: 6, recent: 2, old: 3 });
+    expect(await counts('all')).toEqual({ busy: 6, recent: 2, old: 3 });
 
     const ranked = await list({ sortBy: 'report_count', sortOrder: 'desc' });
-    expect(ranked.items.map((row) => row.id)).toEqual([lamp.busy, lamp.recent, lamp.old, lamp.quiet]);
+    expect(ranked.items.map((row) => row.id)).toEqual([lamp.busy, lamp.old, lamp.recent, lamp.quiet]);
     expect(ranked.items[3]).toMatchObject({ report_count: 0, last_report: null });
     const newest = await list({ sortBy: 'last_report', sortOrder: 'desc' });
     expect(newest.items.map((row) => row.id)).toEqual([lamp.old, lamp.busy, lamp.recent, lamp.quiet]);
@@ -153,13 +155,18 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
   });
 
   it('changes and deletes exactly the chosen lamp', async () => {
-    await updateLightPoint(lamp.quiet, { latitude: 48.75 }, adminId, `${tag}-admin`);
+    expect(await updateLightPoint(lamp.quiet, { latitude: 48.75 }, adminId, `${tag}-admin`))
+      .toMatchObject({ id: lamp.quiet, inventory_number: `${tag}-quiet`, latitude: '48.75' });
     const positions = async () => Object.fromEntries((await pool.query<{ id: number; y: number }>(
       'SELECT id, ST_Y(geom)::float8 AS y FROM light_points WHERE inventory_number LIKE $1', [`${tag}%`],
     )).rows.map((row) => [row.id, row.y]));
     expect(await positions()).toEqual({ [lamp.busy]: 48.7, [lamp.recent]: 48.7, [lamp.old]: 48.7, [lamp.quiet]: 48.75 });
     await deleteLightPoint(lamp.quiet, adminId, `${tag}-admin`);
     expect(await positions()).toEqual({ [lamp.busy]: 48.7, [lamp.recent]: 48.7, [lamp.old]: 48.7 });
+    const audit = await pool.query(
+      'SELECT action, entity_id_snapshot AS id FROM inventory_audit_events WHERE inventory_number_snapshot = $1 ORDER BY id', [`${tag}-quiet`],
+    );
+    expect(audit.rows).toEqual([{ action: 'update', id: lamp.quiet }, { action: 'delete', id: lamp.quiet }]);
   });
 
   it('shows manual inventory changes page by page, without the ones made by an import', async () => {
@@ -207,9 +214,11 @@ describe.skipIf(!enabled)('what the admin panel reads from PostgreSQL', () => {
     expect(rows[99].reference_code).toBe(`${tag}-2`);
   });
 
-  it('keeps the name of the administrator who did something', async () => {
+  it('keeps the name of the administrator who did something, even after the account is gone', async () => {
     await logAdminActivity(adminId, `${tag}-did`, 'light_point', lamp.busy, {});
     await logAdminActivity(null, `${tag}-system`, null, null, {});
+    await pool.query('DELETE FROM admins WHERE id = $1', [adminId]);
+    expect((await listAdminActivityLogs(1)).items).toHaveLength(1);
     const { items, total } = await listAdminActivityLogs(100);
     const names = Object.fromEntries(items.map((row) => [row.action, row.admin_username]));
     expect(names[`${tag}-did`]).toBe(`${tag}-admin`);

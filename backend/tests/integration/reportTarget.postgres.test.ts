@@ -18,6 +18,12 @@ describe.skipIf(!enabled)('PostgreSQL 16 report target integration', () => {
   });
 
   it('reads the lamp number and canonical coordinates from PostgreSQL, including a text ID with a comma', async () => {
+    // Another lamp stands first in the table, so picking just any row would show.
+    const other = await pool.query<{ id: number }>(
+      `INSERT INTO light_points (inventory_number, geom)
+       VALUES ($1, ST_SetSRID(ST_MakePoint(21.25, 48.72), 4326)) RETURNING id`, [`P2C-OTHER-${randomUUID()}`]
+    );
+    insertedIds.add(other.rows[0].id);
     const inventoryNumber = `SOL ${randomUUID().slice(0, 8)}, Aténska`;
     const inserted = await pool.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
