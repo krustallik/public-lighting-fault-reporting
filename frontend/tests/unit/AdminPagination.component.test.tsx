@@ -23,6 +23,13 @@ describe('AdminPagination', () => {
     expect(onPageChange.mock.calls).toEqual([[11], [1], [4], [6], [4]]);
   });
 
+  it.each([[1, ['1', '2']], [2, ['1', '2', '3']], [3, ['2', '3']], [9, ['2', '3']]])('offers only pages that exist around page %i of 3', (page, offered) => {
+    render(<AdminPagination page={page} totalPages={3} totalRecords={30} onPageChange={vi.fn()} />);
+    const numbers = screen.getAllByRole('button', { name: /^\d+$/ }) as HTMLButtonElement[];
+    expect(numbers.map((button) => button.textContent)).toEqual(offered);
+    expect(numbers.filter((button) => button.disabled).map((button) => button.textContent)).toEqual([String(Math.min(page, 3))]);
+  });
+
   it('disables unavailable navigation on the first and only page, including empty results', () => {
     const { rerender } = render(<AdminPagination page={1} totalPages={1} totalRecords={0} onPageChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Prvá strana' }).hasAttribute('disabled')).toBe(true);
