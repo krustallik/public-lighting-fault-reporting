@@ -21,7 +21,7 @@ df -h                                  # is the disk full?
 | Everything is healthy, the site does not open | The problem is in front: the reverse proxy, the certificate, or DNS |
 | Every page answers 404 | The site is closed by a secret link. `scripts/deploy/access-link.sh show` prints it, `off` opens the site |
 | It stopped after a release | [Return to the previous version](#return-to-the-previous-version) |
-| The disk is full | `docker system df`; `docker builder prune` removes old build data. Then lower `BACKUP_DAYS` |
+| The disk is full | `docker system df`; `docker builder prune` removes old build data. Then lower `BACKUP_DAYS`. Keep the files `lamps-….csv` |
 
 ## Return to the previous version
 
@@ -48,6 +48,15 @@ scripts/deploy/restore.sh daily-….dump
 
 Everything written after the copy disappears. The present state is copied first as `before-restore-…`, so a mistake can be undone
 in the same way. A copy is made every day and before every release, and kept for `BACKUP_DAYS` days.
+
+## Restore the lamps only
+
+A few seconds after any change of the lamps, the whole list is written to `/srv/lighting/backups` as `lamps-<time in UTC>.csv`: number,
+latitude, longitude. An import makes one file, when it is finished. These files are never deleted automatically, and an emptied
+list does not make a new one.
+
+To return deleted or moved lamps, download the file from the time before the mistake and import it in the administration, with
+updates allowed. Reports and accounts stay as they are. Lamps added after the copy stay too, because an import never deletes.
 
 ## A forgotten password
 

@@ -20,7 +20,7 @@ flowchart LR
     W[web: Nginx, both sites]
     B[backend: Express API]
     D[(db: PostgreSQL + PostGIS)]
-    K[backup: daily copies]
+    K[backup: daily copies, lamps after each change]
     W -->|/api| B
     B --> D
     K --> D

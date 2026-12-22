@@ -59,6 +59,8 @@ page "$ADMIN_HOST" /login | grep -qi '^X-Robots-Tag: noindex'
 echo "A deleted lamp comes back from the copy made before an update."
 sql() { compose exec -T db psql -v ON_ERROR_STOP=1 -qAt -U postgres -d "$DB_NAME" -c "$1"; }
 sql "INSERT INTO light_points (inventory_number, geom) VALUES ('SMOKE-1', ST_SetSRID(ST_MakePoint(21.26, 48.72), 4326))"
+backups() { compose run --rm -T --entrypoint sh backup -c "cd /backups && $1"; }
+backups "touch -d '2 years ago' daily-old.dump lamps-2020-01-01-000000.csv"
 copy="$(scripts/deploy/release.sh "$env_file" | sed -n 's/^Copy of the database: //p')"
 sql "DELETE FROM light_points"
 ENV_FILE="$env_file" scripts/deploy/restore.sh "$copy" < /dev/null
@@ -66,6 +68,16 @@ ENV_FILE="$env_file" scripts/deploy/restore.sh "$copy" < /dev/null
 expect 200 "$PUBLIC_HOST" /api/light-points
 copies="$(ENV_FILE="$env_file" scripts/deploy/restore.sh)"
 for reason in daily before-update before-restore; do grep -q " $reason-.*\.dump" <<< "$copies"; done
+
+echo "The lamps have a copy of their own: one for each change, and no age deletes it."
+[[ "$(backups 'ls daily-old.dump lamps-*.csv 2>/dev/null' | wc -l)" == 2 ]]
+[[ "$(backups 'tail -n +2 "$(ls lamps-*.csv | tail -n 1)"')" == SMOKE-1,48.72,21.26 ]]
+sql "UPDATE light_points SET geom = ST_SetSRID(ST_MakePoint(21.27, 48.73), 4326)"
+for _ in {1..30}; do
+  [[ "$(backups 'tail -n +2 "$(ls lamps-*.csv | tail -n 1)"')" != SMOKE-1,48.73,21.27 ]] || break
+  sleep 1
+done
+[[ "$(backups 'ls lamps-*.csv' | wc -l)" == 3 ]]
 
 echo "Closed: only a browser that opened the link gets in."
 ENV_FILE="$env_file" scripts/deploy/access-link.sh on >/dev/null

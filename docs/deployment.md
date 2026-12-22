@@ -78,7 +78,8 @@ From now on every merge into `master` is released.
 
 ## 6. Before you open the site
 
-- Copy `/srv/lighting/backups` to another machine regularly. The daily copies are on the same disk as the database.
+- Copy `/srv/lighting/backups` to another machine regularly, above all the files `lamps-….csv`. They are on the same disk as
+  the database, so a broken disk would take both.
 - Watch both addresses with any monitoring service. `https://<host>/api/health` answers 200 when the server works.
 - For e-mail codes set the `SMTP_*` lines, for reports to the city `AUSEMIO_LIVE_CONFIRM`; run `release.sh` as below. Both are
   then switched on in the administration.

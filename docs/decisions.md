@@ -23,4 +23,4 @@
 - The browser tests run in Chromium only. Safari and Firefox are not tested.
 - The administration is only in Slovak. The boundary of Košice is part of the code
   ([another city](development.md#how-to)).
-- The daily copies are on the same server. Copying them elsewhere is up to its owner.
+- The copies of the database and of the lamps are on the same server. Copying them elsewhere is up to its owner.

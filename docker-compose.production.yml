@@ -111,7 +111,7 @@ services:
     restart: unless-stopped
     init: true
     entrypoint: ['/production-sql/backup.sh']
-    command: ['daily']
+    command: ['watch']
     environment:
       PGHOST: db
       PGUSER: postgres
