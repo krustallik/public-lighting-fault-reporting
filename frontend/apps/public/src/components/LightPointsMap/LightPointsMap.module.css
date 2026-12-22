@@ -151,6 +151,7 @@
 }
 
 .map :global(.lightPointPopupRow) {
+  overflow-wrap: anywhere;
   margin: 0 0 0.5rem;
   font-size: 0.875rem;
   line-height: 1.4;

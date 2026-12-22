@@ -22,7 +22,7 @@ vi.mock('../../src/db/pool.js', () => ({
 
 const BASE_FIELDS = {
   'properties[vyber_sluzby]': '2',
-  'properties[tel_cislo]': 'synthetic-phone-001',
+  'properties[tel_cislo]': '+421900000001',
   email: 'resident@example.test',
   locale: 'sk',
   lightPointId: '77',
@@ -351,7 +351,7 @@ describe('local test multipart echo', () => {
     expect(body.status).toBe('local_test_received');
     expect(body).toEqual({ success: true, status: 'local_test_received', duplicate: false, forwarded: false, filesReceived: 1, receiptId: BASE_FIELDS.submissionAttemptId });
     expect(raw).not.toContain('SYNTHETIC_FILE_CONTENT');
-    expect(raw).not.toContain('synthetic-phone-001');
+    expect(raw).not.toContain('+421900000001');
     expect(raw).not.toContain('resident@example.test');
     expect(pool.query).not.toHaveBeenCalled();
     expect(fetchSpy).toHaveBeenCalledTimes(1); // The single loopback client request.
@@ -367,7 +367,7 @@ describe('local test multipart echo', () => {
   });
 
   it('keeps the composed operator description and recurrence notes out of the public response', async () => {
-    const note = '2 predchádzajúcich hlásení na evidovanom svietidle #77 za posledné 3 dni.';
+    const note = '2 predchádzajúce hlásenia na evidovanom svietidle #77 za posledné 3 dni.';
     const operatorDescription = 'Private citizen description\n\nAutomatické poznámky pre operátora: ' + note;
     const history: FaultHistoryStore = {
       async recordSubmission(input) {
@@ -437,6 +437,11 @@ describe('local test multipart echo', () => {
 
   it.each([
     ['unsupported locale', { locale: 'fr' }],
+    ['a phone made of letters', { 'properties[tel_cislo]': 'abc' }],
+    ['a phone without the country code', { 'properties[tel_cislo]': '0900123456' }],
+    ['a phone with too many digits', { 'properties[tel_cislo]': '+4219001234567890' }],
+    ['an address longer than an e-mail can be', { email: `${'a'.repeat(250)}@x.sk` }],
+    ['a lamp number the database cannot hold', { lightPointId: '3000000000' }],
     ['malformed email', { email: 'resident-at-example.test' }],
     ['unknown fault code', { 'properties[typ_poruchy]': 'Q5' }],
     ['Q99 detail with a different fault code', {
@@ -451,14 +456,14 @@ describe('local test multipart echo', () => {
     expect(storage?.activeRequests).toBe(0);
   });
 
-  it('accepts long synthetic text and any non-empty synthetic phone string', async () => {
+  it('accepts long synthetic text without echoing it', async () => {
     const longDescription = 'd'.repeat(2501);
     const longOtherFault = 'o'.repeat(2501);
     const accepted = await postForm(createForm({
       'properties[detail_decription]': longDescription,
       'properties[typ_poruchy]': 'Q99',
       'properties[iny_druh_poruchy]': longOtherFault,
-      'properties[tel_cislo]': 'synthetic phone without Slovak formatting',
+      'properties[tel_cislo]': '+420777123456',
     }));
 
     expect(accepted.status).toBe(200);
@@ -466,12 +471,54 @@ describe('local test multipart echo', () => {
     expect(body.status).toBe('local_test_received');
     expect(JSON.stringify(body)).not.toContain(longDescription);
     expect(JSON.stringify(body)).not.toContain(longOtherFault);
-    expect(JSON.stringify(body)).not.toContain('synthetic phone without Slovak formatting');
+    expect(JSON.stringify(body)).not.toContain('+420777123456');
 
     const blankPhone = await postForm(createForm({ 'properties[tel_cislo]': '   ' }));
     expect(blankPhone.status).toBe(400);
     expect(await errorCode(blankPhone)).toBe('LOCAL_TEST_INVALID_PAYLOAD');
     expect(storage?.activeRequests).toBe(0);
+  });
+
+  it('takes 20 reports in ten minutes from one address, then asks it to wait and stores nothing more', async () => {
+    const recordSubmission = vi.fn(fakeFaultHistory.recordSubmission);
+    await stopServer();
+    await startServer(undefined, undefined, { ...fakeFaultHistory, recordSubmission });
+    for (let sent = 0; sent < 20; sent += 1) expect((await postForm(createForm())).status).toBe(200);
+
+    const refused = await postForm(createForm());
+    expect(refused.status).toBe(429);
+    expect(await errorCode(refused)).toBe('LOCAL_TEST_RATE_LIMITED');
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(500);
+    expect(refused.headers.get('Cache-Control')).toBe('no-store');
+    expect(recordSubmission).toHaveBeenCalledTimes(20);
+  });
+
+  it('counts every address on its own behind the trusted proxy', async () => {
+    await stopServer();
+    const app = express();
+    app.set('trust proxy', () => true);
+    storage = mountLocalTestSubmitRoutes(app, { NODE_ENV: 'test', LOCAL_TEST_SUBMIT_ENABLED: 'true' }, undefined, fakeFaultHistory);
+    server = createServer(app);
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const from = (address: string) => fetch(`${baseUrl}/api/dev/ausemio-test-submit`, {
+      method: 'POST', body: createForm(), headers: { 'X-Forwarded-For': address },
+    });
+    for (let sent = 0; sent < 20; sent += 1) await from('203.0.113.7');
+    expect((await from('203.0.113.7')).status).toBe(429);
+    expect((await from('203.0.113.8')).status).toBe(200);
+  });
+
+  it('logs where storing a report failed, without the resident\'s data', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await stopServer();
+    await startServer(undefined, undefined, {
+      ...fakeFaultHistory, recordSubmission: async () => { throw new Error('resident@example.test cannot be stored'); },
+    });
+    expect((await postForm(createForm())).status).toBe(503);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^Unhandled API error: POST .*ausemio-test-submit · Error/));
+    expect(JSON.stringify(log.mock.calls)).not.toContain('resident@example.test');
+    log.mockRestore();
   });
 
   it('reports the local multipart field-byte ceiling as a transport resource limit', async () => {

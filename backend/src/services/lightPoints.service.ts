@@ -1,12 +1,14 @@
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/transaction.js';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
+import { inventoryNumberProblem, positionProblem } from '../domain/lampRules.js';
 import type {
   CreateLightPointInput,
   LightPointRow,
   UpdateLightPointInput,
 } from '../types/lightPoint.js';
 import { AppError } from '../utils/AppError.js';
+import { parseRecordId } from '../utils/requestNumbers.js';
 
 const LIGHT_POINT_COLUMNS = `
   id, inventory_number,
@@ -17,7 +19,14 @@ function normalizeIdentity(value: unknown): string {
   if (typeof value !== 'string') throw new AppError(400, 'Číslo stožiara je povinné');
   const identity = canonicalizeInventoryNumber(value);
   if (!identity) throw new AppError(400, 'Číslo stožiara je povinné');
+  const problem = inventoryNumberProblem(identity);
+  if (problem) throw new AppError(400, problem.message);
   return identity;
+}
+
+function assertPosition(latitude: number, longitude: number): void {
+  const problem = positionProblem(latitude, longitude);
+  if (problem) throw new AppError(400, problem.message);
 }
 
 /** A number that is already taken is the operator's to fix, so it must not surface as a server error. */
@@ -85,8 +94,8 @@ export async function getLightPointsInViewport(bbox: readonly number[]): Promise
 }
 
 export async function getLightPointById(id: string | number): Promise<LightPointRow | null> {
-  const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) return null;
+  const numericId = parseRecordId(id);
+  if (numericId === null) return null;
   const { rows } = await pool.query<LightPointRow>(
     `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1`, [numericId]
   );
@@ -100,6 +109,7 @@ export async function createLightPoint(
   importBatchId: number | null = null
 ): Promise<LightPointRow> {
   const inventoryNumber = normalizeIdentity(input.inventory_number);
+  assertPosition(input.latitude, input.longitude);
   const point = await withTransaction(async (client) => {
     const { rows } = await client.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
@@ -133,8 +143,8 @@ export async function updateLightPoint(
   actorUsernameSnapshot: string | null = null,
   importBatchId: number | null = null
 ): Promise<LightPointRow> {
-  const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Neplatné ID svetelného bodu');
+  const numericId = parseRecordId(id);
+  if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
   const point = await withTransaction(async (client) => {
     const { rows: found } = await client.query<LightPointRow>(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]
@@ -147,6 +157,9 @@ export async function updateLightPoint(
       latitude: String(input.latitude ?? Number(existing.latitude)),
       longitude: String(input.longitude ?? Number(existing.longitude)),
     };
+    if (input.latitude !== undefined || input.longitude !== undefined) {
+      assertPosition(Number(next.latitude), Number(next.longitude));
+    }
     const changedFields = safeChangedFields(existing as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>);
     if (Object.keys(changedFields).length === 0) return existing;
     await client.query(
@@ -175,8 +188,8 @@ export async function deleteLightPoint(
   actorAdminId: number | null = null,
   actorUsernameSnapshot: string | null = null
 ): Promise<{ id: number; deleted: true }> {
-  const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new AppError(400, 'Neplatné ID svetelného bodu');
+  const numericId = parseRecordId(id);
+  if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
   return withTransaction(async (client) => {
     const { rows } = await client.query<{ id: number; inventory_number: string; geom: string }>(
       `SELECT id, inventory_number, ST_AsText(geom) AS geom

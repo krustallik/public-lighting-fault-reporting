@@ -8,6 +8,10 @@ import {
   AUSEMIO_FAULT_TYPE_VALUES,
   isValidFaultType,
 } from '../../config/ausemioFormOptions.js';
+import { parseRecordId } from '../../utils/requestNumbers.js';
+
+/** The longest address e-mail can deliver to. */
+const MAX_EMAIL_LENGTH = 254;
 
 export type VoFaultType = (typeof AUSEMIO_FAULT_TYPE_VALUES)[number];
 
@@ -55,21 +59,19 @@ export function mapLocalVoFieldsToDraft(
     return { ok: false, message: 'Only service 2 / VO is accepted by the local test endpoint.' };
   }
 
-  const rawLightPointId = fields[LIGHT_POINT_ID_FIELD];
-  const lightPointId = rawLightPointId !== undefined && /^[1-9][0-9]{0,15}$/.test(rawLightPointId)
-    ? Number(rawLightPointId)
-    : NaN;
-  if (!Number.isSafeInteger(lightPointId)) {
+  const lightPointId = parseRecordId(fields[LIGHT_POINT_ID_FIELD]);
+  if (lightPointId === null) {
     return { ok: false, message: 'Select a lamp on the map.' };
   }
 
   const telephone = fields[AUSEMIO_FIELDS.phone];
-  if (!telephone || !telephone.trim()) {
-    return { ok: false, message: 'A telephone contact is required.' };
+  // The same rule as in the public form (`isValidInternationalPhone`).
+  if (!telephone || !/^\+[1-9]\d{7,14}$/.test(telephone.trim())) {
+    return { ok: false, message: 'A telephone number in the international format is required.' };
   }
 
   const rawEmail = fields[AUSEMIO_FIELDS.email];
-  if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail.trim())) {
+  if (!rawEmail || rawEmail.trim().length > MAX_EMAIL_LENGTH || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail.trim())) {
     return { ok: false, message: 'A valid local email value is required.' };
   }
 

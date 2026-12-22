@@ -68,6 +68,16 @@ describe('local test submission transport', () => {
     expectSingleLocalPost(fetchMock);
   });
 
+  it('keeps the reason of a 404 that the endpoint itself sent', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ success: false, error: { code: 'LOCAL_TEST_INVALID_REPORT_LOCATION', message: 'The lamp is gone.' } }),
+      { status: 404, headers: { 'Content-Type': 'application/json' } }
+    )));
+    await expect(api.sendLocalTestSubmission(new FormData())).rejects.toMatchObject({
+      status: 404, code: 'LOCAL_TEST_INVALID_REPORT_LOCATION',
+    });
+  });
+
   it('preserves a structured 5xx endpoint error instead of relabeling it as transport failure', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

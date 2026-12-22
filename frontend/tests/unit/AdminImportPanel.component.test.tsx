@@ -55,6 +55,20 @@ describe('AdminImportPanel', () => {
     api.getImportPreviewRows.mockResolvedValue(preview);
   });
 
+  it('refuses a file over 16 MB at once, because the server would cut the upload off without an answer', async () => {
+    const user = userEvent.setup();
+    renderImport();
+    const file = (size: number, name: string) => Object.defineProperty(new File(['x'], name, { type: 'text/csv' }), 'size', { value: size });
+    await user.upload(screen.getByLabelText('Súbor'), file(16 * 1024 * 1024 + 1, 'huge.csv'));
+    expect(screen.getByRole('alert').textContent).toMatch(/huge\.csv.*najviac 16 MB/);
+    expect(screen.getByRole('button', { name: 'Náhľad importu' }).hasAttribute('disabled')).toBe(true);
+
+    await user.upload(screen.getByLabelText('Súbor'), file(16 * 1024 * 1024, 'fits.csv'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
+    expect(api.importPreview).toHaveBeenCalledTimes(1);
+  });
+
   it('previews, explicitly enables updates, confirms the batch, and displays bounded failure details', async () => {
     api.importPreview.mockResolvedValue({ ...preview, summary: { ...preview.summary, toUpdate: 1 } });
     const user = userEvent.setup();

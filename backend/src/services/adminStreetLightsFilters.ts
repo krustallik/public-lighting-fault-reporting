@@ -1,3 +1,5 @@
+import { MAX_RECORD_ID } from '../utils/requestNumbers.js';
+
 export interface StreetLightFilters {
   search?: string;
 }
@@ -6,12 +8,12 @@ export interface StreetLightFilters {
 export function buildStreetLightFilters(filters: StreetLightFilters): { where: string; params: unknown[] } {
   const conditions: string[] = [];
   const params: unknown[] = [];
-  const search = filters.search?.trim().slice(0, 100) ?? '';
+  const search = filters.search?.replace(/\u0000/g, '').trim().slice(0, 100) ?? '';
 
   if (search) {
-    const termIndex = params.push(`%${search}%`);
+    const termIndex = params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
     const searchAlternatives = [`inventory_number ILIKE $${termIndex}`];
-    if (/^\d+$/.test(search) && Number(search) <= 2_147_483_647) {
+    if (/^\d+$/.test(search) && Number(search) <= MAX_RECORD_ID) {
       searchAlternatives.push(`id = $${params.push(Number(search))}::integer`);
     }
     conditions.push(`(${searchAlternatives.join(' OR ')})`);

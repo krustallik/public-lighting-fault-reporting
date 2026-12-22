@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -37,6 +38,11 @@ export function ReportFormLocaleProvider({ children }: { children: ReactNode }) 
     }),
     [locale, setLocale]
   );
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = value.messages.page.title;
+  }, [locale, value]);
 
   return (
     <ReportFormLocaleContext.Provider value={value}>{children}</ReportFormLocaleContext.Provider>

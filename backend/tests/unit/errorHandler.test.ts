@@ -14,6 +14,7 @@ async function startErrorServer(): Promise<void> {
   const app = express();
   app.use(express.json());
   app.get('/generic-error', (_req, _res, next) => next(new Error(sensitiveConnectionString)));
+  app.get('/lamps/:id', (req, _res, next) => next(Object.assign(new Error(`value "${req.params.id}" is out of range`), { name: 'DatabaseError', code: '22003' })));
   app.get('/non-error-value', (_req, _res, next) => next('untrusted non-Error failure'));
   app.get('/app-error-500', (_req, _res, next) => next(new AppError(500, sensitiveConnectionString)));
   app.get('/app-error-400', (_req, _res, next) => next(new AppError(400, 'Invalid coordinates')));
@@ -66,7 +67,17 @@ describe('Express error middleware response privacy', () => {
     expect(serializedBody).not.toContain('at Error');
     expect(body.stack).toBeUndefined();
     expect(console.error).toHaveBeenCalledTimes(1);
-    expect(console.error).toHaveBeenCalledWith('Unhandled API error');
+    const logged = String(vi.mocked(console.error).mock.calls[0]);
+    expect(logged).toMatch(/^Unhandled API error: GET \/generic-error · Error · .*errorHandler\.test\.ts:\d+:\d+$/);
+    expect(logged).not.toContain('secret');
+  });
+
+  it('logs the PostgreSQL code of a failed query, but neither its message nor the values of the request', async () => {
+    await startErrorServer();
+    expect((await fetch(`${baseUrl}/lamps/private-value`)).status).toBe(500);
+    const logged = String(vi.mocked(console.error).mock.calls[0]);
+    expect(logged).toContain('GET /lamps/:id · DatabaseError 22003');
+    expect(logged).not.toContain('private-value');
   });
 
   it('hides the message of a production AppError with a 5xx status', async () => {
@@ -121,7 +132,7 @@ describe('Express error middleware response privacy', () => {
     const response = await fetch(`${baseUrl}/non-error-value`);
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ success: false, message: 'Internal server error' });
-    expect(console.error).toHaveBeenCalledWith('Unhandled API error');
+    expect(console.error).toHaveBeenCalledWith('Unhandled API error: GET /non-error-value · string');
     expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('untrusted non-Error failure'));
   });
 

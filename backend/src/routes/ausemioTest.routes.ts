@@ -15,6 +15,8 @@ import {
   type FaultHistoryStore,
 } from '../services/faultReportHistory.service.js';
 import { ReportTargetError } from '../domain/reportTarget.js';
+import { createReportRateLimit } from '../middleware/reportRateLimit.js';
+import { logUnhandledError } from '../utils/logUnhandledError.js';
 
 export const DEFAULT_LOCAL_TEST_UPLOAD_LIMITS = {
   maxFileBytes: 10485760,
@@ -280,7 +282,7 @@ export function mountLocalTestSubmitRoutes(
   });
   const router = Router();
 
-  router.post(productionLocalPersistence ? '/local-submit' : '/ausemio-test-submit', (request, response) => {
+  router.post(productionLocalPersistence ? '/local-submit' : '/ausemio-test-submit', createReportRateLimit(), (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     upload.array(FIELD.files, limits.maxFiles)(request, response, (parseError?: unknown) => {
       if (parseError) {
@@ -427,6 +429,7 @@ export function mountLocalTestSubmitRoutes(
           sendError(response, status, 'LOCAL_TEST_INVALID_REPORT_LOCATION', 'The selected lamp or the fault category is invalid.');
           return;
         }
+        logUnhandledError(error, request);
         sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');
       } finally {
         if (counted) deliveries -= 1;

@@ -17,6 +17,7 @@ const tabs: Array<{ key: LogTab; label: string }> = [
 const PAGE_SIZE = 25;
 const activityLabels: Record<string, string> = {
   login: 'Prihlásenie', logout: 'Odhlásenie', admin_created: 'Vytvorenie administrátorského účtu',
+  bootstrap_admin_created: 'Vytvorenie prvého administrátora',
   ausemio_forwarding_enabled: 'Zapnutie odosielania do AUSEMIO', ausemio_forwarding_disabled: 'Vypnutie odosielania do AUSEMIO',
 };
 const inventoryActionLabels: Record<string, string> = { create: 'Vytvorenie bodu', update: 'Úprava bodu', delete: 'Odstránenie bodu' };
@@ -192,7 +193,7 @@ export function AdminLogsPage() {
         {!loading && !error && tab === 'activity' && <>
           {activity.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané žiadne admin aktivity.</p> : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas</th><th>Administrátor</th><th>Akcia</th><th>Objekt zmeny</th></tr></thead>
-            <tbody>{activity.map((log) => <tr key={log.id}><td data-label="Čas">{formatOperatorDateTime(log.created_at)}</td><td data-label="Administrátor">{log.admin_username ?? 'Neznámy účet'}</td><td data-label="Akcia">{activityLabels[log.action] ?? log.action}</td><td data-label="Objekt zmeny">{targetLabel(log)}</td></tr>)}</tbody>
+            <tbody>{activity.map((log) => <tr key={log.id}><td data-label="Čas">{formatOperatorDateTime(log.created_at)}</td><td data-label="Administrátor">{log.admin_username ?? (log.action === 'bootstrap_admin_created' ? 'Inštalácia systému' : 'Neznámy účet')}</td><td data-label="Akcia">{activityLabels[log.action] ?? log.action}</td><td data-label="Objekt zmeny">{targetLabel(log)}</td></tr>)}</tbody>
           </table></div>}
         </>}
         {!loading && !error && tab === 'inventory' && <>

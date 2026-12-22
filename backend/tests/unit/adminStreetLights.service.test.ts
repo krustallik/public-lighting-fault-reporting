@@ -15,8 +15,8 @@ describe('admin inventory list and untrusted input', () => {
   it('passes the search text as a parameter, never as SQL', async () => {
     await listStreetLights({ search: "x%' OR TRUE --", page: 2, limit: 50 });
     for (const [sql] of query.mock.calls) expect(sql).not.toContain('OR TRUE');
-    expect(query.mock.calls[0][1]).toEqual(["%x%' OR TRUE --%"]);
-    expect(query.mock.calls[1][1]).toEqual(["%x%' OR TRUE --%", 50, 50]);
+    expect(query.mock.calls[0][1]).toEqual(["%x\\%' OR TRUE --%"]);
+    expect(query.mock.calls[1][1]).toEqual(["%x\\%' OR TRUE --%", 50, 50]);
   });
 
   it('cuts an overlong search to 100 characters', async () => {

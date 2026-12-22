@@ -1,10 +1,9 @@
 import { canonicalizeInventoryNumber } from '../../domain/inventoryIdentity.js';
+import { inventoryNumberProblem, positionProblem } from '../../domain/lampRules.js';
 import { kosiceServiceAreaClassifier } from '../../domain/serviceArea.js';
 import type { ParsedImportRow } from '../streetLightsImport.service.js';
 
-export const MAX_INVENTORY_NUMBER_LENGTH = 200;
 const PLACEHOLDER_NUMBER = 'ID';
-const RANGE_MESSAGE = 'Súradnice sú mimo platného rozsahu (očakávajú sa stupne WGS84, napr. 48,72 a 21,26)';
 
 export function failedRow(rowIndex: number, errorCode: string, message: string, inventoryNumber = ''): ParsedImportRow {
   return { rowIndex, inventoryNumber, payload: null, errorCode, message };
@@ -29,12 +28,8 @@ export function buildRow(rowIndex: number, rawNumber: unknown, rawLatitude: unkn
   if (inventoryNumber === PLACEHOLDER_NUMBER) {
     return { ...failedRow(rowIndex, 'placeholder_id', 'Zástupné číslo „ID“ namiesto čísla stožiara'), skip: true };
   }
-  if (/[\u0000-\u001f\u007f]/.test(inventoryNumber)) {
-    return failedRow(rowIndex, 'invalid_inventory_number', 'Číslo stožiara obsahuje neplatné znaky');
-  }
-  if (inventoryNumber.length > MAX_INVENTORY_NUMBER_LENGTH) {
-    return failedRow(rowIndex, 'inventory_number_too_long', `Číslo stožiara je príliš dlhé (najviac ${MAX_INVENTORY_NUMBER_LENGTH} znakov)`);
-  }
+  const numberProblem = inventoryNumberProblem(inventoryNumber);
+  if (numberProblem) return failedRow(rowIndex, numberProblem.code, numberProblem.message);
   if (/^\d+([.,]\d+)?E\+\d+$/i.test(inventoryNumber)) {
     return failedRow(rowIndex, 'number_in_scientific_notation',
       `Číslo stožiara „${inventoryNumber}“ je vo vedeckom tvare (Excel ho skrátil) – uložte stĺpec ako text`);
@@ -51,12 +46,8 @@ export function buildRow(rowIndex: number, rawNumber: unknown, rawLatitude: unkn
     const raw = asText(rawLongitude);
     return invalid(raw ? `Neplatná zemepisná dĺžka „${raw.slice(0, 30)}“` : 'Chýba zemepisná dĺžka');
   }
-  if (latitude === 0 && longitude === 0) return invalid('Súradnice sú 0, 0 – poloha chýba');
-  // Slovakia spans latitude 47.7–49.6 and longitude 16.8–22.6.
-  if (latitude >= 16.8 && latitude <= 22.6 && longitude >= 47.7 && longitude <= 49.6) {
-    return invalid('Zemepisná šírka a dĺžka sú zrejme prehodené');
-  }
-  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return invalid(RANGE_MESSAGE);
+  const position = positionProblem(latitude, longitude);
+  if (position) return invalid(position.message);
 
   return {
     rowIndex,

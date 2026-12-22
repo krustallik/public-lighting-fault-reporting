@@ -40,7 +40,7 @@ describe('privacy-safe operator recurrence notes', () => {
 
   it('adds a recent-window note at two previous reports and no note below threshold', () => {
     expect(buildAutomaticFaultNotes({ recentCount: 2, recurringCount: 2, latestPreviousAt: null }, anchor, inventoryTarget))
-      .toEqual(['2 predchádzajúcich hlásení na evidovanom svietidle #42 za posledné 3 dni.']);
+      .toEqual(['2 predchádzajúce hlásenia na evidovanom svietidle #42 za posledné 3 dni.']);
     expect(buildAutomaticFaultNotes({ recentCount: 1, recurringCount: 4, latestPreviousAt: null }, anchor, inventoryTarget))
       .toEqual([]);
   });

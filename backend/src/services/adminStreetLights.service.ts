@@ -7,6 +7,7 @@ import {
   updateLightPoint,
 } from './lightPoints.service.js';
 import { AppError } from '../utils/AppError.js';
+import { clampInteger, parseRecordId } from '../utils/requestNumbers.js';
 import { buildStreetLightFilters } from './adminStreetLightsFilters.js';
 
 export type ReportCountPeriod = 'all' | '24h' | '7d' | '30d' | '90d';
@@ -37,10 +38,10 @@ const PERIOD_SECONDS: Record<Exclude<ReportCountPeriod, 'all'>, number> = {
 };
 
 export async function listStreetLights(query: ListStreetLightsQuery) {
-  const page = Math.max(1, query.page ?? 1);
-  const limit = Math.min(100, Math.max(1, query.limit ?? 20));
+  const page = clampInteger(query.page, 1, 1_000_000, 1);
+  const limit = clampInteger(query.limit, 1, 100, 20);
   const offset = (page - 1) * limit;
-  const sortBy = SORT_COLUMNS[query.sortBy ?? 'id'] ?? 'id';
+  const sortBy = query.sortBy && Object.hasOwn(SORT_COLUMNS, query.sortBy) ? SORT_COLUMNS[query.sortBy] : 'id';
   const sortOrder = query.sortOrder === 'desc' ? 'DESC' : 'ASC';
   const period = query.period ?? 'all';
   if (period !== 'all' && !Object.hasOwn(PERIOD_SECONDS, period)) throw new AppError(400, 'Neplatné obdobie');
@@ -92,10 +93,8 @@ export async function listStreetLights(query: ListStreetLightsQuery) {
 }
 
 export async function getStreetLightDetail(id: string | number) {
-  const numericId = Number(id);
-  if (!Number.isSafeInteger(numericId) || numericId <= 0) {
-    throw new AppError(400, 'Neplatné ID svetelného bodu');
-  }
+  const numericId = parseRecordId(id);
+  if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
   const { rows } = await pool.query<LightPointRow & { created_at: Date; updated_at: Date }>(
     `SELECT id, inventory_number, ST_Y(geom)::text AS latitude, ST_X(geom)::text AS longitude,
             created_at, updated_at

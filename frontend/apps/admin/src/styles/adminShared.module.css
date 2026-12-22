@@ -20,6 +20,7 @@
 
 .heading {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .header p { margin: var(--space-xs) 0 0; }
@@ -287,6 +288,7 @@
 
 .detailGrid dd {
   margin: 0 0 var(--space-sm);
+  overflow-wrap: anywhere;
 }
 
 /* ---- Lamp list toolbar, export menu, stable table, import panel ---- */
