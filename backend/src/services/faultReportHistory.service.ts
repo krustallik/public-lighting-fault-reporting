@@ -68,6 +68,8 @@ export interface FaultHistoryStore {
     items: FaultHistoryAdminRow[];
     total: number;
   }>;
+  /** Removes a report that could not be forwarded, together with its retry receipt. */
+  discardSubmission?(historyId: string): Promise<void>;
 }
 
 export interface FaultHistoryAdminRow {
@@ -296,6 +298,11 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
     } finally {
       client.release();
     }
+  }
+
+  async discardSubmission(historyId: string): Promise<void> {
+    // The retry receipt goes with it (ON DELETE CASCADE).
+    await this.pool.query('DELETE FROM fault_report_history WHERE id = $1', [historyId]);
   }
 
   async cleanupExpiredSubmissionAttempts(limit = 500): Promise<number> {

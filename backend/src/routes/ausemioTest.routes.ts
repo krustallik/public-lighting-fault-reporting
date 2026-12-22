@@ -130,6 +130,7 @@ const FIELD = {
   locale: AUSEMIO_FIELDS.locale,
   verificationIntent: 'emailVerificationIntentId',
   verificationToken: 'emailVerificationToken',
+  forwardingConsent: 'forwardingConsent',
   submissionAttemptId: 'submissionAttemptId',
   files: AUSEMIO_FIELDS.files,
 } as const;
@@ -144,6 +145,7 @@ const ALLOWED_FIELDS = new Set<string>([
   FIELD.email,
   FIELD.locale,
   FIELD.submissionAttemptId,
+  FIELD.forwardingConsent,
 ]);
 type FlatFields = Record<string, unknown>;
 
@@ -234,7 +236,13 @@ export function isLocalTestSubmitEnabled(env: Record<string, string | undefined>
 
 export function isProductionLocalPersistenceEnabled(env: Record<string, string | undefined>): boolean {
   return env.NODE_ENV === 'production'
-    && ['local-persistence', 'ausemio-dry-run', 'ausemio-live'].includes(env.REPORT_SUBMISSION_MODE ?? '');
+    && ['local-persistence', 'ausemio-dry-run'].includes(env.REPORT_SUBMISSION_MODE ?? '');
+}
+
+/** Real sending to the city, behind the admin switch. */
+export interface ReportForwarding {
+  isEnabled(): Promise<boolean>;
+  submitter: AusemioSubmitter;
 }
 
 export function mountLocalTestSubmitRoutes(
@@ -244,14 +252,16 @@ export function mountLocalTestSubmitRoutes(
   faultHistory?: FaultHistoryStore,
   /** Read per request so the admin switch applies without a restart. Defaults to "on when a service exists". */
   isEmailVerificationEnabled: () => Promise<boolean> = async () => emailVerification !== undefined,
-  /** Present only in the `ausemio-*` modes: forwards each newly recorded report to AUSEMIO (or to a dry-run log). */
-  submitter?: AusemioSubmitter
+  /** Present only in the `ausemio-dry-run` mode: logs what would be sent. */
+  submitter?: AusemioSubmitter,
+  /** Used instead of `submitter` while the switch is on. */
+  forwarding?: ReportForwarding
 ): LocalTestUploadStorage | undefined {
   const productionLocalPersistence = isProductionLocalPersistenceEnabled(env);
   if (!isLocalTestSubmitEnabled(env) && !productionLocalPersistence) return undefined;
 
   const limits = resolveUploadLimits(env);
-  const storage = new MetadataOnlyUploadStorage(limits, submitter !== undefined);
+  const storage = new MetadataOnlyUploadStorage(limits, submitter !== undefined || forwarding !== undefined);
   const upload = multer({
     storage,
     limits: {
@@ -322,6 +332,14 @@ export function mountLocalTestSubmitRoutes(
           return;
         }
 
+        const live = forwarding !== undefined && await forwarding.isEnabled();
+        // Personal data goes to the city only when the form the resident filled in said so.
+        if (live && fields[FIELD.forwardingConsent] !== 'true') {
+          sendError(response, 409, 'REPORT_FORWARDING_CONSENT_REQUIRED',
+            'Reports are now forwarded to the city system. Reload the page and confirm the new notice.');
+          return;
+        }
+
         if (!faultHistory) {
           sendError(response, 503, 'LOCAL_TEST_SUBMISSION_UNAVAILABLE', 'The local test endpoint is unavailable.');
           return;
@@ -358,8 +376,9 @@ export function mountLocalTestSubmitRoutes(
 
         // Only a freshly recorded attempt is forwarded: a retry of the same attempt must not create a second issue.
         const lamp = historyResult.operatorPayload?.lamp;
-        if (submitter && lamp && historyResult.duplicate !== true) {
-          const outcome = await submitter.submit(buildVoMultipart({
+        const active = live ? forwarding.submitter : submitter;
+        if (active && lamp && historyResult.duplicate !== true) {
+          const outcome = await active.submit(buildVoMultipart({
             draft: {
               faultType: mapping.draft.faultType,
               otherFaultText: mapping.draft.otherFaultText,
@@ -376,6 +395,8 @@ export function mountLocalTestSubmitRoutes(
             })),
           }));
           if (!outcome.ok) {
+            // Otherwise the next try would be taken for a repeat and never reach the city.
+            if (historyResult.id) await faultHistory.discardSubmission?.(historyResult.id);
             sendError(response, 502, 'REPORT_FORWARDING_FAILED', 'The report could not be forwarded to the city system.');
             return;
           }
@@ -385,6 +406,7 @@ export function mountLocalTestSubmitRoutes(
           success: true,
           status: productionLocalPersistence ? 'locally_recorded' : 'local_test_received',
           duplicate: historyResult.duplicate === true,
+          forwarded: live,
           filesReceived,
           receiptId: historyResult.receiptId ?? fields[FIELD.submissionAttemptId],
         });

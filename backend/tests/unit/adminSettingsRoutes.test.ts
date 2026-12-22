@@ -24,6 +24,8 @@ afterEach(async () => {
 function fakeSettings(initial: boolean): AppSettingsService & { enabled: boolean } {
   const state = { enabled: initial };
   return Object.assign(state, {
+    getAusemioForwardingEnabled: vi.fn(async () => false),
+    setAusemioForwardingEnabled: vi.fn(async () => undefined),
     getEmailVerificationEnabled: vi.fn(async () => state.enabled),
     setEmailVerificationEnabled: vi.fn(async (enabled: boolean, options: { resendConfigured: boolean }) => {
       if (enabled && !options.resendConfigured) throw new AppError(409, 'no key');

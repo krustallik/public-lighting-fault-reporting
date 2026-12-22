@@ -332,7 +332,7 @@ describe('guarded AUSEMIO submitter wiring', () => {
   });
 
   it('recognises the AUSEMIO modes as production submission modes only in production', () => {
-    for (const mode of ['local-persistence', 'ausemio-dry-run', 'ausemio-live']) {
+    for (const mode of ['local-persistence', 'ausemio-dry-run']) {
       expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'production', REPORT_SUBMISSION_MODE: mode })).toBe(true);
       expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: mode })).toBe(false);
     }

@@ -2,12 +2,17 @@ import type { Pool } from 'pg';
 import { AppError } from '../utils/AppError.js';
 
 const EMAIL_VERIFICATION_KEY = 'email_verification_enabled';
+const AUSEMIO_FORWARDING_KEY = 'ausemio_forwarding_enabled';
 const CACHE_MS = 30_000;
 
 export interface AppSettingsService {
   getEmailVerificationEnabled(): Promise<boolean>;
   /** Enabling needs a configured Resend key (409 otherwise); disabling is always allowed. */
   setEmailVerificationEnabled(enabled: boolean, options: { resendConfigured: boolean }): Promise<void>;
+  /** Off until an admin switches it on. Read every time: switching off must work at once. */
+  getAusemioForwardingEnabled(): Promise<boolean>;
+  /** Enabling needs the server's permission (409 otherwise); disabling is always allowed. */
+  setAusemioForwardingEnabled(enabled: boolean, options: { allowed: boolean }): Promise<void>;
 }
 
 export interface AppSettingsOptions {
@@ -22,11 +27,22 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
   const now = options.now ?? Date.now;
   let cached: { value: boolean; expiresAt: number } | undefined;
 
+  const read = async (key: string): Promise<unknown> => {
+    const result = await options.query('SELECT value FROM app_settings WHERE key = $1', [key]);
+    return (result.rows[0] as { value?: unknown } | undefined)?.value;
+  };
+  const write = async (key: string, value: boolean): Promise<void> => {
+    await options.query(
+      `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [key, JSON.stringify(value)]
+    );
+  };
+
   return {
     async getEmailVerificationEnabled() {
       if (cached && cached.expiresAt > now()) return cached.value;
-      const result = await options.query('SELECT value FROM app_settings WHERE key = $1', [EMAIL_VERIFICATION_KEY]);
-      const stored = (result.rows[0] as { value?: unknown } | undefined)?.value;
+      const stored = await read(EMAIL_VERIFICATION_KEY);
       const value = typeof stored === 'boolean' ? stored : options.defaultEmailVerificationEnabled;
       cached = { value, expiresAt: now() + CACHE_MS };
       return value;
@@ -36,12 +52,19 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
       if (enabled && !resendConfigured) {
         throw new AppError(409, 'Overenie e-mailu nie je možné zapnúť, kým nie je nastavený kľúč Resend (RESEND_API_KEY).');
       }
-      await options.query(
-        `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2::jsonb, NOW())
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-        [EMAIL_VERIFICATION_KEY, JSON.stringify(enabled)]
-      );
+      await write(EMAIL_VERIFICATION_KEY, enabled);
       cached = { value: enabled, expiresAt: now() + CACHE_MS };
+    },
+
+    async getAusemioForwardingEnabled() {
+      return await read(AUSEMIO_FORWARDING_KEY) === true;
+    },
+
+    async setAusemioForwardingEnabled(enabled, { allowed }) {
+      if (enabled && !allowed) {
+        throw new AppError(409, 'Odosielanie do AUSEMIO nie je na tomto serveri povolené (chýba nastavenie AUSEMIO_LIVE_CONFIRM).');
+      }
+      await write(AUSEMIO_FORWARDING_KEY, enabled);
     },
   };
 }

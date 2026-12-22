@@ -28,12 +28,12 @@ export interface RuntimeConfig {
     resendFromEmail: string;
   };
   reportSubmissionMode: ReportSubmissionMode;
-  /** Target of the guarded AUSEMIO submitter. `liveConfirm` is only ever non-empty when explicitly set. */
+  /** Target of the AUSEMIO submitter. A non-empty `liveConfirm` permits the admin switch to send for real. */
   ausemioSubmit: { url: string; liveConfirm: string };
 }
 
-export type ReportSubmissionMode = 'disabled' | 'local-persistence' | 'ausemio-dry-run' | 'ausemio-live';
-const REPORT_SUBMISSION_MODES: readonly ReportSubmissionMode[] = ['disabled', 'local-persistence', 'ausemio-dry-run', 'ausemio-live'];
+export type ReportSubmissionMode = 'disabled' | 'local-persistence' | 'ausemio-dry-run';
+const REPORT_SUBMISSION_MODES: readonly ReportSubmissionMode[] = ['disabled', 'local-persistence', 'ausemio-dry-run'];
 export const DEFAULT_AUSEMIO_SUBMIT_URL = 'https://kosice.ausem.io/public_issues';
 const AUSEMIO_LIVE_CONFIRMATION = 'SEND_REAL_REPORTS';
 
@@ -219,9 +219,6 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
     throw new Error('AUSEMIO_SUBMIT_URL must be an https URL.');
   }
   const liveConfirm = env.AUSEMIO_LIVE_CONFIRM ?? '';
-  if (reportSubmissionMode === 'ausemio-live' && liveConfirm !== AUSEMIO_LIVE_CONFIRMATION) {
-    throw new Error(`REPORT_SUBMISSION_MODE=ausemio-live requires AUSEMIO_LIVE_CONFIRM=${AUSEMIO_LIVE_CONFIRMATION}.`);
-  }
 
   const config: RuntimeConfig = {
     port: integer(env, 'PORT', 5000),
@@ -245,7 +242,8 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       resendFromEmail,
     },
     reportSubmissionMode,
-    ausemioSubmit: { url: submitUrl, liveConfirm: reportSubmissionMode === 'ausemio-live' ? liveConfirm : '' },
+    // Real sending is switched in the admin; this only says whether the server permits it at all.
+    ausemioSubmit: { url: submitUrl, liveConfirm: liveConfirm === AUSEMIO_LIVE_CONFIRMATION ? liveConfirm : '' },
   };
   return config;
 }

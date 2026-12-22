@@ -78,9 +78,43 @@ function toFormData(parts: AusemioParts): FormData {
 }
 
 /**
+ * The city page is a browser app with the default XSRF names: the site sets an `XSRF-TOKEN` cookie and
+ * expects it back in `X-XSRF-TOKEN`. Failing to get one is not fatal; the POST status tells the truth.
+ */
+async function siteHeaders(url: string, fetchImpl: typeof fetch): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  try {
+    const page = await fetchImpl(new URL('/', url).toString(), { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const cookies = page.headers.getSetCookie().map((cookie) => cookie.split(';', 1)[0].trim());
+    await page.body?.cancel().catch(() => undefined);
+    if (cookies.length) headers.Cookie = cookies.join('; ');
+    const token = cookies.find((cookie) => cookie.startsWith('XSRF-TOKEN='));
+    if (token) headers['X-XSRF-TOKEN'] = decodeURIComponent(token.slice('XSRF-TOKEN='.length));
+  } catch {
+    // Send without them.
+  }
+  return headers;
+}
+
+/** Only the names of refused fields: upstream messages can repeat what the resident typed. */
+async function errorFieldNames(response: Response): Promise<string[] | undefined> {
+  try {
+    const body = await response.json() as { errors?: unknown };
+    const errors = body?.errors;
+    if (!errors || typeof errors !== 'object') return undefined;
+    const names = Array.isArray(errors)
+      ? errors.map((item) => (item as { field?: unknown } | null)?.field).filter((name): name is string => typeof name === 'string')
+      : Object.keys(errors);
+    return names.length ? names.slice(0, 20).map((name) => name.slice(0, 60)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Sends a built AUSEMIO multipart (see `buildVoMultipart`). Dry-run only logs a masked copy and never
- * touches the network. Live needs `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`. No cookie or XSRF handling
- * is assumed: the first supervised real send shows whether the server wants one, and the status is surfaced.
+ * touches the network. Live needs `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`. A redirect counts as a
+ * failure. No real send has happened yet, so what the city server accepts is still unconfirmed.
  */
 export function createAusemioSubmitter(
   mode: AusemioSubmitMode,
@@ -103,15 +137,18 @@ export function createAusemioSubmitter(
 
       let result: AusemioSubmitResult;
       let errorMessage: string | undefined;
+      let errorFields: string[] | undefined;
       try {
         const response = await fetchImpl(config.url, {
           method: 'POST',
           body: toFormData(parts),
+          headers: await siteHeaders(config.url, fetchImpl),
+          redirect: 'manual',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         result = { ok: response.status >= 200 && response.status < 300, status: response.status, dryRun: false };
         if (!result.ok) errorMessage = `HTTP ${response.status}`;
-        // The body is deliberately not read into any log: it is upstream content we do not control.
+        if (!result.ok) errorFields = await errorFieldNames(response);
         await response.body?.cancel().catch(() => undefined);
       } catch {
         result = { ok: false, status: null, dryRun: false };
@@ -123,7 +160,7 @@ export function createAusemioSubmitter(
           integrationType: mode,
           status: result.ok ? 'sent' : 'failed',
           requestPayload,
-          responsePayload: { status: result.status },
+          responsePayload: { status: result.status, ...(errorFields ? { errorFields } : {}) },
           ...(errorMessage ? { errorMessage } : {}),
         });
       } catch {
