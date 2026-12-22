@@ -738,7 +738,7 @@ describe('local upload resource caps and cleanup', () => {
     expect(DEFAULT_LOCAL_TEST_UPLOAD_LIMITS).toEqual({
       maxFileBytes: 10485760,
       maxFiles: 5,
-      maxTotalUploadBytes: 20971520,
+      maxTotalUploadBytes: 16777216,
     });
   });
 
@@ -786,7 +786,7 @@ describe('local upload resource caps and cleanup', () => {
   it('accepts exactly the aggregate byte limit and rejects aggregate limit plus one while streaming', async () => {
     const exactFiles = [
       { name: 'first.bin', bytes: 10485760 },
-      { name: 'second.bin', bytes: 10485760 },
+      { name: 'second.bin', bytes: 6291456 },
     ];
     const exact = await postForm(createForm({}, exactFiles));
     expect(exact.status).toBe(200);
@@ -796,7 +796,7 @@ describe('local upload resource caps and cleanup', () => {
     const over = await postForm(
       createForm({}, [
         { name: 'first.bin', bytes: 10485760 },
-        { name: 'second.bin', bytes: 10485760 },
+        { name: 'second.bin', bytes: 6291456 },
         { name: 'one-byte-over.bin', bytes: 1 },
       ])
     );

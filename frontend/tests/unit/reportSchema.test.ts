@@ -84,12 +84,33 @@ describe('city report schemas', () => {
     }
   });
 
-  it('allows up to five files of at most 30 MiB each and rejects a sixth', () => {
+  const MIB = 1024 * 1024;
+
+  it('allows up to five files and rejects a sixth', () => {
     const schema = createReportFilesSchema(messages);
-    expect(schema.safeParse([fileWithSize(30 * 1024 * 1024)]).success).toBe(true);
-    expect(schema.safeParse([fileWithSize(30 * 1024 * 1024 + 1)]).success).toBe(false);
     expect(schema.safeParse(Array.from({ length: 5 }, () => fileWithSize(1))).success).toBe(true);
     expect(schema.safeParse(Array.from({ length: 6 }, () => fileWithSize(1))).success).toBe(false);
     expect(schema.safeParse([new File([], 'empty.unknown', { type: 'application/x-synthetic' })]).success).toBe(true);
+  });
+
+  it('allows a file of exactly 10 MiB and rejects one byte more, as the server does', () => {
+    const schema = createReportFilesSchema(messages);
+    expect(schema.safeParse([fileWithSize(10 * MIB)]).success).toBe(true);
+    const over = schema.safeParse([fileWithSize(10 * MIB + 1)]);
+    expect(over.error?.issues[0]?.message).toBe('Each file must be no larger than 10 MiB');
+  });
+
+  it('allows 16 MiB of attachments together and rejects one byte more', () => {
+    const schema = createReportFilesSchema(messages);
+    expect(schema.safeParse([fileWithSize(10 * MIB), fileWithSize(6 * MIB)]).success).toBe(true);
+    const over = schema.safeParse([fileWithSize(10 * MIB), fileWithSize(6 * MIB), fileWithSize(1)]);
+    expect(over.error?.issues[0]?.message).toBe('All files together must be no larger than 16 MiB');
+  });
+
+  it.each([
+    ['en', 'You can attach up to 5 files: each up to 10 MiB, 16 MiB in total.'],
+    ['sk', 'Môžete priložiť najviac 5 súborov: každý do 10 MiB, spolu do 16 MiB.'],
+  ] as const)('tells the resident the enforced limits (%s)', (locale, hint) => {
+    expect(getReportFormMessages(locale).form.attachmentsHint).toBe(hint);
   });
 });

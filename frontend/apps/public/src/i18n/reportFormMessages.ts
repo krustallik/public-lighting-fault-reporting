@@ -1,4 +1,9 @@
 import type { ReportFormLocale } from './reportFormLocale';
+import {
+  REPORT_FILE_MAX_COUNT,
+  REPORT_FILE_MAX_MIB,
+  REPORT_FILES_MAX_TOTAL_MIB,
+} from '@/config/ausemioForm';
 
 export interface ReportFormMessages {
   locale: {
@@ -15,6 +20,7 @@ export interface ReportFormMessages {
     faultTypeRequired: string;
     maxFileSize: (maxMiB: number) => string;
     maxFiles: (max: number) => string;
+    maxTotalFileSize: (maxMiB: number) => string;
   };
   form: {
     title: string;
@@ -152,6 +158,7 @@ const sk: ReportFormMessages = {
     faultTypeRequired: 'Vyberte typ poruchy',
     maxFileSize: (maxMiB) => `Súbor môže mať najviac ${maxMiB} MiB`,
     maxFiles: (max) => `Môžete priložiť najviac ${max} súborov`,
+    maxTotalFileSize: (maxMiB) => `Všetky súbory spolu môžu mať najviac ${maxMiB} MiB`,
   },
   form: {
     title: 'Formulár nahlásenia poruchy',
@@ -167,7 +174,7 @@ const sk: ReportFormMessages = {
     otherFaultLabel: 'Iný druh poruchy',
     attachmentsLabel: 'Prílohy',
     attachmentsHint:
-      'Možno vybrať viacero súborov. Každý súbor môže mať najviac 30 MiB.',
+      `Môžete priložiť najviac ${REPORT_FILE_MAX_COUNT} súborov: každý do ${REPORT_FILE_MAX_MIB} MiB, spolu do ${REPORT_FILES_MAX_TOTAL_MIB} MiB.`,
     attachmentsSaving: 'Ukladajú sa prílohy do tohto prehliadača…',
     attachmentsRestoring: 'Obnovujú sa prílohy rozpracovanej žiadosti…',
     attachmentsRestoreFailed: 'Prílohy sa nepodarilo obnoviť. Pred pokračovaním ich vyberte znova.',
@@ -305,6 +312,7 @@ const en: ReportFormMessages = {
     faultTypeRequired: 'Select a fault type',
     maxFileSize: (maxMiB) => `Each file must be no larger than ${maxMiB} MiB`,
     maxFiles: (max) => `You can attach at most ${max} files`,
+    maxTotalFileSize: (maxMiB) => `All files together must be no larger than ${maxMiB} MiB`,
   },
   form: {
     title: 'Public lighting fault report form',
@@ -320,7 +328,7 @@ const en: ReportFormMessages = {
     otherFaultLabel: 'Other type of fault',
     attachmentsLabel: 'Attachments',
     attachmentsHint:
-      'You can select multiple files. Each file may be up to 30 MiB.',
+      `You can attach up to ${REPORT_FILE_MAX_COUNT} files: each up to ${REPORT_FILE_MAX_MIB} MiB, ${REPORT_FILES_MAX_TOTAL_MIB} MiB in total.`,
     attachmentsSaving: 'Saving attachments in this browser…',
     attachmentsRestoring: 'Restoring attachments for this unfinished report…',
     attachmentsRestoreFailed: 'Attachments could not be restored. Select them again before continuing.',

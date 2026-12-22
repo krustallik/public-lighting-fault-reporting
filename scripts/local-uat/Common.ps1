@@ -393,7 +393,7 @@ function Get-LocalUatChildEnvironment(
       DB_HOST = $Settings.DB_HOST; DB_PORT = $Settings.DB_PORT; DB_NAME = $Settings.DB_NAME
       DB_USER = $Settings.DB_USER; DB_PASSWORD = $Settings.DB_PASSWORD; JWT_SECRET = $Settings.JWT_SECRET
       PORT = '5000'; EMAIL_E2E_PORT = '5001'; CORS_ORIGIN = 'http://127.0.0.1:5173'
-      LOCAL_TEST_MAX_FILE_BYTES = '10485760'; LOCAL_TEST_MAX_FILES = '3'; LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES = '20971520'
+      LOCAL_TEST_MAX_FILE_BYTES = '10485760'; LOCAL_TEST_MAX_FILES = '5'; LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES = '16777216'
     }
     if ($Target -eq 'seed') {
       $environment.ALLOW_DESTRUCTIVE_SEED = 'true'

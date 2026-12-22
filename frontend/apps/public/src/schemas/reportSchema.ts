@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import {
   AUSEMIO_FAULT_TYPE_OTHER,
-  AUSEMIO_PUBLIC_FILE_MAX_BYTES,
-  AUSEMIO_PUBLIC_FILE_MAX_COUNT,
+  REPORT_FILE_MAX_COUNT,
+  REPORT_FILE_MAX_MIB,
+  REPORT_FILES_MAX_TOTAL_MIB,
 } from '@/config/ausemioForm';
 import { REPORT_FAULT_TYPE_CODES } from '@/config/reportFormOptions';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
@@ -44,20 +45,27 @@ export function createReportFilesSchema(messages: ReportFormMessages) {
   return z
     .array(z.custom<File>((value) => typeof File !== 'undefined' && value instanceof File, messages.validation.invalidFile))
     .superRefine((files, context) => {
-      if (files.length > AUSEMIO_PUBLIC_FILE_MAX_COUNT) {
+      if (files.length > REPORT_FILE_MAX_COUNT) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
-          message: messages.validation.maxFiles(AUSEMIO_PUBLIC_FILE_MAX_COUNT),
+          message: messages.validation.maxFiles(REPORT_FILE_MAX_COUNT),
         });
       }
       for (const [index, file] of files.entries()) {
-        if (file.size > AUSEMIO_PUBLIC_FILE_MAX_BYTES) {
+        if (file.size > REPORT_FILE_MAX_MIB * 1024 * 1024) {
           context.addIssue({
             code: z.ZodIssueCode.custom,
             path: [index],
-            message: messages.validation.maxFileSize(30),
+            message: messages.validation.maxFileSize(REPORT_FILE_MAX_MIB),
           });
         }
+      }
+      const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+      if (totalBytes > REPORT_FILES_MAX_TOTAL_MIB * 1024 * 1024) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: messages.validation.maxTotalFileSize(REPORT_FILES_MAX_TOTAL_MIB),
+        });
       }
     });
 }

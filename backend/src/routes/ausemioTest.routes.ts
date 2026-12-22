@@ -18,7 +18,8 @@ import { ReportTargetError } from '../domain/reportTarget.js';
 export const DEFAULT_LOCAL_TEST_UPLOAD_LIMITS = {
   maxFileBytes: 10485760,
   maxFiles: 5,
-  maxTotalUploadBytes: 20971520,
+  // Below the 17 MiB Nginx request-body cap; the public form enforces the same three limits.
+  maxTotalUploadBytes: 16777216,
 } as const;
 
 const LOCAL_TEST_MAX_FIELD_BYTES = 65536;

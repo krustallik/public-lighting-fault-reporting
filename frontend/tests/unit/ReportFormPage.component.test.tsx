@@ -581,13 +581,13 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     const oldFileInput = screen.getByLabelText('Prílohy') as HTMLInputElement;
     const tooLarge = new File(['x'], 'oversized.txt', { type: 'text/plain' });
-    Object.defineProperty(tooLarge, 'size', { configurable: true, value: 30 * 1024 * 1024 + 1 });
+    Object.defineProperty(tooLarge, 'size', { configurable: true, value: 10 * 1024 * 1024 + 1 });
     await user.upload(oldFileInput, tooLarge);
-    expect(await screen.findByText('Súbor môže mať najviac 30 MiB')).not.toBeNull();
+    expect(await screen.findByText('Súbor môže mať najviac 10 MiB')).not.toBeNull();
     expect(oldFileInput.files?.length).toBe(0);
     expect(oldFileInput.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(oldFileInput.getAttribute('aria-describedby') ?? '')?.textContent)
-      .toBe('Súbor môže mať najviac 30 MiB');
+      .toBe('Súbor môže mať najviac 10 MiB');
 
     await user.click(screen.getByRole('button', { name: 'Target B' }));
     await waitForLamp('LP-2');
@@ -596,7 +596,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const newFileInput = screen.getByLabelText('Prílohy') as HTMLInputElement;
     expect(newFileInput).not.toBe(oldFileInput);
     expect(newFileInput.files?.length).toBe(0);
-    expect(screen.queryByText('Súbor môže mať najviac 30 MiB')).toBeNull();
+    expect(screen.queryByText('Súbor môže mať najviac 10 MiB')).toBeNull();
   });
 
   it('does not let a stale target A response overwrite resolved target B data', async () => {
