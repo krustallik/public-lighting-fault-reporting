@@ -7,17 +7,30 @@ import type { FaultReportHistoryRow } from '@admin/types/admin';
 import { AdminFaultReportsPage } from '@admin/pages/AdminFaultReportsPage/AdminFaultReportsPage';
 
 const { getFaultReportHistory, listStreetLights } = vi.hoisted(() => ({
-  getFaultReportHistory: vi.fn(), listStreetLights: vi.fn(),
+  getFaultReportHistory: vi.fn(),
+  listStreetLights: vi.fn(),
 }));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: { getFaultReportHistory, listStreetLights } }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 function report(overrides: Partial<FaultReportHistoryRow> = {}): FaultReportHistoryRow {
   return {
-    id: 'report-default', submitted_at: '2026-10-30T16:04:00.000Z', service_code: 2,
+    id: 'report-default',
+    submitted_at: '2026-10-30T16:04:00.000Z',
+    service_code: 2,
     fault_type_code: 'Q1',
-    light_point_id: null, inventory_number: null, latitude: null, longitude: null, automatic_notes: [], delivery_status: null, delivery_code: null, ...overrides,
+    light_point_id: null,
+    inventory_number: null,
+    latitude: null,
+    longitude: null,
+    automatic_notes: [],
+    delivery_status: null,
+    delivery_code: null,
+    ...overrides,
   };
 }
 
@@ -27,7 +40,12 @@ function CurrentUrl() {
 }
 
 function renderReports(path = '/reports') {
-  return render(<MemoryRouter initialEntries={[path]}><CurrentUrl /><AdminFaultReportsPage /></MemoryRouter>);
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <CurrentUrl />
+      <AdminFaultReportsPage />
+    </MemoryRouter>,
+  );
 }
 
 describe('AdminFaultReportsPage', () => {
@@ -39,7 +57,12 @@ describe('AdminFaultReportsPage', () => {
   it('marks a report the city has not confirmed, with the code to look it up', async () => {
     getFaultReportHistory.mockResolvedValueOnce({
       items: [
-        report({ id: 'open', delivery_status: 'unconfirmed', delivery_code: '7F3A-21', automatic_notes: ['Predchádzajúce hlásenie: 1.'] }),
+        report({
+          id: 'open',
+          delivery_status: 'unconfirmed',
+          delivery_code: '7F3A-21',
+          automatic_notes: ['Predchádzajúce hlásenie: 1.'],
+        }),
         report({ id: 'sent', delivery_status: 'sent', delivery_code: '0B11-C4' }),
         report({ id: 'stored' }),
       ],
@@ -47,7 +70,9 @@ describe('AdminFaultReportsPage', () => {
     });
     renderReports();
     await screen.findByText('Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód 7F3A-21.');
-    const notes = [...document.querySelectorAll('td[data-label="Poznámka pre operátora"]')].map((cell) => cell.textContent);
+    const notes = [...document.querySelectorAll('td[data-label="Poznámka pre operátora"]')].map(
+      (cell) => cell.textContent,
+    );
     expect(notes).toEqual([
       'Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód 7F3A-21. Predchádzajúce hlásenie: 1.',
       'Odoslané do AUSEMIO, kód 0B11-C4.',
@@ -58,10 +83,7 @@ describe('AdminFaultReportsPage', () => {
   it('shows readable fault-type names instead of the AUSEMIO codes', async () => {
     getFaultReportHistory.mockResolvedValueOnce({
       total: 2,
-      items: [
-        report({ id: 'q1', fault_type_code: 'Q1' }),
-        report({ id: 'q10', fault_type_code: 'Q10' }),
-      ],
+      items: [report({ id: 'q1', fault_type_code: 'Q1' }), report({ id: 'q10', fault_type_code: 'Q10' })],
     });
     renderReports();
     expect(await screen.findByText('Svietidlo sa rozsvieti a po určitom čase zhasne')).toBeTruthy();
@@ -73,14 +95,32 @@ describe('AdminFaultReportsPage', () => {
   it('lists the lamps with the most reports for the chosen period above the history', async () => {
     listStreetLights.mockResolvedValueOnce({
       items: [
-        { id: 7, inventory_number: '20557', latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 3, last_report: '2026-10-30T16:04:00.000Z' },
+        {
+          id: 7,
+          inventory_number: '20557',
+          latitude: '48.7',
+          longitude: '21.2',
+          created_at: '',
+          updated_at: '',
+          report_count: 3,
+          last_report: '2026-10-30T16:04:00.000Z',
+        },
       ],
       pagination: { page: 1, limit: 10, total: 23, totalPages: 3 },
     });
     const user = userEvent.setup();
     renderReports();
     expect(await screen.findByRole('heading', { name: 'Svetelné body s hláseniami' })).toBeTruthy();
-    expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'report_count', sortOrder: 'desc', period: '30d', reportedOnly: true, page: 1, limit: 10 }));
+    expect(listStreetLights).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sortBy: 'report_count',
+        sortOrder: 'desc',
+        period: '30d',
+        reportedOnly: true,
+        page: 1,
+        limit: 10,
+      }),
+    );
     const lampRow = (await screen.findByText('20557')).closest('tr')!;
     expect(lampRow.querySelector('td[data-label="Hlásenia"]')?.textContent).toBe('3');
     expect(screen.getByRole('link', { name: '20557' }).getAttribute('href')).toContain('/street-lights/7');
@@ -88,7 +128,18 @@ describe('AdminFaultReportsPage', () => {
     // Its page switch moves this table only; the history below stays where it is.
     const historyLoads = getFaultReportHistory.mock.calls.length;
     listStreetLights.mockResolvedValueOnce({
-      items: [{ id: 9, inventory_number: '20600', latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 1, last_report: null }],
+      items: [
+        {
+          id: 9,
+          inventory_number: '20600',
+          latitude: '48.7',
+          longitude: '21.2',
+          created_at: '',
+          updated_at: '',
+          report_count: 1,
+          last_report: null,
+        },
+      ],
       pagination: { page: 3, limit: 10, total: 23, totalPages: 3 },
     });
     const pages = within(screen.getByRole('navigation', { name: 'Stránkovanie svetelných bodov' }));
@@ -100,19 +151,25 @@ describe('AdminFaultReportsPage', () => {
 
     listStreetLights.mockResolvedValue({ items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie' }), '7d');
-    await waitFor(() => expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '7d', page: 1 })));
+    await waitFor(() =>
+      expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period: '7d', page: 1 })),
+    );
     expect(await screen.findByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeTruthy();
   });
 
   it.each(['24h', '7d', '30d'])('opens with the period %s from the address', async (period) => {
     renderReports(`/reports?period=${period}`);
-    expect((await screen.findByRole('combobox', { name: 'Obdobie' }) as HTMLSelectElement).value).toBe(period);
+    expect(((await screen.findByRole('combobox', { name: 'Obdobie' })) as HTMLSelectElement).value).toBe(period);
     expect(listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ period }));
   });
 
   it('says it is loading, then why the lamps did not load, and loads them on another try', async () => {
     let refuse!: (cause: Error) => void;
-    listStreetLights.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
+    listStreetLights.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
     const user = userEvent.setup();
     renderReports();
     expect(screen.getByText('Načítavam svetelné body…')).toBeTruthy();
@@ -124,7 +181,18 @@ describe('AdminFaultReportsPage', () => {
     expect(screen.queryByText('V zvolenom období neboli nahlásené žiadne svetelné body.')).toBeNull();
 
     listStreetLights.mockResolvedValueOnce({
-      items: [{ id: 7, inventory_number: '20557', latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 3, last_report: null }],
+      items: [
+        {
+          id: 7,
+          inventory_number: '20557',
+          latitude: '48.7',
+          longitude: '21.2',
+          created_at: '',
+          updated_at: '',
+          report_count: 3,
+          last_report: null,
+        },
+      ],
       pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
     });
     await user.click(screen.getByRole('button', { name: 'Skúsiť znova' }));
@@ -134,12 +202,28 @@ describe('AdminFaultReportsPage', () => {
 
   it('ignores the lamps of an earlier period that arrive after those of the chosen one', async () => {
     const answers: Array<(number: string) => void> = [];
-    listStreetLights.mockImplementation(() => new Promise((resolve) => {
-      answers.push((number) => resolve({
-        items: [{ id: 1, inventory_number: number, latitude: '48.7', longitude: '21.2', created_at: '', updated_at: '', report_count: 1, last_report: null }],
-        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
-      }));
-    }));
+    listStreetLights.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push((number) =>
+            resolve({
+              items: [
+                {
+                  id: 1,
+                  inventory_number: number,
+                  latitude: '48.7',
+                  longitude: '21.2',
+                  created_at: '',
+                  updated_at: '',
+                  report_count: 1,
+                  last_report: null,
+                },
+              ],
+              pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+            }),
+          );
+        }),
+    );
     const user = userEvent.setup();
     renderReports();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Obdobie' }), '7d');
@@ -156,7 +240,12 @@ describe('AdminFaultReportsPage', () => {
       items: [
         report({ id: 'light', light_point_id: 269, inventory_number: '20557', latitude: 48.7164, longitude: 21.2611 }),
         report({ id: 'legacy-manual', fault_type_code: null }),
-        report({ id: 'legacy-coordinates', latitude: 48.123456, longitude: 21.987654, automatic_notes: ['Len pre tento bod.'] }),
+        report({
+          id: 'legacy-coordinates',
+          latitude: 48.123456,
+          longitude: 21.987654,
+          automatic_notes: ['Len pre tento bod.'],
+        }),
         report({ id: 'legacy-custom', latitude: 48.5, longitude: 21.25 }),
       ],
     });
@@ -180,7 +269,9 @@ describe('AdminFaultReportsPage', () => {
     await waitFor(() => expect(getFaultReportHistory).toHaveBeenLastCalledWith({ limit: 25, page: 2 }));
     expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('?page=2');
     expect(screen.getByText(/Strana 2 z 2/)).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Prvá strana' }).hasAttribute('disabled')).toBe(false));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Prvá strana' }).hasAttribute('disabled')).toBe(false),
+    );
   });
 
   it.each([
@@ -199,7 +290,9 @@ describe('AdminFaultReportsPage', () => {
   });
 
   it('navigates to the requested page through the accessible pagination controls', async () => {
-    getFaultReportHistory.mockImplementation((options: { page?: number } = {}) => Promise.resolve({ items: [], total: 55, page: options.page ?? 1 }));
+    getFaultReportHistory.mockImplementation((options: { page?: number } = {}) =>
+      Promise.resolve({ items: [], total: 55, page: options.page ?? 1 }),
+    );
     const user = userEvent.setup();
     renderReports();
     await screen.findByText(/Strana 1 z 3/);

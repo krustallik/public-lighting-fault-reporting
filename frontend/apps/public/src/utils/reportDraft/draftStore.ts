@@ -4,9 +4,14 @@ import { parseReportDraft, type StoredReportDraft } from './draftParser';
 const KEY_PREFIX = 'plfr:public-report-draft:v1:';
 const keyOf = (id: string) => `${KEY_PREFIX}${id}`;
 
-type PendingFields = 'submissionPending' | 'submissionPendingSince' | 'submissionRetryBlocked' |
-  'submissionRetryNotBefore' | 'preparedSubmission';
-type ReportDraftInput = Omit<StoredReportDraft, 'updatedAt' | PendingFields> & Partial<Pick<StoredReportDraft, PendingFields>>;
+type PendingFields =
+  | 'submissionPending'
+  | 'submissionPendingSince'
+  | 'submissionRetryBlocked'
+  | 'submissionRetryNotBefore'
+  | 'preparedSubmission';
+type ReportDraftInput = Omit<StoredReportDraft, 'updatedAt' | PendingFields> &
+  Partial<Pick<StoredReportDraft, PendingFields>>;
 
 export function readReportDraft(id: string | null, now = Date.now()): StoredReportDraft | null {
   if (!isDraftId(id)) return null;
@@ -27,17 +32,22 @@ export function saveReportDraft(id: string | null, draft: ReportDraftInput, now 
   try {
     const saved = readSavedFields(id);
     const pending = draft.submissionPending ?? false;
-    window.localStorage.setItem(keyOf(id), JSON.stringify({
-      ...draft,
-      submissionPending: pending,
-      submissionPendingSince: pending
-        ? draft.submissionPendingSince ?? (saved.submissionPending ? saved.submissionPendingSince : null) ?? now
-        : null,
-      submissionRetryBlocked: draft.submissionRetryBlocked ?? saved.submissionRetryBlocked === true,
-      submissionRetryNotBefore: pending ? draft.submissionRetryNotBefore ?? saved.submissionRetryNotBefore ?? null : null,
-      preparedSubmission: pending ? draft.preparedSubmission ?? saved.preparedSubmission ?? null : null,
-      updatedAt: now,
-    }));
+    window.localStorage.setItem(
+      keyOf(id),
+      JSON.stringify({
+        ...draft,
+        submissionPending: pending,
+        submissionPendingSince: pending
+          ? (draft.submissionPendingSince ?? (saved.submissionPending ? saved.submissionPendingSince : null) ?? now)
+          : null,
+        submissionRetryBlocked: draft.submissionRetryBlocked ?? saved.submissionRetryBlocked === true,
+        submissionRetryNotBefore: pending
+          ? (draft.submissionRetryNotBefore ?? saved.submissionRetryNotBefore ?? null)
+          : null,
+        preparedSubmission: pending ? (draft.preparedSubmission ?? saved.preparedSubmission ?? null) : null,
+        updatedAt: now,
+      }),
+    );
     return true;
   } catch {
     // The storage is full or switched off.

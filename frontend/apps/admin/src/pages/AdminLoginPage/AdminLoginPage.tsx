@@ -21,10 +21,7 @@ export function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { admin, login } = useAdminAuth();
-  const from = safeAdminReturnPath(
-    (location.state as { from?: unknown } | null)?.from,
-    adminPath()
-  );
+  const from = safeAdminReturnPath((location.state as { from?: unknown } | null)?.from, adminPath());
 
   const {
     register,
@@ -59,9 +56,18 @@ export function AdminLoginPage() {
       <form className={styles.form} onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className={styles.field}>
           <label htmlFor="username">Používateľské meno</label>
-          <input id="username" type="text" autoComplete="username" aria-invalid={Boolean(errors.username)} aria-describedby={errors.username ? 'username-error' : undefined} {...register('username')} />
+          <input
+            id="username"
+            type="text"
+            autoComplete="username"
+            aria-invalid={Boolean(errors.username)}
+            aria-describedby={errors.username ? 'username-error' : undefined}
+            {...register('username')}
+          />
           {errors.username && (
-            <span id="username-error" className={styles.error}>{errors.username.message}</span>
+            <span id="username-error" className={styles.error}>
+              {errors.username.message}
+            </span>
           )}
         </div>
 
@@ -76,11 +82,17 @@ export function AdminLoginPage() {
             {...register('password')}
           />
           {errors.password && (
-            <span id="password-error" className={styles.error}>{errors.password.message}</span>
+            <span id="password-error" className={styles.error}>
+              {errors.password.message}
+            </span>
           )}
         </div>
 
-        {errors.root && <p className={styles.error} role="alert">{errors.root.message}</p>}
+        {errors.root && (
+          <p className={styles.error} role="alert">
+            {errors.root.message}
+          </p>
+        )}
 
         <button type="submit" className={styles.button} disabled={isSubmitting}>
           {isSubmitting ? 'Prihlasujem…' : 'Prihlásiť sa'}

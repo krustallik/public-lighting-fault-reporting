@@ -34,7 +34,9 @@ export function useReportAttachments({ draft, storedDraft, messages, focusField 
         setRestoreFailed(restored.length !== storedCount);
         setActivity('idle');
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [draftId, storedCount]);
 
   const keep = (selected: File[]) => {

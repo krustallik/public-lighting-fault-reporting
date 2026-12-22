@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MapPage } from '@/pages/MapPage/MapPage';
 
-vi.mock('@/components/LightPointsMap/LightPointsMap', () => ({ LightPointsMap: () => <div data-testid="interactive-light-points-map" /> }));
+vi.mock('@/components/LightPointsMap/LightPointsMap', () => ({
+  LightPointsMap: () => <div data-testid="interactive-light-points-map" />,
+}));
 
 afterEach(cleanup);
 

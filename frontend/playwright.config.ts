@@ -19,10 +19,7 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 8_000 },
   outputDir: 'test-results',
-  reporter: [
-    ['list'],
-    ['html', { outputFolder: 'playwright-report', open: 'never' }],
-  ],
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
     ...devices['Desktop Chrome'],
     hasTouch: true,

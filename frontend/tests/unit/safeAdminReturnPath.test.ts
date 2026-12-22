@@ -3,8 +3,7 @@ import { safeAdminReturnPath } from '@admin/utils/safeAdminReturnPath';
 
 describe('safeAdminReturnPath', () => {
   it('preserves a same-origin admin path with query and hash', () => {
-    expect(safeAdminReturnPath('/street-lights/12?tab=history#latest'))
-      .toBe('/street-lights/12?tab=history#latest');
+    expect(safeAdminReturnPath('/street-lights/12?tab=history#latest')).toBe('/street-lights/12?tab=history#latest');
   });
 
   it.each([

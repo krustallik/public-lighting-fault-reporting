@@ -33,7 +33,8 @@ function loadMigrations(): Migration[] {
   if (!fs.existsSync(MIGRATIONS_DIR)) {
     throw new MigrationError(`Migration directory missing: ${MIGRATIONS_DIR}`);
   }
-  const migrations = fs.readdirSync(MIGRATIONS_DIR)
+  const migrations = fs
+    .readdirSync(MIGRATIONS_DIR)
     .filter((filename) => /^\d{4}_[a-z0-9_-]+\.sql$/.test(filename))
     .sort()
     .map((filename) => {
@@ -60,7 +61,7 @@ function loadMigrations(): Migration[] {
 
 async function hasMigrationLedger(client: PoolClient): Promise<boolean> {
   const { rows } = await client.query<{ exists: boolean }>(
-    `SELECT to_regclass('public.schema_migrations') IS NOT NULL AS exists`
+    `SELECT to_regclass('public.schema_migrations') IS NOT NULL AS exists`,
   );
   return rows[0].exists;
 }
@@ -78,7 +79,7 @@ async function applicationTables(client: PoolClient): Promise<string[]> {
            WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
              AND e.extname IN ('postgis', 'postgis_topology', 'postgis_tiger_geocoder', 'fuzzystrmatch', 'plpgsql')
         )
-      ORDER BY c.relname`
+      ORDER BY c.relname`,
   );
   return rows.map((row) => row.table_name);
 }
@@ -96,7 +97,7 @@ async function createLedger(client: PoolClient): Promise<void> {
 
 async function readApplied(client: PoolClient): Promise<AppliedMigration[]> {
   const { rows } = await client.query<AppliedMigration>(
-    'SELECT version, name, checksum FROM schema_migrations ORDER BY version'
+    'SELECT version, name, checksum FROM schema_migrations ORDER BY version',
   );
   return rows;
 }
@@ -124,18 +125,23 @@ async function applyRemaining(client: PoolClient, migrations: Migration[]): Prom
       await client.query(
         `INSERT INTO schema_migrations(version, name, checksum)
          VALUES ($1, $2, $3)`,
-        [migration.version, migration.name, migration.checksum]
+        [migration.version, migration.name, migration.checksum],
       );
       await client.query('COMMIT');
       console.info(`Database migration applied: ${migration.version}_${migration.name}`);
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
-      throw new MigrationError(`Database migration ${migration.filename} failed; HTTP startup is blocked.`, { cause: error });
+      throw new MigrationError(`Database migration ${migration.filename} failed; HTTP startup is blocked.`, {
+        cause: error,
+      });
     }
   }
 }
 
-async function withMigrationLock<T>(database: Pick<PgPool, 'connect'>, run: (client: PoolClient) => Promise<T>): Promise<T> {
+async function withMigrationLock<T>(
+  database: Pick<PgPool, 'connect'>,
+  run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await database.connect();
   let locked = false;
   try {
@@ -143,7 +149,8 @@ async function withMigrationLock<T>(database: Pick<PgPool, 'connect'>, run: (cli
     locked = true;
     return await run(client);
   } finally {
-    if (locked) await client.query('SELECT pg_advisory_unlock($1, $2)', [...MIGRATION_ADVISORY_LOCK]).catch(() => undefined);
+    if (locked)
+      await client.query('SELECT pg_advisory_unlock($1, $2)', [...MIGRATION_ADVISORY_LOCK]).catch(() => undefined);
     client.release();
   }
 }
@@ -177,15 +184,17 @@ export async function assertMigrationsCurrent(database: Pick<PgPool, 'query'>): 
   const expected = loadMigrations();
   let applied: AppliedMigration[];
   try {
-    applied = (await database.query<AppliedMigration>(
-      'SELECT version, name, checksum FROM schema_migrations ORDER BY version'
-    )).rows;
+    applied = (
+      await database.query<AppliedMigration>('SELECT version, name, checksum FROM schema_migrations ORDER BY version')
+    ).rows;
   } catch {
     throw new MigrationError('The migration ledger is unavailable; run the migrations before starting the API.');
   }
-  const current = applied.length === expected.length && expected.every((migration, index) => {
-    const row = applied[index];
-    return row.version === migration.version && row.name === migration.name && row.checksum === migration.checksum;
-  });
+  const current =
+    applied.length === expected.length &&
+    expected.every((migration, index) => {
+      const row = applied[index];
+      return row.version === migration.version && row.name === migration.name && row.checksum === migration.checksum;
+    });
   if (!current) throw new MigrationError('Database migration ledger does not match the packaged migration chain.');
 }

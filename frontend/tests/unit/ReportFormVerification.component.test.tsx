@@ -43,7 +43,12 @@ describe('report form: e-mail verification', () => {
     submitReportMock
       .mockRejectedValueOnce(new ReportSubmissionError(503, 'REPORT_UNAVAILABLE'))
       .mockRejectedValueOnce(new ReportSubmissionError(0, 'REPORT_CONNECTION_FAILED'))
-      .mockResolvedValue({ success: true, duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+      .mockResolvedValue({
+        success: true,
+        duplicate: false,
+        filesReceived: 0,
+        receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+      });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await advanceToContactStep(user);
@@ -55,11 +60,13 @@ describe('report form: e-mail verification', () => {
 
     await user.type(screen.getByLabelText('Jednorazový kód'), '123456');
     await user.click(screen.getByRole('button', { name: 'Overiť e-mail' }));
-    await waitFor(() => expect(verifyCodeMock).toHaveBeenCalledWith(
-      '55c9af58-a37b-4f89-9039-bcc3737cd302',
-      'resident@example.test',
-      '123456'
-    ));
+    await waitFor(() =>
+      expect(verifyCodeMock).toHaveBeenCalledWith(
+        '55c9af58-a37b-4f89-9039-bcc3737cd302',
+        'resident@example.test',
+        '123456',
+      ),
+    );
     expect(screen.getByText('Krok 3 z 3')).toBeTruthy();
     expect(screen.getByText('Overený e-mail')).toBeTruthy();
     const reviewConsent = screen.getByRole('checkbox') as HTMLInputElement;
@@ -97,8 +104,11 @@ describe('report form: e-mail verification', () => {
     await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(3));
     expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).toBeTruthy();
     const formData = submitReportMock.mock.calls[0][0];
-    expect(submitReportMock.mock.calls.map(([data]) => data.get('submissionAttemptId')))
-      .toEqual([formData.get('submissionAttemptId'), formData.get('submissionAttemptId'), formData.get('submissionAttemptId')]);
+    expect(submitReportMock.mock.calls.map(([data]) => data.get('submissionAttemptId'))).toEqual([
+      formData.get('submissionAttemptId'),
+      formData.get('submissionAttemptId'),
+      formData.get('submissionAttemptId'),
+    ]);
     expect(formData.get('emailVerificationIntentId')).toBe('55c9af58-a37b-4f89-9039-bcc3737cd302');
     expect(formData.get('emailVerificationToken')).toBe('A'.repeat(43));
   });
@@ -108,10 +118,17 @@ describe('report form: e-mail verification', () => {
     getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
     submitReportMock.mockRejectedValue(new ReportSubmissionError(500, 'REPORT_FAILED'));
     saveReportDraft(persistedDraftId, {
-      target: { kind: 'light-point', lightPointId: 42 }, formValues: persistedReportValues, step: 3, attachmentCount: 0,
+      target: { kind: 'light-point', lightPointId: 42 },
+      formValues: persistedReportValues,
+      step: 3,
+      attachmentCount: 0,
     });
     saveReportVerification(persistedDraftId, {
-      intentId: 'intent-verified-42', email: 'resident@example.test', expiresAt: Date.now() + 5 * 60_000, retryAt: null, verificationToken: 'A'.repeat(43),
+      intentId: 'intent-verified-42',
+      email: 'resident@example.test',
+      expiresAt: Date.now() + 5 * 60_000,
+      retryAt: null,
+      verificationToken: 'A'.repeat(43),
     });
     const user = userEvent.setup();
     render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
@@ -162,7 +179,8 @@ describe('report form: e-mail verification', () => {
   it('shows a quiet retry countdown and blocks a first code request after rate limiting', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
     getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
-    const requestCodeMock = vi.spyOn(api, 'requestEmailVerificationCode')
+    const requestCodeMock = vi
+      .spyOn(api, 'requestEmailVerificationCode')
       .mockRejectedValue(new EmailVerificationApiError(429, 'EMAIL_VERIFICATION_RATE_LIMITED', 60));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
@@ -204,7 +222,9 @@ describe('report form: e-mail verification', () => {
     const originalNow = Date.now();
     const dateNow = vi.spyOn(Date, 'now').mockReturnValue(originalNow + 601_000);
     try {
-      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
 
       expect(screen.queryByLabelText('Jednorazový kód')).toBeNull();
       expect(screen.getByText('Platnosť kódu vypršala. Vyžiadajte si nový kód.')).toBeTruthy();

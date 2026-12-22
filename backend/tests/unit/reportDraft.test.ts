@@ -8,7 +8,8 @@ function parsed(fields: Record<string, unknown>): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields)) {
     const name = /^properties\[(.+)\]$/.exec(key)?.[1];
-    if (name) properties[name] = value; else body[key] = value;
+    if (name) properties[name] = value;
+    else body[key] = value;
   }
   return { ...body, properties };
 }
@@ -17,23 +18,51 @@ const read = (fields: Record<string, unknown> = {}) => readReportDraft(parsed({ 
 
 describe('reading the submitted form', () => {
   it('reads every field', () => {
-    expect(read({
-      'properties[detail_decription]': 'Near a lamp.', 'properties[typ_poruchy]': 'Q99', 'properties[iny_druh_poruchy]': 'Other fault.',
-      email: ' resident@example.test ', forwardingConsent: 'true', emailVerificationIntentId: 'intent', emailVerificationToken: 'token',
-    })).toEqual({ ok: true, draft: {
-      lightPointId: 77, submissionAttemptId: ATTEMPT_ID, forwardingConsent: true, detailDescription: 'Near a lamp.',
-      faultType: 'Q99', otherFaultText: 'Other fault.', telephone: '+421900000001', email: 'resident@example.test', locale: 'sk',
-      verificationIntentId: 'intent', verificationToken: 'token',
-    } });
+    expect(
+      read({
+        'properties[detail_decription]': 'Near a lamp.',
+        'properties[typ_poruchy]': 'Q99',
+        'properties[iny_druh_poruchy]': 'Other fault.',
+        email: ' resident@example.test ',
+        forwardingConsent: 'true',
+        emailVerificationIntentId: 'intent',
+        emailVerificationToken: 'token',
+      }),
+    ).toEqual({
+      ok: true,
+      draft: {
+        lightPointId: 77,
+        submissionAttemptId: ATTEMPT_ID,
+        forwardingConsent: true,
+        detailDescription: 'Near a lamp.',
+        faultType: 'Q99',
+        otherFaultText: 'Other fault.',
+        telephone: '+421900000001',
+        email: 'resident@example.test',
+        locale: 'sk',
+        verificationIntentId: 'intent',
+        verificationToken: 'token',
+      },
+    });
   });
 
   it('leaves out what was not filled in instead of inventing a value', () => {
-    const result = read({ 'properties[detail_decription]': '', 'properties[typ_poruchy]': '', forwardingConsent: 'yes' });
-    expect(result.ok && result.draft).toMatchObject({ detailDescription: undefined, faultType: undefined, forwardingConsent: false });
+    const result = read({
+      'properties[detail_decription]': '',
+      'properties[typ_poruchy]': '',
+      forwardingConsent: 'yes',
+    });
+    expect(result.ok && result.draft).toMatchObject({
+      detailDescription: undefined,
+      faultType: undefined,
+      forwardingConsent: false,
+    });
   });
 
   it('accepts a phone number from abroad and a long description', () => {
-    expect(read({ 'properties[tel_cislo]': '+420777123456', 'properties[detail_decription]': 'd'.repeat(2501) }).ok).toBe(true);
+    expect(
+      read({ 'properties[tel_cislo]': '+420777123456', 'properties[detail_decription]': 'd'.repeat(2501) }).ok,
+    ).toBe(true);
   });
 
   it.each([
@@ -57,7 +86,11 @@ describe('reading the submitted form', () => {
     ['an unknown language', { locale: 'de' }, /language/],
     ['an unknown fault', { 'properties[typ_poruchy]': 'Q5' }, /fault type/],
     ['a fault of traffic lights', { 'properties[typ_poruchy]': 'Q20' }, /fault type/],
-    ['other-fault text with another type', { 'properties[typ_poruchy]': 'Q1', 'properties[iny_druh_poruchy]': 'x' }, /other/],
+    [
+      'other-fault text with another type',
+      { 'properties[typ_poruchy]': 'Q1', 'properties[iny_druh_poruchy]': 'x' },
+      /other/,
+    ],
     ['a repeated field', { locale: ['sk', 'en'] }, /unexpected field/],
     ['an unknown field', { 'properties[unknown]': 'x' }, /unexpected field/],
     ['a place chosen on the map', { reportTarget: '{"kind":"custom"}' }, /unexpected field/],

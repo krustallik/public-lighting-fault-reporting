@@ -14,9 +14,16 @@ export function ImportCounts({ items }: { items: readonly ImportCount[] }) {
     <ul className={styles.counts}>
       {items.map(({ label, count, bad, selected, onSelect }) => (
         <li key={label} className={bad && count > 0 ? styles.countBad : undefined}>
-          {onSelect && count > 0
-            ? <button type="button" aria-pressed={selected} onClick={onSelect}><strong>{count}</strong> {label}</button>
-            : <><strong>{count}</strong>{label}</>}
+          {onSelect && count > 0 ? (
+            <button type="button" aria-pressed={selected} onClick={onSelect}>
+              <strong>{count}</strong> {label}
+            </button>
+          ) : (
+            <>
+              <strong>{count}</strong>
+              {label}
+            </>
+          )}
         </li>
       ))}
     </ul>

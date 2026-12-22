@@ -11,7 +11,12 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const LOG_STATUS = { accepted: 'sent', refused: 'failed', unknown: 'unconfirmed' } as const;
 
 const NEVER_CONNECTED = new Set([
-  'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
 ]);
 
 /** `fetch` puts the network error into `cause`. */
@@ -48,10 +53,12 @@ async function siteHeaders(url: string, fetchImpl: typeof fetch): Promise<Record
 /** Only the names of refused fields: the messages can repeat what the resident typed. */
 async function refusedFieldNames(response: Response): Promise<string[] | undefined> {
   try {
-    const { errors } = await response.json() as { errors?: unknown };
+    const { errors } = (await response.json()) as { errors?: unknown };
     if (!errors || typeof errors !== 'object') return undefined;
     const names = Array.isArray(errors)
-      ? errors.map((item) => (item as { field?: unknown } | null)?.field).filter((name): name is string => typeof name === 'string')
+      ? errors
+          .map((item) => (item as { field?: unknown } | null)?.field)
+          .filter((name): name is string => typeof name === 'string')
       : Object.keys(errors);
     return names.length ? names.slice(0, 20).map((name) => name.slice(0, 60)) : undefined;
   } catch {
@@ -60,7 +67,11 @@ async function refusedFieldNames(response: Response): Promise<string[] | undefin
 }
 
 /** No real report has been sent yet, so what the city server accepts is still unconfirmed. */
-export function createAusemioSubmitter(url: string, log: DeliveryLog, fetchImpl: typeof fetch = fetch): AusemioSubmitter {
+export function createAusemioSubmitter(
+  url: string,
+  log: DeliveryLog,
+  fetchImpl: typeof fetch = fetch,
+): AusemioSubmitter {
   return async (parts) => {
     const body = new FormData();
     for (const [key, value] of parts) body.append(key, value);

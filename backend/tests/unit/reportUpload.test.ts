@@ -1,23 +1,34 @@
 import { request as httpRequest } from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createReportUpload, REPORT_UPLOAD_LIMITS, type ReportUploadLimits } from '../../src/middleware/reportUpload.js';
+import {
+  createReportUpload,
+  REPORT_UPLOAD_LIMITS,
+  type ReportUploadLimits,
+} from '../../src/middleware/reportUpload.js';
 import { createReportsRouter } from '../../src/routes/reports.routes.js';
 import { listen, stopListening } from '../support/httpServer.js';
 import { acceptingHistory, REPORT_FIELDS, reportForm } from '../support/reportForm.js';
 
-interface Answer { filesReceived?: number; error?: { code: string } }
+interface Answer {
+  filesReceived?: number;
+  error?: { code: string };
+}
 
 async function start(limits: ReportUploadLimits = REPORT_UPLOAD_LIMITS) {
   const recordSubmission = vi.fn(acceptingHistory.recordSubmission);
   const app = express();
-  app.use('/api/reports', createReportsRouter({
-    faultHistory: { ...acceptingHistory, recordSubmission }, upload: createReportUpload(true, limits),
-  }));
+  app.use(
+    '/api/reports',
+    createReportsRouter({
+      faultHistory: { ...acceptingHistory, recordSubmission },
+      upload: createReportUpload(true, limits),
+    }),
+  );
   const url = `${await listen(app)}/api/reports`;
   const post = async (form: FormData): Promise<[number, Answer]> => {
     const response = await fetch(url, { method: 'POST', body: form });
-    return [response.status, await response.json() as Answer];
+    return [response.status, (await response.json()) as Answer];
   };
   return { url, post, recordSubmission };
 }
@@ -25,20 +36,29 @@ async function start(limits: ReportUploadLimits = REPORT_UPLOAD_LIMITS) {
 /** Sends everything but the end of the request, so that several uploads can overlap. */
 function heldUpload(url: string, bytes: number) {
   const boundary = 'held-upload';
-  const request = httpRequest(url, { method: 'POST', headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` } });
+  const request = httpRequest(url, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+  });
   const answer = new Promise<[number, Answer]>((resolve, reject) => {
     request.once('error', reject);
     request.once('response', (response) => {
       let body = '';
-      response.on('data', (chunk) => { body += chunk; });
+      response.on('data', (chunk) => {
+        body += chunk;
+      });
       response.once('end', () => resolve([response.statusCode ?? 0, JSON.parse(body) as Answer]));
     });
   });
   for (const [key, value] of Object.entries(REPORT_FIELDS)) {
     request.write(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`);
   }
-  request.write(`--${boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="held.bin"\r\nContent-Type: image/jpeg\r\n\r\n`);
-  const written = new Promise<void>((resolve) => { request.write(Buffer.alloc(bytes, 1), () => resolve()); });
+  request.write(
+    `--${boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="held.bin"\r\nContent-Type: image/jpeg\r\n\r\n`,
+  );
+  const written = new Promise<void>((resolve) => {
+    request.write(Buffer.alloc(bytes, 1), () => resolve());
+  });
   return { request, answer, written, finish: () => request.end(`\r\n--${boundary}--\r\n`) };
 }
 
@@ -89,7 +109,10 @@ describe('the limits of the attachments', () => {
     expect((await tooLarge.answer)[0]).toBe(413);
     first.finish();
     second.finish();
-    expect(await Promise.all([first.answer, second.answer])).toMatchObject([[200, { filesReceived: 1 }], [200, { filesReceived: 1 }]]);
+    expect(await Promise.all([first.answer, second.answer])).toMatchObject([
+      [200, { filesReceived: 1 }],
+      [200, { filesReceived: 1 }],
+    ]);
   });
 
   it('records nothing when the resident leaves during the upload, and serves the next one', async () => {
@@ -106,12 +129,21 @@ describe('the limits of the attachments', () => {
 describe('a request that is not a report form', () => {
   it.each([
     ['broken multipart', { headers: { 'Content-Type': 'multipart/form-data' }, body: 'malformed' }],
-    ['a file under another name', { body: (() => { const form = reportForm(); form.append('unexpected[]', new Blob(['x']), 'x.bin'); return form; })() }],
+    [
+      'a file under another name',
+      {
+        body: (() => {
+          const form = reportForm();
+          form.append('unexpected[]', new Blob(['x']), 'x.bin');
+          return form;
+        })(),
+      },
+    ],
     ['no body', {}],
   ])('is refused: %s', async (_case, init) => {
     const { url } = await start();
     const response = await fetch(url, { method: 'POST', ...init });
     expect(response.status).toBe(400);
-    expect((await response.json() as Answer).error?.code).toBe('REPORT_INVALID');
+    expect(((await response.json()) as Answer).error?.code).toBe('REPORT_INVALID');
   });
 });

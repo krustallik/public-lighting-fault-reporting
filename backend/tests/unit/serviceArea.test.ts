@@ -8,13 +8,33 @@ import { createServiceAreaClassifier, loadServiceAreaArtifact } from '../../src/
 
 const square = {
   type: 'Polygon',
-  coordinates: [[[21, 48], [22, 48], [22, 49], [21, 49], [21, 48]]],
+  coordinates: [
+    [
+      [21, 48],
+      [22, 48],
+      [22, 49],
+      [21, 49],
+      [21, 48],
+    ],
+  ],
 } as const;
 const polygonWithHole = {
   type: 'Polygon',
   coordinates: [
-    [[21, 48], [22, 48], [22, 49], [21, 49], [21, 48]],
-    [[21.4, 48.4], [21.6, 48.4], [21.6, 48.6], [21.4, 48.6], [21.4, 48.4]],
+    [
+      [21, 48],
+      [22, 48],
+      [22, 49],
+      [21, 49],
+      [21, 48],
+    ],
+    [
+      [21.4, 48.4],
+      [21.6, 48.4],
+      [21.6, 48.6],
+      [21.4, 48.6],
+      [21.4, 48.4],
+    ],
   ],
 } as const;
 
@@ -38,7 +58,18 @@ describe('JSTS service-area predicates', () => {
   it('handles MultiPolygon components and the gap between components', () => {
     const classify = createServiceAreaClassifier({
       type: 'MultiPolygon',
-      coordinates: [square.coordinates, [[[23, 48], [24, 48], [24, 49], [23, 49], [23, 48]]]],
+      coordinates: [
+        square.coordinates,
+        [
+          [
+            [23, 48],
+            [24, 48],
+            [24, 49],
+            [23, 49],
+            [23, 48],
+          ],
+        ],
+      ],
     });
     expect(classify({ latitude: 48.5, longitude: 21.5 })).toBe('inside');
     expect(classify({ latitude: 48.5, longitude: 23.5 })).toBe('inside');
@@ -51,9 +82,38 @@ describe('JSTS service-area predicates', () => {
       [],
       { type: 'Point', coordinates: [21.5, 48.5] },
       { type: 'Polygon', coordinates: [] },
-      { type: 'Polygon', coordinates: [[[21, 48], [22, 49]]] },
-      { type: 'Polygon', coordinates: [[[21, 48], [22, 49], [21, 49], [22, 48], [21, 48]]] },
-      { type: 'Polygon', coordinates: [[[21, 48], [22, 48], [21, 48], [21, 48]]] },
+      {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [21, 48],
+            [22, 49],
+          ],
+        ],
+      },
+      {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [21, 48],
+            [22, 49],
+            [21, 49],
+            [22, 48],
+            [21, 48],
+          ],
+        ],
+      },
+      {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [21, 48],
+            [22, 48],
+            [21, 48],
+            [21, 48],
+          ],
+        ],
+      },
     ]) {
       expect(createServiceAreaClassifier(boundary)({ latitude: 48.5, longitude: 21.5 })).toBe('unavailable');
     }
@@ -76,10 +136,9 @@ describe('committed service-area artifact', () => {
   });
 
   it('treats an exact exterior vertex of the committed Košice boundary as inside', () => {
-    const boundary = JSON.parse(readFileSync(
-      new URL('../../src/data/service-area/kosice-city.geojson', import.meta.url),
-      'utf8'
-    )) as { coordinates: number[][][] };
+    const boundary = JSON.parse(
+      readFileSync(new URL('../../src/data/service-area/kosice-city.geojson', import.meta.url), 'utf8'),
+    ) as { coordinates: number[][][] };
     const [longitude, latitude] = boundary.coordinates[0][0];
 
     expect(loadServiceAreaArtifact()({ latitude, longitude })).toBe('inside');
@@ -97,14 +156,17 @@ describe('committed service-area artifact', () => {
     const writePair = (geometry: unknown, declaredHash?: string) => {
       const artifact = Buffer.from(JSON.stringify(geometry));
       writeFileSync(artifactPath, artifact);
-      writeFileSync(manifestPath, JSON.stringify({
-        schemaVersion: 1,
-        output: {
-          crs: 'OGC:CRS84',
-          axisOrder: 'longitude,latitude',
-          geojsonSha256: declaredHash ?? createHash('sha256').update(artifact).digest('hex'),
-        },
-      }));
+      writeFileSync(
+        manifestPath,
+        JSON.stringify({
+          schemaVersion: 1,
+          output: {
+            crs: 'OGC:CRS84',
+            axisOrder: 'longitude,latitude',
+            geojsonSha256: declaredHash ?? createHash('sha256').update(artifact).digest('hex'),
+          },
+        }),
+      );
     };
 
     try {
@@ -112,12 +174,24 @@ describe('committed service-area artifact', () => {
       writePair(square);
       expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe('inside');
       writePair(square, '0'.repeat(64));
-      expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe('unavailable');
+      expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe(
+        'unavailable',
+      );
       writePair({
         type: 'Polygon',
-        coordinates: [[[21, 48], [22, 49], [21, 49], [22, 48], [21, 48]]],
+        coordinates: [
+          [
+            [21, 48],
+            [22, 49],
+            [21, 49],
+            [22, 48],
+            [21, 48],
+          ],
+        ],
       });
-      expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe('unavailable');
+      expect(loadServiceAreaArtifact(artifactPath, manifestPath)({ latitude: 48.5, longitude: 21.5 })).toBe(
+        'unavailable',
+      );
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

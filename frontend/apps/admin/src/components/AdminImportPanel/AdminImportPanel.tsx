@@ -43,7 +43,11 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps)
       <FilePicker file={file} busy={loading} onChoose={preview.chooseFile} onPreview={() => void loadPreview()} />
       <FormatExamples />
 
-      {error && <p className={shared.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
       {success && <p className={shared.success}>{success}</p>}
       {columnQuestion && (
         <ImportColumnPicker
@@ -54,7 +58,9 @@ export function AdminImportPanel({ actions, onImported }: AdminImportPanelProps)
         />
       )}
       {batch.batchId !== null && !batch.batch && error && (
-        <button type="button" className={shared.buttonSecondary} onClick={closeBatch}>Zavrieť výsledok</button>
+        <button type="button" className={shared.buttonSecondary} onClick={closeBatch}>
+          Zavrieť výsledok
+        </button>
       )}
       <ImportBatchResult state={batch} onClose={closeBatch} />
       <ImportPreviewResult state={preview} />

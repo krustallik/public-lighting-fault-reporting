@@ -13,19 +13,18 @@ export function AttachmentsField({ attachments, messages: { form: t } }: Attachm
   return (
     <div className={styles.field}>
       <label htmlFor="files">{t.attachmentsLabel}</label>
-      <input
-        id="files"
-        type="file"
-        multiple
-        disabled={!ready}
-        {...errorAttributes('files', error)}
-        onChange={choose}
-      />
+      <input id="files" type="file" multiple disabled={!ready} {...errorAttributes('files', error)} onChange={choose} />
       <p className={styles.hint}>{t.attachmentsHint}</p>
       {!ready && (
-        <p className={styles.hint} role="status">{saving ? t.attachmentsSaving : t.attachmentsRestoring}</p>
+        <p className={styles.hint} role="status">
+          {saving ? t.attachmentsSaving : t.attachmentsRestoring}
+        </p>
       )}
-      {saveFailed && <p className={styles.error} role="alert">{t.attachmentsSaveFailed}</p>}
+      {saveFailed && (
+        <p className={styles.error} role="alert">
+          {t.attachmentsSaveFailed}
+        </p>
+      )}
       {files.length > 0 && (
         <ul className={styles.fileList}>
           {files.map((file) => (

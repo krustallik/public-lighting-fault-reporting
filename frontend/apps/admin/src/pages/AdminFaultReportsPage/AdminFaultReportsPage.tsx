@@ -20,15 +20,17 @@ export function AdminFaultReportsPage() {
     {
       failure: 'Hlásenia sa nepodarilo načítať.',
       onLoaded: ({ total }) => normalizePageParam(params, setParams, pageCount(total)),
-    }
+    },
   );
 
   return (
     <section className={styles.page}>
-      <header className={styles.header}><div>
-        <h1 className={styles.heading}>Hlásenia porúch</h1>
-        <p className={styles.muted}>Kontaktné údaje a opis od obyvateľa sa neukladajú.</p>
-      </div></header>
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.heading}>Hlásenia porúch</h1>
+          <p className={styles.muted}>Kontaktné údaje a opis od obyvateľa sa neukladajú.</p>
+        </div>
+      </header>
       <ReportsByLampPanel />
       <h2 className={styles.sectionTitle}>Všetky hlásenia</h2>
       <RequestError message={error} onRetry={reload} />

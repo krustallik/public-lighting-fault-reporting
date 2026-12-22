@@ -6,7 +6,10 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: 'unit', include: ['tests/unit/**/*.test.ts'] } },
       // The database suites share one database.
-      { extends: true, test: { name: 'database', include: ['tests/integration/**/*.test.ts'], fileParallelism: false } },
+      {
+        extends: true,
+        test: { name: 'database', include: ['tests/integration/**/*.test.ts'], fileParallelism: false },
+      },
     ],
     coverage: {
       provider: 'v8',

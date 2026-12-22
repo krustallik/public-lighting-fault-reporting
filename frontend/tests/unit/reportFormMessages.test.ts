@@ -7,9 +7,11 @@ describe.each(['sk', 'en'] as const)('texts of the report form (%s)', (locale) =
 
   it('says that a report is only stored here until forwarding is on', () => {
     expect(stored.form.submit).toBe(locale === 'sk' ? 'Uložiť hlásenie lokálne' : 'Save report locally');
-    expect(stored.result.successTitle).toBe(locale === 'sk'
-      ? 'Hlásenie uložené lokálne — nie je oficiálne prijaté'
-      : 'Report stored locally — not officially accepted');
+    expect(stored.result.successTitle).toBe(
+      locale === 'sk'
+        ? 'Hlásenie uložené lokálne — nie je oficiálne prijaté'
+        : 'Report stored locally — not officially accepted',
+    );
     expect(forwarded.form.submit).toBe(locale === 'sk' ? 'Odoslať hlásenie' : 'Send report');
     expect(forwarded.result.successTitle).toBe(locale === 'sk' ? 'Hlásenie bolo odoslané' : 'The report was sent');
   });
@@ -22,7 +24,9 @@ describe.each(['sk', 'en'] as const)('texts of the report form (%s)', (locale) =
   });
 
   it('speaks to a resident without technical words', () => {
-    const texts = [stored, forwarded].flatMap(({ form, result, map }) => [form, result, map].map((part) => JSON.stringify(part)));
+    const texts = [stored, forwarded].flatMap(({ form, result, map }) =>
+      [form, result, map].map((part) => JSON.stringify(part)),
+    );
     expect(texts.join('\n')).not.toMatch(/postgres|endpoint|lokáln\w* test|local test|databáz|database|backend|carto/i);
   });
 });

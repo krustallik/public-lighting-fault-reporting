@@ -14,11 +14,19 @@ afterEach(cleanup);
 it.each([
   ['wrong credentials', new AdminApiError('x', 401), 'Nesprávne používateľské meno alebo heslo.'],
   ['too many attempts', new AdminApiError('x', 429), 'Priveľa pokusov o prihlásenie. Skúste to znova o 15 minút.'],
-  ['a server that does not answer', new AdminApiError('Server je dočasne nedostupný.', 503), 'Server je dočasne nedostupný.'],
+  [
+    'a server that does not answer',
+    new AdminApiError('Server je dočasne nedostupný.', 503),
+    'Server je dočasne nedostupný.',
+  ],
 ])('names the real reason after %s', async (_name, error, text) => {
   login.mockRejectedValueOnce(error);
   const user = userEvent.setup();
-  render(<MemoryRouter><AdminLoginPage /></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <AdminLoginPage />
+    </MemoryRouter>,
+  );
   await user.type(screen.getByLabelText('Používateľské meno'), 'op');
   await user.type(screen.getByLabelText('Heslo'), 'correct-password');
   await user.click(screen.getByRole('button', { name: 'Prihlásiť sa' }));

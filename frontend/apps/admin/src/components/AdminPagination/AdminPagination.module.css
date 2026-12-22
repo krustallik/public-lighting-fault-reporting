@@ -24,9 +24,17 @@
   font-weight: 700;
 }
 
-.pageNumber:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.pageNumber:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
 
 @media (max-width: 40rem) {
-  .pagination { justify-content: center; }
-  .pagination > span { flex-basis: 100%; text-align: center; }
+  .pagination {
+    justify-content: center;
+  }
+  .pagination > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
 }

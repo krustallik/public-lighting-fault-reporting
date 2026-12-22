@@ -34,8 +34,14 @@
 }
 
 .item:hover,
-.item:focus-visible { background: var(--color-hover-bg); outline: none; }
+.item:focus-visible {
+  background: var(--color-hover-bg);
+  outline: none;
+}
 
 @media (max-width: 40rem) {
-  .popup { left: 0; right: auto; }
+  .popup {
+    left: 0;
+    right: auto;
+  }
 }

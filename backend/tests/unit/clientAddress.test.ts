@@ -78,7 +78,9 @@ describe('parseTrustedProxyCidrs', () => {
   it('parses a comma-separated list and refuses an empty entry', () => {
     expect(parseTrustedProxyCidrs('10.0.0.0/8, 192.168.0.0/16')).toHaveLength(2);
     expect(() => parseTrustedProxyCidrs('10.0.0.0/8,')).toThrow('TRUST_PROXY_CIDRS contains an empty entry.');
-    expect(() => parseTrustedProxyCidrs('10.0.0.0/8, ,192.168.0.0/16')).toThrow('TRUST_PROXY_CIDRS contains an empty entry.');
+    expect(() => parseTrustedProxyCidrs('10.0.0.0/8, ,192.168.0.0/16')).toThrow(
+      'TRUST_PROXY_CIDRS contains an empty entry.',
+    );
   });
 });
 

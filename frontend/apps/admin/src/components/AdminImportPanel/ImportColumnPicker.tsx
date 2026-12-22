@@ -47,7 +47,11 @@ export function ImportColumnPicker({ question, disabled, onApply }: Props) {
               onChange={(event) => setMapping({ ...mapping, [field.key]: Number(event.target.value) })}
             >
               <option value={-1}>— vyberte —</option>
-              {question.columns.map((name, index) => <option key={index} value={index}>{name}</option>)}
+              {question.columns.map((name, index) => (
+                <option key={index} value={index}>
+                  {name}
+                </option>
+              ))}
             </select>
           </label>
         ))}
@@ -55,7 +59,10 @@ export function ImportColumnPicker({ question, disabled, onApply }: Props) {
       {question.sample.length > 0 && (
         <div className={styles.sampleRows}>
           <DataTable
-            columns={shown.map((index) => ({ label: question.columns[index], cell: (row: string[]) => row[index] ?? '' }))}
+            columns={shown.map((index) => ({
+              label: question.columns[index],
+              cell: (row: string[]) => row[index] ?? '',
+            }))}
             rows={question.sample}
             rowKey={(row) => question.sample.indexOf(row)}
           />

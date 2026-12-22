@@ -19,7 +19,14 @@ function setup(options: { stored?: unknown; defaultEnabled?: boolean } = {}) {
     defaultEmailVerificationEnabled: options.defaultEnabled ?? false,
     now: () => clock,
   });
-  return { service, query, advance: (ms: number) => { clock += ms; }, rows };
+  return {
+    service,
+    query,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+    rows,
+  };
 }
 
 describe('app settings: email verification switch', () => {

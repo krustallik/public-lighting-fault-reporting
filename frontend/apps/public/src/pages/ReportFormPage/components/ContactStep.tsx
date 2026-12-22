@@ -18,7 +18,10 @@ interface ContactStepProps {
 
 /** Step 2: photos and the e-mail, with its verification when the server asks for it. */
 export function ContactStep({ form, messages, attachments, verification }: ContactStepProps) {
-  const { register, formState: { errors } } = form;
+  const {
+    register,
+    formState: { errors },
+  } = form;
   const { form: t } = messages;
   return (
     <>

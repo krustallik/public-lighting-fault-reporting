@@ -1,8 +1,4 @@
-import {
-  REPORT_FILE_MAX_COUNT,
-  REPORT_FILE_MAX_MIB,
-  REPORT_FILES_MAX_TOTAL_MIB,
-} from '@/config/ausemioForm';
+import { REPORT_FILE_MAX_COUNT, REPORT_FILE_MAX_MIB, REPORT_FILES_MAX_TOTAL_MIB } from '@/config/ausemioForm';
 import type { ReportFormMessages } from './types';
 
 export const en: ReportFormMessages = {
@@ -30,7 +26,8 @@ export const en: ReportFormMessages = {
   form: {
     title: 'Public lighting fault report form',
     step: (current, total) => `Step ${current} of ${total}`,
-    destinationHint: 'For now the report is stored in this application only. It is not sent to the city system AUSEMIO.',
+    destinationHint:
+      'For now the report is stored in this application only. It is not sent to the city system AUSEMIO.',
     detailLabel: 'Fault description (optional)',
     selectedLampLabel: 'Selected street light',
     selectedLampLoading: 'Loading the street light…',
@@ -39,17 +36,20 @@ export const en: ReportFormMessages = {
     faultTypeLabel: 'Fault type',
     otherFaultLabel: 'Other type of fault',
     attachmentsLabel: 'Attachments',
-    attachmentsHint:
-      `You can attach up to ${REPORT_FILE_MAX_COUNT} files: each up to ${REPORT_FILE_MAX_MIB} MiB, ${REPORT_FILES_MAX_TOTAL_MIB} MiB in total.`,
+    attachmentsHint: `You can attach up to ${REPORT_FILE_MAX_COUNT} files: each up to ${REPORT_FILE_MAX_MIB} MiB, ${REPORT_FILES_MAX_TOTAL_MIB} MiB in total.`,
     attachmentsSaving: 'Saving attachments in this browser…',
     attachmentsRestoring: 'Restoring attachments for this unfinished report…',
     attachmentsRestoreFailed: 'Attachments could not be restored. Select them again before continuing.',
-    attachmentsSaveFailed: 'Attachments could not be safely saved in this browser. Select them again if you reload the page.',
-    draftStorageNotice: 'This unfinished report is stored in this browser. After 30 days without activity, it expires and its local data is cleared the next time you open the app; it is removed after submission.',
-    draftStorageFailed: 'This unfinished report could not be saved in this browser. Reloading may clear the entered data.',
+    attachmentsSaveFailed:
+      'Attachments could not be safely saved in this browser. Select them again if you reload the page.',
+    draftStorageNotice:
+      'This unfinished report is stored in this browser. After 30 days without activity, it expires and its local data is cleared the next time you open the app; it is removed after submission.',
+    draftStorageFailed:
+      'This unfinished report could not be saved in this browser. Reloading may clear the entered data.',
     contactLegend: 'Contact',
     phoneLabel: 'Phone number',
-    phoneHint: 'Enter an international number with + and its country code, e.g. +421901234567. Use 8–15 digits; a country code is never added automatically.',
+    phoneHint:
+      'Enter an international number with + and its country code, e.g. +421901234567. Use 8–15 digits; a country code is never added automatically.',
     emailLabel: 'Email',
     emailVerificationLegend: 'Email verification',
     emailVerificationChecking: 'Checking the email verification setting…',
@@ -77,15 +77,19 @@ export const en: ReportFormMessages = {
     reviewAttachments: 'Attachments',
     reviewEmpty: 'Not filled in',
     reviewNoAttachments: 'None',
-    reviewCheckHint: 'Read everything once more, above all the email and the phone number. You cannot change them after sending.',
+    reviewCheckHint:
+      'Read everything once more, above all the email and the phone number. You cannot change them after sending.',
     reviewEdit: 'Back to edit',
     unconfirmedTitle: 'Waiting for the city to confirm',
-    unconfirmedWaiting: (email) => `We sent the report, but the city system has not confirmed it yet. Check the mailbox ${email}, including the spam folder. If nothing arrives within 10 minutes, send the report again.`,
-    unconfirmedRepeat: (email) => `If the city has still not sent a confirmation to ${email}, send the report again. Everything you filled in is still here.`,
+    unconfirmedWaiting: (email) =>
+      `We sent the report, but the city system has not confirmed it yet. Check the mailbox ${email}, including the spam folder. If nothing arrives within 10 minutes, send the report again.`,
+    unconfirmedRepeat: (email) =>
+      `If the city has still not sent a confirmation to ${email}, send the report again. Everything you filled in is still here.`,
     unconfirmedRetryIn: (time) => `Send again in ${time}`,
     unconfirmedRetry: 'Send again',
     unconfirmedArrived: 'I got the confirmation',
-    dataNotice: 'We store only the time, type and location of the fault. The description, phone, e-mail and attachments are not kept, and the report is not sent to the city system.',
+    dataNotice:
+      'We store only the time, type and location of the fault. The description, phone, e-mail and attachments are not kept, and the report is not sent to the city system.',
     consentCheckbox: 'I agree to the further processing of my personal data',
     consentPrivacyLink: 'Privacy policy',
     back: 'Back',
@@ -94,10 +98,14 @@ export const en: ReportFormMessages = {
     submit: 'Save report locally',
     submitting: 'Submitting…',
     submitFailed: 'Report could not be saved locally',
-    forwardingFailed: 'The city system did not accept the report. Everything you filled in is still here; please try again in a moment.',
-    forwardingConsentNeeded: 'Reports are now sent to the city system. Please read the updated notice and confirm your consent again.',
-    submissionRetryPending: 'The previous attempt has no confirmed result. Your report stays locked; retry this same report to resolve it.',
-    submissionRetryUnavailable: 'This report cannot be retried safely because its saved attempt expired or could not be restored. Check whether the previous report was accepted before creating a new one.',
+    forwardingFailed:
+      'The city system did not accept the report. Everything you filled in is still here; please try again in a moment.',
+    forwardingConsentNeeded:
+      'Reports are now sent to the city system. Please read the updated notice and confirm your consent again.',
+    submissionRetryPending:
+      'The previous attempt has no confirmed result. Your report stays locked; retry this same report to resolve it.',
+    submissionRetryUnavailable:
+      'This report cannot be retried safely because its saved attempt expired or could not be restored. Check whether the previous report was accepted before creating a new one.',
     retrySubmission: 'Retry this report',
     inventoryPrefix: 'Inventory number',
     languageFieldLabel: 'Form submission language: English (en)',
@@ -155,23 +163,30 @@ export const en: ReportFormMessages = {
     successTitle: 'Report stored locally — not officially accepted',
     failureTitle: 'The report could not be sent',
     failureReasons: {
-      connection: 'Could not reach the server. Check your internet connection and try again. What you filled in is kept in this browser.',
-      tooMany: 'Too many reports came from this network in a short time. Try again in a few minutes; what you filled in is kept.',
+      connection:
+        'Could not reach the server. Check your internet connection and try again. What you filled in is kept in this browser.',
+      tooMany:
+        'Too many reports came from this network in a short time. Try again in a few minutes; what you filled in is kept.',
       tooLarge: 'The text or the attachments are too large. Return to the report and make them smaller.',
-      lampGone: 'The selected street light is no longer in the inventory or cannot be reported. Choose another one on the map.',
+      lampGone:
+        'The selected street light is no longer in the inventory or cannot be reported. Choose another one on the map.',
       refused: 'The server did not accept the report. Return to it and check what you filled in.',
       server: 'The fault is on our side. Try again in a moment; what you filled in is kept.',
     },
     returnToReport: 'Return to the report and try again',
     statusAccessibleLabel: 'Report status',
     statusBadge: 'STORED LOCALLY',
-    successMessage: 'We saved the time, type and location of the fault. The description, contact details and attachments are not kept.',
+    successMessage:
+      'We saved the time, type and location of the fault. The description, contact details and attachments are not kept.',
     alreadyRecordedMessage: 'We already have this report. It was not recorded a second time.',
-    attachmentCleanupRetryNotice: 'Your report is fine, but its attachments could not be removed from this browser. The app will retry when it is opened again.',
-    attachmentCleanupManualNotice: 'The attachments or the unfinished report may remain in this browser. To remove them, clear this site’s local browser data.',
+    attachmentCleanupRetryNotice:
+      'Your report is fine, but its attachments could not be removed from this browser. The app will retry when it is opened again.',
+    attachmentCleanupManualNotice:
+      'The attachments or the unfinished report may remain in this browser. To remove them, clear this site’s local browser data.',
     statusLabel: 'Status: ',
     statusText: 'stored in this application',
-    explanation: 'The report stays in this application only. It was not sent to the city system AUSEMIO, and the city has not accepted it.',
+    explanation:
+      'The report stays in this application only. It was not sent to the city system AUSEMIO, and the city has not accepted it.',
     backToMap: 'Back to map',
     newReport: 'New report',
   },

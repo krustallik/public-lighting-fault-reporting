@@ -10,16 +10,22 @@ const EXPIRED = 'Náhľad importu vypršal alebo sa nenašiel';
 export async function confirmImport(
   adminId: number,
   previewId: string,
-  allowUpdate: boolean
+  allowUpdate: boolean,
 ): Promise<{ batchId: number; status: string; totalRows: number }> {
   if (!isUuid(previewId)) throw new AppError(400, EXPIRED);
   await deleteExpiredPreviews();
   return inTransaction(pool, async (client) => {
-    const { rows: [batch] } = await client.query<{
-      id: number; status: string; total_rows: number; preview_expires_at: Date | null;
+    const {
+      rows: [batch],
+    } = await client.query<{
+      id: number;
+      status: string;
+      total_rows: number;
+      preview_expires_at: Date | null;
     }>(
       `SELECT id, status, total_rows, preview_expires_at FROM import_batches
-        WHERE confirmation_key = $1 AND uploaded_by_admin_id = $2 FOR UPDATE`, [previewId, adminId]
+        WHERE confirmation_key = $1 AND uploaded_by_admin_id = $2 FOR UPDATE`,
+      [previewId, adminId],
     );
     if (!batch) throw new AppError(400, EXPIRED);
     if (batch.status !== 'preview') return { batchId: batch.id, status: batch.status, totalRows: batch.total_rows };
@@ -29,7 +35,8 @@ export async function confirmImport(
          successful_rows = 0, applied_rows = 0, created_rows = 0, updated_rows = 0, unchanged_rows = 0,
          skipped_rows = (SELECT COUNT(*) FROM import_batch_rows WHERE batch_id = $1 AND outcome = 'skipped'),
          failed_rows = (SELECT COUNT(*) FROM import_batch_rows WHERE batch_id = $1 AND outcome = 'failed')
-       WHERE id = $1`, [batch.id, allowUpdate]
+       WHERE id = $1`,
+      [batch.id, allowUpdate],
     );
     return { batchId: batch.id, status: 'queued', totalRows: batch.total_rows };
   });

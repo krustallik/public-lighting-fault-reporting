@@ -19,13 +19,13 @@ services:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
-      - "127.0.0.1:${DB_PORT:-5432}:5432"
+      - '127.0.0.1:${DB_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./database/dev/init.sql:/docker-entrypoint-initdb.d/20-extensions.sql:ro
     healthcheck:
       # Over TCP: the server that only runs the first-start scripts listens on its socket alone.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 5s
       retries: 24
@@ -34,7 +34,7 @@ services:
     build: &backend-build
       context: .
       dockerfile: backend/Dockerfile.production
-    command: ["node", "dist/scripts/migrateDatabase.js"]
+    command: ['node', 'dist/scripts/migrateDatabase.js']
     environment: *backend-env
     healthcheck: { disable: true }
     depends_on:
@@ -45,7 +45,7 @@ services:
     build: *backend-build
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${BACKEND_PORT:-5000}:5000"
+      - '127.0.0.1:${BACKEND_PORT:-5000}:5000'
     environment:
       <<: *backend-env
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-in-production}
@@ -66,7 +66,7 @@ services:
     build: ./frontend
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+      - '127.0.0.1:${FRONTEND_PORT:-5173}:5173'
     environment:
       VITE_DEV_PROXY_TARGET: http://backend:5000
       VITE_MAP_TILE_URL: ${MAP_TILE_URL:-}
@@ -78,9 +78,9 @@ services:
   admin-frontend:
     build: ./frontend
     restart: unless-stopped
-    command: ["npm", "run", "dev:admin"]
+    command: ['npm', 'run', 'dev:admin']
     ports:
-      - "127.0.0.1:${ADMIN_FRONTEND_PORT:-5174}:5174"
+      - '127.0.0.1:${ADMIN_FRONTEND_PORT:-5174}:5174'
     environment:
       VITE_DEV_PROXY_TARGET: http://backend:5000
     depends_on: [backend]
@@ -89,7 +89,7 @@ services:
   seed:
     profiles: [tools]
     build: *backend-build
-    command: ["node", "dist/scripts/seedDemo.js"]
+    command: ['node', 'dist/scripts/seedDemo.js']
     environment: *backend-env
     healthcheck: { disable: true }
     depends_on:

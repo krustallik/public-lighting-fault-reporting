@@ -1,8 +1,4 @@
-import {
-  REPORT_FILE_MAX_COUNT,
-  REPORT_FILE_MAX_MIB,
-  REPORT_FILES_MAX_TOTAL_MIB,
-} from '@/config/ausemioForm';
+import { REPORT_FILE_MAX_COUNT, REPORT_FILE_MAX_MIB, REPORT_FILES_MAX_TOTAL_MIB } from '@/config/ausemioForm';
 import type { ReportFormMessages } from './types';
 
 export const sk: ReportFormMessages = {
@@ -39,17 +35,20 @@ export const sk: ReportFormMessages = {
     faultTypeLabel: 'Typ poruchy',
     otherFaultLabel: 'Iný druh poruchy',
     attachmentsLabel: 'Prílohy',
-    attachmentsHint:
-      `Môžete priložiť najviac ${REPORT_FILE_MAX_COUNT} súborov: každý do ${REPORT_FILE_MAX_MIB} MiB, spolu do ${REPORT_FILES_MAX_TOTAL_MIB} MiB.`,
+    attachmentsHint: `Môžete priložiť najviac ${REPORT_FILE_MAX_COUNT} súborov: každý do ${REPORT_FILE_MAX_MIB} MiB, spolu do ${REPORT_FILES_MAX_TOTAL_MIB} MiB.`,
     attachmentsSaving: 'Ukladajú sa prílohy do tohto prehliadača…',
     attachmentsRestoring: 'Obnovujú sa prílohy rozpracovanej žiadosti…',
     attachmentsRestoreFailed: 'Prílohy sa nepodarilo obnoviť. Pred pokračovaním ich vyberte znova.',
-    attachmentsSaveFailed: 'Prílohy sa nepodarilo bezpečne uložiť do tohto prehliadača. Po obnovení stránky ich budete musieť vybrať znova.',
-    draftStorageNotice: 'Rozpracovaná žiadosť sa uchováva v tomto prehliadači. Po 30 dňoch nečinnosti vyprší a jej lokálne údaje sa vyčistia pri ďalšom otvorení aplikácie; po odoslaní sa odstráni.',
-    draftStorageFailed: 'Rozpracovanú žiadosť sa nepodarilo uložiť do tohto prehliadača. Obnovenie stránky môže vymazať zadané údaje.',
+    attachmentsSaveFailed:
+      'Prílohy sa nepodarilo bezpečne uložiť do tohto prehliadača. Po obnovení stránky ich budete musieť vybrať znova.',
+    draftStorageNotice:
+      'Rozpracovaná žiadosť sa uchováva v tomto prehliadači. Po 30 dňoch nečinnosti vyprší a jej lokálne údaje sa vyčistia pri ďalšom otvorení aplikácie; po odoslaní sa odstráni.',
+    draftStorageFailed:
+      'Rozpracovanú žiadosť sa nepodarilo uložiť do tohto prehliadača. Obnovenie stránky môže vymazať zadané údaje.',
     contactLegend: 'Kontakt',
     phoneLabel: 'Tel. kontakt na Vás',
-    phoneHint: 'Zadajte medzinárodné číslo s + a kódom krajiny, napr. +421901234567. Povolených je 8 až 15 číslic; krajina sa nedoplní automaticky.',
+    phoneHint:
+      'Zadajte medzinárodné číslo s + a kódom krajiny, napr. +421901234567. Povolených je 8 až 15 číslic; krajina sa nedoplní automaticky.',
     emailLabel: 'E-mail',
     emailVerificationLegend: 'Overenie e-mailu',
     emailVerificationChecking: 'Načítavam nastavenie overenia e-mailu…',
@@ -80,12 +79,15 @@ export const sk: ReportFormMessages = {
     reviewCheckHint: 'Prečítajte si údaje ešte raz, najmä e-mail a telefón. Po odoslaní ich už nezmeníte.',
     reviewEdit: 'Späť upraviť',
     unconfirmedTitle: 'Čakáme na potvrdenie od mesta',
-    unconfirmedWaiting: (email) => `Hlásenie sme odoslali, ale systém mesta nám jeho prijatie zatiaľ nepotvrdil. Skontrolujte poštu ${email} aj priečinok so spamom. Ak do 10 minút nič nepríde, odošlite hlásenie znova.`,
-    unconfirmedRepeat: (email) => `Ak na ${email} stále neprišlo potvrdenie od mesta, odošlite hlásenie znova. Vyplnené údaje zostali uložené.`,
+    unconfirmedWaiting: (email) =>
+      `Hlásenie sme odoslali, ale systém mesta nám jeho prijatie zatiaľ nepotvrdil. Skontrolujte poštu ${email} aj priečinok so spamom. Ak do 10 minút nič nepríde, odošlite hlásenie znova.`,
+    unconfirmedRepeat: (email) =>
+      `Ak na ${email} stále neprišlo potvrdenie od mesta, odošlite hlásenie znova. Vyplnené údaje zostali uložené.`,
     unconfirmedRetryIn: (time) => `Odoslať znova o ${time}`,
     unconfirmedRetry: 'Odoslať znova',
     unconfirmedArrived: 'Potvrdenie mi prišlo',
-    dataNotice: 'Uložíme iba čas, typ a miesto poruchy. Popis, telefón, e-mail a prílohy neuchovávame a hlásenie sa do systému mesta neposiela.',
+    dataNotice:
+      'Uložíme iba čas, typ a miesto poruchy. Popis, telefón, e-mail a prílohy neuchovávame a hlásenie sa do systému mesta neposiela.',
     consentCheckbox: 'Súhlasím s ďalším spracovávaním mojich osobných údajov',
     consentPrivacyLink: 'Podmienky ochrany osobných údajov',
     back: 'Späť',
@@ -95,9 +97,12 @@ export const sk: ReportFormMessages = {
     submitting: 'Odosiela sa…',
     submitFailed: 'Hlásenie sa nepodarilo uložiť lokálne',
     forwardingFailed: 'Systém mesta hlásenie neprijal. Vyplnené údaje zostali, skúste ho odoslať znova o chvíľu.',
-    forwardingConsentNeeded: 'Hlásenia sa odteraz odosielajú do systému mesta. Prečítajte si upravené upozornenie a potvrďte súhlas znova.',
-    submissionRetryPending: 'Výsledok predchádzajúceho pokusu nie je potvrdený. Údaje zostávajú uzamknuté; zopakujte odoslanie toho istého hlásenia.',
-    submissionRetryUnavailable: 'Toto hlásenie nemožno bezpečne zopakovať, pretože uložený pokus vypršal alebo sa nedá obnoviť. Pred vytvorením nového hlásenia si overte, či predchádzajúce už nebolo prijaté.',
+    forwardingConsentNeeded:
+      'Hlásenia sa odteraz odosielajú do systému mesta. Prečítajte si upravené upozornenie a potvrďte súhlas znova.',
+    submissionRetryPending:
+      'Výsledok predchádzajúceho pokusu nie je potvrdený. Údaje zostávajú uzamknuté; zopakujte odoslanie toho istého hlásenia.',
+    submissionRetryUnavailable:
+      'Toto hlásenie nemožno bezpečne zopakovať, pretože uložený pokus vypršal alebo sa nedá obnoviť. Pred vytvorením nového hlásenia si overte, či predchádzajúce už nebolo prijaté.',
     retrySubmission: 'Zopakovať odoslanie hlásenia',
     inventoryPrefix: 'Inventárne číslo',
     languageFieldLabel: 'Jazyk odoslaného formulára: slovenčina (sk)',
@@ -155,8 +160,10 @@ export const sk: ReportFormMessages = {
     successTitle: 'Hlásenie uložené lokálne — nie je oficiálne prijaté',
     failureTitle: 'Hlásenie sa nepodarilo odoslať',
     failureReasons: {
-      connection: 'Nepodarilo sa spojiť so serverom. Skontrolujte pripojenie na internet a skúste to znova. Vyplnené údaje zostali uložené v tomto prehliadači.',
-      tooMany: 'Z tejto siete prišlo priveľa hlásení za krátky čas. Skúste to znova o niekoľko minút, vyplnené údaje zostali uložené.',
+      connection:
+        'Nepodarilo sa spojiť so serverom. Skontrolujte pripojenie na internet a skúste to znova. Vyplnené údaje zostali uložené v tomto prehliadači.',
+      tooMany:
+        'Z tejto siete prišlo priveľa hlásení za krátky čas. Skúste to znova o niekoľko minút, vyplnené údaje zostali uložené.',
       tooLarge: 'Text alebo prílohy sú príliš veľké. Vráťte sa k hláseniu a zmenšite ich.',
       lampGone: 'Vybraný svetelný bod už nie je v evidencii alebo sa naň nedá nahlásiť porucha. Vyberte na mape iný.',
       refused: 'Server hlásenie neprijal. Vráťte sa k nemu a skontrolujte vyplnené údaje.',
@@ -167,8 +174,10 @@ export const sk: ReportFormMessages = {
     statusBadge: 'LOKÁLNE ULOŽENÉ',
     successMessage: 'Uložili sme čas, typ a miesto poruchy. Popis, kontaktné údaje a prílohy sa neuchovávajú.',
     alreadyRecordedMessage: 'Toto hlásenie už máme uložené. Druhýkrát sa nezapísalo.',
-    attachmentCleanupRetryNotice: 'S hlásením je všetko v poriadku, iba prílohy sa z tohto prehliadača nepodarilo odstrániť. Aplikácia sa ich pokúsi odstrániť pri ďalšom otvorení.',
-    attachmentCleanupManualNotice: 'Prílohy alebo rozpracované hlásenie mohli zostať v tomto prehliadači. Ak ich chcete odstrániť, vymažte údaje tejto stránky v nastaveniach prehliadača.',
+    attachmentCleanupRetryNotice:
+      'S hlásením je všetko v poriadku, iba prílohy sa z tohto prehliadača nepodarilo odstrániť. Aplikácia sa ich pokúsi odstrániť pri ďalšom otvorení.',
+    attachmentCleanupManualNotice:
+      'Prílohy alebo rozpracované hlásenie mohli zostať v tomto prehliadači. Ak ich chcete odstrániť, vymažte údaje tejto stránky v nastaveniach prehliadača.',
     statusLabel: 'Stav: ',
     statusText: 'uložené v tejto aplikácii',
     explanation: 'Hlásenie zostáva iba v tejto aplikácii. Neodoslalo sa do systému mesta AUSEMIO a mesto ho neprijalo.',

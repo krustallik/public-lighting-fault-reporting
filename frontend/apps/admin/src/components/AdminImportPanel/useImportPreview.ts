@@ -13,10 +13,19 @@ const PAGE_SIZE = 25;
 const NO_PREVIEW = { preview: null, page: null, sortBy: null, sortOrder: null };
 
 /** Which rows of which preview are on the screen, or are wanted there. The same is in the address. */
-interface PreviewView { previewId: string; page: number; sortBy: string; sortOrder: SortOrder }
+interface PreviewView {
+  previewId: string;
+  page: number;
+  sortBy: string;
+  sortOrder: SortOrder;
+}
 
 const isSameView = (a: PreviewView | null, b: PreviewView) =>
-  a !== null && a.previewId === b.previewId && a.page === b.page && a.sortBy === b.sortBy && a.sortOrder === b.sortOrder;
+  a !== null &&
+  a.previewId === b.previewId &&
+  a.page === b.page &&
+  a.sortBy === b.sortBy &&
+  a.sortOrder === b.sortOrder;
 
 const viewInAddress = ({ previewId, page, sortBy, sortOrder }: PreviewView) => ({
   preview: previewId,
@@ -57,9 +66,11 @@ export function useImportPreview() {
     setDetected(null);
     setColumnQuestion(null);
     setSuccess(null);
-    setError(tooLarge
-      ? `Súbor ${chosen.name} je príliš veľký (${formatFileSize(chosen.size)}). Nahrajte súbor, ktorý má najviac 16 MB, prípadne ho rozdeľte na viac častí.`
-      : null);
+    setError(
+      tooLarge
+        ? `Súbor ${chosen.name} je príliš veľký (${formatFileSize(chosen.size)}). Nahrajte súbor, ktorý má najviac 16 MB, prípadne ho rozdeľte na viac častí.`
+        : null,
+    );
     updateAdminQuery(setParams, NO_PREVIEW, true);
   };
 
@@ -77,7 +88,8 @@ export function useImportPreview() {
     const isCurrent = () => !cancelled && request === latestRequest.current;
     setLoading(true);
     setError(null);
-    adminApi.getImportPreviewRows(previewId, page, PAGE_SIZE, sortBy, sortOrder)
+    adminApi
+      .getImportPreviewRows(previewId, page, PAGE_SIZE, sortBy, sortOrder)
       .then((loaded) => {
         if (!isCurrent()) return;
         // Paging and sorting keep the admin's choice; only another preview starts unticked.
@@ -97,8 +109,12 @@ export function useImportPreview() {
           updateAdminQuery(setParams, { preview: null, page: null }, true);
         }
       })
-      .finally(() => { if (isCurrent()) setLoading(false); });
-    return () => { cancelled = true; };
+      .finally(() => {
+        if (isCurrent()) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [previewId, page, sortBy, sortOrder, setParams]);
 
   const loadPreview = async (columns?: ImportColumnMapping) => {
@@ -125,9 +141,11 @@ export function useImportPreview() {
       setColumnQuestion(columnQuestionFrom(cause, file.name));
       setPreview(null);
       // fetch reports a TypeError when the chosen file was changed on disk meanwhile.
-      setError(cause instanceof TypeError
-        ? 'Súbor sa nepodarilo odoslať. Ak ste ho medzitým upravili, vyberte ho znova.'
-        : errorMessage(cause, 'Náhľad zlyhal'));
+      setError(
+        cause instanceof TypeError
+          ? 'Súbor sa nepodarilo odoslať. Ak ste ho medzitým upravili, vyberte ho znova.'
+          : errorMessage(cause, 'Náhľad zlyhal'),
+      );
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -140,7 +158,9 @@ export function useImportPreview() {
     setError(null);
     try {
       const { batchId } = await adminApi.importConfirm(preview.previewId, allowUpdate);
-      setSuccess(`Import bol zaradený do frontu ako dávka #${batchId}. Stav a výsledok môžete sledovať nižšie alebo neskôr v histórii.`);
+      setSuccess(
+        `Import bol zaradený do frontu ako dávka #${batchId}. Stav a výsledok môžete sledovať nižšie alebo neskôr v histórii.`,
+      );
       showPreview(null, null);
       setFile(null);
       setAllowUpdate(false);
@@ -153,18 +173,29 @@ export function useImportPreview() {
   };
 
   return {
-    file, chooseFile,
-    preview, detected, loadPreview,
-    columnQuestion, askForColumns: setColumnQuestion,
-    page, choosePage: (next: number) => updateAdminQuery(setParams, { page: next === 1 ? null : next }),
+    file,
+    chooseFile,
+    preview,
+    detected,
+    loadPreview,
+    columnQuestion,
+    askForColumns: setColumnQuestion,
+    page,
+    choosePage: (next: number) => updateAdminQuery(setParams, { page: next === 1 ? null : next }),
     sort: {
       by: sortBy,
       order: sortOrder,
       onSort: (column: string, order: SortOrder) =>
         updateAdminQuery(setParams, { sortBy: column, sortOrder: order, page: null }),
     },
-    allowUpdate, setAllowUpdate, confirm,
-    loading, error, setError, success, setSuccess,
+    allowUpdate,
+    setAllowUpdate,
+    confirm,
+    loading,
+    error,
+    setError,
+    success,
+    setSuccess,
   };
 }
 

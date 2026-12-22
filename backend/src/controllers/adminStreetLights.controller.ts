@@ -12,7 +12,8 @@ export const list = asyncHandler(async (req, res) => {
     search: String(req.query.search || ''),
     sortBy: req.query.sortBy as streetLightsService.ListStreetLightsQuery['sortBy'],
     sortOrder: req.query.sortOrder === 'desc' ? 'desc' : 'asc',
-    period: typeof req.query.period === 'string' ? req.query.period as streetLightsService.ReportCountPeriod : undefined,
+    period:
+      typeof req.query.period === 'string' ? (req.query.period as streetLightsService.ReportCountPeriod) : undefined,
     reportedOnly: req.query.reportedOnly === 'true',
   });
   res.json({ success: true, data });
@@ -41,7 +42,12 @@ export const update = asyncHandler(async (req, res) => {
     ...(body.latitude === undefined ? {} : { latitude: readNumber(body.latitude) }),
     ...(body.longitude === undefined ? {} : { longitude: readNumber(body.longitude) }),
   };
-  const data = await streetLightsService.updateLightPoint(req.params.id, input, req.admin?.id ?? null, req.admin?.username ?? null);
+  const data = await streetLightsService.updateLightPoint(
+    req.params.id,
+    input,
+    req.admin?.id ?? null,
+    req.admin?.username ?? null,
+  );
   res.json({ success: true, data });
 });
 

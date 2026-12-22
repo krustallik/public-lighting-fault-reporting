@@ -6,7 +6,10 @@ const COLUMNS: ReadonlyArray<Column<ImportBatchRow>> = [
   { label: 'Riadok', cell: (row) => row.source_row_number },
   { label: 'Číslo stožiara', cell: (row) => row.inventory_number ?? '—' },
   { label: 'Výsledok', cell: (row) => importOutcomeLabel(row.outcome) },
-  { label: 'Dôvod', cell: (row) => row.safe_reason ?? (row.outcome === 'failed' ? 'Riadok sa nepodarilo spracovať' : '—') },
+  {
+    label: 'Dôvod',
+    cell: (row) => row.safe_reason ?? (row.outcome === 'failed' ? 'Riadok sa nepodarilo spracovať' : '—'),
+  },
 ];
 
 /** Rows of an imported file with what happened to each of them. */

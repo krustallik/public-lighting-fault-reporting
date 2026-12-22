@@ -5,24 +5,46 @@ import userEvent from '@testing-library/user-event';
 import { AdminAccountsPage } from '@admin/pages/AdminAccountsPage/AdminAccountsPage';
 
 const { api, auth } = vi.hoisted(() => ({
-  api: { listAdminAccounts: vi.fn(), createAdminAccount: vi.fn(), changeAdminPassword: vi.fn(), deleteAdminAccount: vi.fn() },
+  api: {
+    listAdminAccounts: vi.fn(),
+    createAdminAccount: vi.fn(),
+    changeAdminPassword: vi.fn(),
+    deleteAdminAccount: vi.fn(),
+  },
   auth: { admin: { id: 1, username: 'first', fullName: null, isMain: true } },
 }));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 vi.mock('@admin/context/AdminAuthContext', () => ({ useAdminAuth: () => auth }));
 
 const first = { id: 1, username: 'first', fullName: null, isMain: true, createdAt: '2026-10-01T10:00:00.000Z' };
-const second = { id: 2, username: 'second', fullName: 'Second Operator', isMain: false, createdAt: '2026-10-02T10:00:00.000Z' };
+const second = {
+  id: 2,
+  username: 'second',
+  fullName: 'Second Operator',
+  isMain: false,
+  createdAt: '2026-10-02T10:00:00.000Z',
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
   auth.admin.isMain = true;
   api.listAdminAccounts.mockResolvedValue([first, second]);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
-async function typePasswords(user: ReturnType<typeof userEvent.setup>, container: HTMLElement, password: string, repeated = password) {
-  for (const [label, value] of [['Nové heslo', password], ['Zopakujte heslo', repeated]] as const) {
+async function typePasswords(
+  user: ReturnType<typeof userEvent.setup>,
+  container: HTMLElement,
+  password: string,
+  repeated = password,
+) {
+  for (const [label, value] of [
+    ['Nové heslo', password],
+    ['Zopakujte heslo', repeated],
+  ] as const) {
     await user.clear(within(container).getByLabelText(label));
     await user.type(within(container).getByLabelText(label), value);
   }
@@ -31,9 +53,12 @@ async function typePasswords(user: ReturnType<typeof userEvent.setup>, container
 describe('AdminAccountsPage', () => {
   it('shows every account to the first administrator, who cannot delete themself', async () => {
     render(<AdminAccountsPage />);
-    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    const rows = within(await screen.findByRole('table'))
+      .getAllByRole('row')
+      .slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('first (prvý administrátor)'), expect.stringContaining('Second Operator'),
+      expect.stringContaining('first (prvý administrátor)'),
+      expect.stringContaining('Second Operator'),
     ]);
     expect(screen.queryByRole('button', { name: 'Zmazať účet first' })).toBeNull();
   });
@@ -96,7 +121,9 @@ describe('AdminAccountsPage', () => {
   });
 
   it('adds an account and leaves out an empty full name', async () => {
-    api.createAdminAccount.mockRejectedValueOnce(new Error('Administrátor s týmto menom už existuje')).mockResolvedValueOnce({ id: 9, username: 'newadmin' });
+    api.createAdminAccount
+      .mockRejectedValueOnce(new Error('Administrátor s týmto menom už existuje'))
+      .mockResolvedValueOnce({ id: 9, username: 'newadmin' });
     const user = userEvent.setup();
     render(<AdminAccountsPage />);
     await screen.findByRole('table');

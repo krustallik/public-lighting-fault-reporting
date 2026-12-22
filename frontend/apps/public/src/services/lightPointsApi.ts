@@ -16,9 +16,7 @@ export async function getLightPoints(): Promise<LightPoint[]> {
     throw new Error(body.message ?? 'Neplatná odpoveď servera');
   }
 
-  return body.data
-    .map(mapLightPointFromApi)
-    .filter(isValidLightPointCoords);
+  return body.data.map(mapLightPointFromApi).filter(isValidLightPointCoords);
 }
 
 export async function getLightPoint(id: number): Promise<LightPoint> {

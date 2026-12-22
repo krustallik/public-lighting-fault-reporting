@@ -6,26 +6,42 @@ import { AdminAuthProvider, useAdminAuth } from '@admin/context/AdminAuthContext
 const { api } = vi.hoisted(() => ({ api: { me: vi.fn(), login: vi.fn(), logout: vi.fn() } }));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 const admin = { id: 3, username: 'operator', fullName: 'Light Operator', isMain: true };
 
 function AuthProbe() {
   const auth = useAdminAuth();
-  return <main>
-    <output aria-label="Session">{auth.loading ? 'loading' : auth.admin?.username ?? 'anonymous'}</output>
-    <button onClick={() => void auth.login('operator', 'synthetic-password').catch(() => undefined)}>Sign in</button>
-    <button onClick={() => void auth.refreshAdmin()}>Refresh session</button>
-    <button onClick={() => void auth.logout().catch(() => undefined)}>Sign out</button>
-  </main>;
+  return (
+    <main>
+      <output aria-label="Session">{auth.loading ? 'loading' : (auth.admin?.username ?? 'anonymous')}</output>
+      <button onClick={() => void auth.login('operator', 'synthetic-password').catch(() => undefined)}>Sign in</button>
+      <button onClick={() => void auth.refreshAdmin()}>Refresh session</button>
+      <button onClick={() => void auth.logout().catch(() => undefined)}>Sign out</button>
+    </main>
+  );
 }
 
-function renderAuth() { return render(<AdminAuthProvider><AuthProbe /></AdminAuthProvider>); }
+function renderAuth() {
+  return render(
+    <AdminAuthProvider>
+      <AuthProbe />
+    </AdminAuthProvider>,
+  );
+}
 
 describe('AdminAuthProvider', () => {
   it('restores a server session before leaving the loading state and supports login/logout', async () => {
     let resolveMe!: (value: typeof admin) => void;
-    api.me.mockImplementationOnce(() => new Promise((resolve) => { resolveMe = resolve; }));
+    api.me.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMe = resolve;
+        }),
+    );
     api.login.mockResolvedValue(admin);
     api.logout.mockResolvedValue(undefined);
     renderAuth();
@@ -54,7 +70,10 @@ describe('AdminAuthProvider', () => {
   });
 
   it('refreshes the current authenticated identity and clears it if the server no longer recognizes it', async () => {
-    api.me.mockResolvedValueOnce(admin).mockResolvedValueOnce({ ...admin, fullName: null }).mockRejectedValueOnce(new Error('revoked'));
+    api.me
+      .mockResolvedValueOnce(admin)
+      .mockResolvedValueOnce({ ...admin, fullName: null })
+      .mockRejectedValueOnce(new Error('revoked'));
     renderAuth();
     await waitFor(() => expect(screen.getByLabelText('Session').textContent).toBe('operator'));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh session' }));

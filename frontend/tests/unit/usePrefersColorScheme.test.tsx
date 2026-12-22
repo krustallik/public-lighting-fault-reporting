@@ -9,7 +9,9 @@ const mediaQuery = {
   media: '(prefers-color-scheme: dark)',
   onchange: null,
   addEventListener: vi.fn((_type: string, listener: EventListenerOrEventListenerObject) => listeners.add(listener)),
-  removeEventListener: vi.fn((_type: string, listener: EventListenerOrEventListenerObject) => listeners.delete(listener)),
+  removeEventListener: vi.fn((_type: string, listener: EventListenerOrEventListenerObject) =>
+    listeners.delete(listener),
+  ),
 } as unknown as MediaQueryList;
 
 Object.defineProperty(mediaQuery, 'matches', {

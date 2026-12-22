@@ -14,10 +14,7 @@ export interface RateLimited {
 }
 
 /** Counts the attempt against every limit; the longest wait wins when more of them are used up. */
-async function applyRateLimits(
-  client: PoolClient,
-  limits: RateLimit[]
-): Promise<RateLimited | undefined> {
+async function applyRateLimits(client: PoolClient, limits: RateLimit[]): Promise<RateLimited | undefined> {
   let retryAfterSeconds = 0;
   for (const limit of limits) {
     const result = await client.query<{ attempt_count: number; retry_after_seconds: number }>(
@@ -40,7 +37,7 @@ async function applyRateLimits(
          GREATEST(1, CEIL(EXTRACT(EPOCH FROM (
            window_started_at + interval '1 hour' - statement_timestamp()
          )))::integer) AS retry_after_seconds`,
-      [limit.scope, limit.keyDigest]
+      [limit.scope, limit.keyDigest],
     );
     const row = result.rows[0];
     if (!row || row.attempt_count > limit.maxAttempts) {
@@ -50,14 +47,20 @@ async function applyRateLimits(
   return retryAfterSeconds > 0 ? { status: 'rate_limited', retryAfterSeconds } : undefined;
 }
 
-export function limitSending(client: PoolClient, { emailDigest, ipDigest }: VerificationRateKeys): Promise<RateLimited | undefined> {
+export function limitSending(
+  client: PoolClient,
+  { emailDigest, ipDigest }: VerificationRateKeys,
+): Promise<RateLimited | undefined> {
   return applyRateLimits(client, [
     { scope: 'send_email', keyDigest: emailDigest, maxAttempts: 3 },
     { scope: 'send_ip', keyDigest: ipDigest, maxAttempts: 15 },
   ]);
 }
 
-export function limitVerifying(client: PoolClient, { emailDigest, ipDigest }: VerificationRateKeys): Promise<RateLimited | undefined> {
+export function limitVerifying(
+  client: PoolClient,
+  { emailDigest, ipDigest }: VerificationRateKeys,
+): Promise<RateLimited | undefined> {
   return applyRateLimits(client, [
     { scope: 'verify_email', keyDigest: emailDigest, maxAttempts: 15 },
     { scope: 'verify_ip', keyDigest: ipDigest, maxAttempts: 30 },

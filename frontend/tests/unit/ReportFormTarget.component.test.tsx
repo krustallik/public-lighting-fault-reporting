@@ -51,9 +51,7 @@ describe('report form: selected lamp and restored draft', () => {
   });
 
   it('resets form values, step, validation errors, and selected files when target A changes to B', async () => {
-    getLightPointMock.mockImplementation(async (id) =>
-      id === 1 ? point(1, 'LP-1') : point(2, 'LP-2')
-    );
+    getLightPointMock.mockImplementation(async (id) => (id === 1 ? point(1, 'LP-1') : point(2, 'LP-2')));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -87,9 +85,7 @@ describe('report form: selected lamp and restored draft', () => {
   });
 
   it('clears the visible file error and remounts the file input after a target change', async () => {
-    getLightPointMock.mockImplementation(async (id) =>
-      id === 1 ? point(1, 'LP-1') : point(2, 'LP-2')
-    );
+    getLightPointMock.mockImplementation(async (id) => (id === 1 ? point(1, 'LP-1') : point(2, 'LP-2')));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
@@ -102,8 +98,9 @@ describe('report form: selected lamp and restored draft', () => {
     expect(await screen.findByText('Súbor môže mať najviac 10 MiB')).not.toBeNull();
     expect(oldFileInput.files?.length).toBe(0);
     expect(oldFileInput.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(oldFileInput.getAttribute('aria-describedby') ?? '')?.textContent)
-      .toBe('Súbor môže mať najviac 10 MiB');
+    expect(document.getElementById(oldFileInput.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Súbor môže mať najviac 10 MiB',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Target B' }));
     await waitForLamp('LP-2');
@@ -117,9 +114,7 @@ describe('report form: selected lamp and restored draft', () => {
 
   it('does not let a stale target A response overwrite resolved target B data', async () => {
     const pendingA = deferred<LightPoint>();
-    getLightPointMock
-      .mockImplementationOnce(() => pendingA.promise)
-      .mockResolvedValueOnce(point(2, 'LP-2'));
+    getLightPointMock.mockImplementationOnce(() => pendingA.promise).mockResolvedValueOnce(point(2, 'LP-2'));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitFor(() => expect(getLightPointMock).toHaveBeenCalledTimes(1));
@@ -134,9 +129,7 @@ describe('report form: selected lamp and restored draft', () => {
 
   it('ignores a rejected stale target A request after target B has loaded', async () => {
     const pendingA = deferred<LightPoint>();
-    getLightPointMock
-      .mockImplementationOnce(() => pendingA.promise)
-      .mockResolvedValueOnce(point(2, 'LP-2'));
+    getLightPointMock.mockImplementationOnce(() => pendingA.promise).mockResolvedValueOnce(point(2, 'LP-2'));
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitFor(() => expect(getLightPointMock).toHaveBeenCalledTimes(1));
@@ -158,7 +151,7 @@ describe('report form: selected lamp and restored draft', () => {
             <Route path="/map" element={<h1>Map recovery</h1>} />
           </Routes>
         </MemoryRouter>
-      </ReportFormLocaleProvider>
+      </ReportFormLocaleProvider>,
     );
 
     expect(await screen.findByRole('heading', { name: 'Map recovery' })).not.toBeNull();
@@ -185,14 +178,17 @@ describe('report form: selected lamp and restored draft', () => {
   it('opens a draft saved before the simplification and drops its locality and block', async () => {
     getLightPointMock.mockResolvedValue(point(42, 'LP-42'));
     getEmailVerificationStatusMock.mockResolvedValue({ enabled: false });
-    localStorage.setItem(`plfr:public-report-draft:v1:${persistedDraftId}`, JSON.stringify({
-      target: { kind: 'light-point', lightPointId: 42 },
-      formValues: { ...persistedReportValues, locality: 'Jarná', locationBlock: 'Q10' },
-      step: 1,
-      attachmentCount: 0,
-      userEditedFields: ['locality'],
-      updatedAt: Date.now(),
-    }));
+    localStorage.setItem(
+      `plfr:public-report-draft:v1:${persistedDraftId}`,
+      JSON.stringify({
+        target: { kind: 'light-point', lightPointId: 42 },
+        formValues: { ...persistedReportValues, locality: 'Jarná', locationBlock: 'Q10' },
+        step: 1,
+        attachmentCount: 0,
+        userEditedFields: ['locality'],
+        updatedAt: Date.now(),
+      }),
+    );
 
     render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=1`} />);
 
@@ -213,7 +209,8 @@ describe('report form: selected lamp and restored draft', () => {
       attachmentCount: 1,
     });
     const delayedRestore = deferred<File[]>();
-    const attachmentReader = vi.spyOn(reportDraftStorage, 'readReportAttachments')
+    const attachmentReader = vi
+      .spyOn(reportDraftStorage, 'readReportAttachments')
       .mockReturnValueOnce(delayedRestore.promise);
     const user = userEvent.setup();
 
@@ -238,36 +235,43 @@ describe('report form: selected lamp and restored draft', () => {
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
 
-    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toMatch(/^\?draft=[0-9a-f-]{36}&step=1$/i));
+    await waitFor(() =>
+      expect(screen.getByTestId('location-search').textContent).toMatch(/^\?draft=[0-9a-f-]{36}&step=1$/i),
+    );
     await advanceToContactStep(user);
-    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toMatch(/^\?draft=[0-9a-f-]{36}&step=2$/i));
+    await waitFor(() =>
+      expect(screen.getByTestId('location-search').textContent).toMatch(/^\?draft=[0-9a-f-]{36}&step=2$/i),
+    );
     expect(screen.getByTestId('location-search').textContent).not.toContain('resident@example.test');
   });
 
   it.each([
     ['expired verification', 'resident@example.test', Date.now() - 1],
     ['verification for a different email', 'another@example.test', Date.now() + 60_000],
-  ])('returns a restored %s to contact step without bypassing verification', async (_caseName, savedEmail, expiresAt) => {
-    getLightPointMock.mockResolvedValue(point(42, 'LP-42'));
-    getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
-    saveReportDraft(persistedDraftId, {
-      target: { kind: 'light-point', lightPointId: 42 },
-      formValues: persistedReportValues,
-      step: 3,
-      attachmentCount: 0,
-    });
-    saveReportVerification(persistedDraftId, {
-      intentId: 'intent-stale-42',
-      email: savedEmail,
-      expiresAt,
-      retryAt: null,
-      verificationToken: 'A'.repeat(43),
-    });
+  ])(
+    'returns a restored %s to contact step without bypassing verification',
+    async (_caseName, savedEmail, expiresAt) => {
+      getLightPointMock.mockResolvedValue(point(42, 'LP-42'));
+      getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
+      saveReportDraft(persistedDraftId, {
+        target: { kind: 'light-point', lightPointId: 42 },
+        formValues: persistedReportValues,
+        step: 3,
+        attachmentCount: 0,
+      });
+      saveReportVerification(persistedDraftId, {
+        intentId: 'intent-stale-42',
+        email: savedEmail,
+        expiresAt,
+        retryAt: null,
+        verificationToken: 'A'.repeat(43),
+      });
 
-    render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
+      render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
 
-    expect(await screen.findByLabelText('E-mail *')).toHaveProperty('value', 'resident@example.test');
-    await waitFor(() => expect(screen.getByText('Krok 2 z 3')).not.toBeNull());
-    expect(screen.queryByText('Zhrnutie hlásenia')).toBeNull();
-  });
+      expect(await screen.findByLabelText('E-mail *')).toHaveProperty('value', 'resident@example.test');
+      await waitFor(() => expect(screen.getByText('Krok 2 z 3')).not.toBeNull());
+      expect(screen.queryByText('Zhrnutie hlásenia')).toBeNull();
+    },
+  );
 });

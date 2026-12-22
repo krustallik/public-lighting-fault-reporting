@@ -10,16 +10,31 @@ function ReportPlace({ row }: { row: FaultReportHistoryRow }) {
     return <Link to={adminPath('street-lights', row.light_point_id)}>{row.inventory_number}</Link>;
   }
   if (row.light_point_id !== null) return <>Odstránený bod (ID {row.light_point_id})</>;
-  if (row.latitude !== null && row.longitude !== null) return <>{row.latitude.toFixed(5)}, {row.longitude.toFixed(5)}</>;
+  if (row.latitude !== null && row.longitude !== null)
+    return (
+      <>
+        {row.latitude.toFixed(5)}, {row.longitude.toFixed(5)}
+      </>
+    );
   return <>Miesto zadané ručne</>;
 }
 
 function OperatorNote({ row }: { row: FaultReportHistoryRow }) {
   const notes = row.automatic_notes.join(' ');
   if (row.delivery_status === 'unconfirmed') {
-    return <><strong>Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód {row.delivery_code}.</strong>{notes && ` ${notes}`}</>;
+    return (
+      <>
+        <strong>Mesto nepotvrdilo prijatie. Overte v AUSEMIO, kód {row.delivery_code}.</strong>
+        {notes && ` ${notes}`}
+      </>
+    );
   }
-  if (row.delivery_status === 'sent') return <>Odoslané do AUSEMIO, kód {row.delivery_code}.{notes && ` ${notes}`}</>;
+  if (row.delivery_status === 'sent')
+    return (
+      <>
+        Odoslané do AUSEMIO, kód {row.delivery_code}.{notes && ` ${notes}`}
+      </>
+    );
   return <>{notes || '—'}</>;
 }
 

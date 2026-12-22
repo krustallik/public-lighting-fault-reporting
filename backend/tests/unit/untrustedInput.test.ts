@@ -1,14 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { query, inTransaction } = vi.hoisted(() => ({ query: vi.fn(), inTransaction: vi.fn() }));
-vi.mock('../../src/db/pool.js', () => ({ pool: { query, connect: vi.fn(async () => { throw new Error('the database was asked'); }) } }));
+vi.mock('../../src/db/pool.js', () => ({
+  pool: {
+    query,
+    connect: vi.fn(async () => {
+      throw new Error('the database was asked');
+    }),
+  },
+}));
 vi.mock('../../src/db/transaction.js', () => ({ inTransaction }));
 
 import * as controller from '../../src/controllers/adminStreetLights.controller.js';
 import * as importController from '../../src/controllers/adminStreetLightsImport.controller.js';
 import { getStreetLightDetail, listStreetLights } from '../../src/services/adminStreetLights.service.js';
 import { buildStreetLightFilters } from '../../src/services/adminStreetLightsFilters.js';
-import { createLightPoint, deleteLightPoint, getLightPointById, updateLightPoint } from '../../src/services/lightPoints.service.js';
+import {
+  createLightPoint,
+  deleteLightPoint,
+  getLightPointById,
+  updateLightPoint,
+} from '../../src/services/lightPoints.service.js';
 import { confirmImport, getImportPreviewPage } from '../support/streetLightsImport.js';
 
 const TOO_BIG = '99999999999';
@@ -28,25 +40,33 @@ async function send(handler: typeof controller.create, request: object) {
 
 /** The only query that may run is the one that reads the lamp. */
 function storedLamp(latitude: string, longitude: string) {
-  const client = { query: vi.fn().mockResolvedValue({ rows: [{ id: 5, inventory_number: 'L-1', latitude, longitude }] }) };
+  const client = {
+    query: vi.fn().mockResolvedValue({ rows: [{ id: 5, inventory_number: 'L-1', latitude, longitude }] }),
+  };
   inTransaction.mockImplementation(async (_pool: unknown, work: (c: unknown) => unknown) => work(client));
   return client;
 }
 
 describe('a lamp entered by hand', () => {
   it.each([
-    ['nothing', {}], ['null', { latitude: null, longitude: null }], ['empty text', { latitude: '', longitude: ' ' }],
-    ['a boolean', { latitude: true, longitude: true }], ['a list', { latitude: [48.7], longitude: [21.2] }],
+    ['nothing', {}],
+    ['null', { latitude: null, longitude: null }],
+    ['empty text', { latitude: '', longitude: ' ' }],
+    ['a boolean', { latitude: true, longitude: true }],
+    ['a list', { latitude: [48.7], longitude: [21.2] }],
     ['words', { latitude: 'abc', longitude: 21.2 }],
   ])('is refused when the coordinates are %s', async (_name, coordinates) => {
-    expect(await send(controller.create, { body: { inventory_number: 'L-1', ...coordinates } }))
-      .toMatchObject({ status: 400, message: 'Zadajte platnú zemepisnú šírku a dĺžku' });
+    expect(await send(controller.create, { body: { inventory_number: 'L-1', ...coordinates } })).toMatchObject({
+      status: 400,
+      message: 'Zadajte platnú zemepisnú šírku a dĺžku',
+    });
     expect(inTransaction).not.toHaveBeenCalled();
   });
 
   it('accepts coordinates sent as numeric text', async () => {
-    expect(await send(controller.create, { body: { inventory_number: 'L-1', latitude: '48.7', longitude: '21.2' } }))
-      .toMatchObject({ message: 'the database was asked' });
+    expect(
+      await send(controller.create, { body: { inventory_number: 'L-1', latitude: '48.7', longitude: '21.2' } }),
+    ).toMatchObject({ message: 'the database was asked' });
   });
 
   it.each([
@@ -54,7 +74,10 @@ describe('a lamp entered by hand', () => {
     ['zero', { latitude: 0, longitude: 0 }, 'Súradnice sú 0, 0 – poloha chýba'],
     ['off the globe', { latitude: 91, longitude: 21 }, /mimo platného rozsahu/],
   ])('is refused when the position is %s, as in an import', async (_name, coordinates, message) => {
-    await expect(createLightPoint({ ...good, ...coordinates })).rejects.toMatchObject({ status: 400, message: expect.stringMatching(message) });
+    await expect(createLightPoint({ ...good, ...coordinates })).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(message),
+    });
   });
 
   it.each([
@@ -67,7 +90,9 @@ describe('a lamp entered by hand', () => {
   });
 
   it('may use the full 200 characters', async () => {
-    await expect(createLightPoint({ ...good, inventory_number: 'x'.repeat(200) })).rejects.toThrow('the database was asked');
+    await expect(createLightPoint({ ...good, inventory_number: 'x'.repeat(200) })).rejects.toThrow(
+      'the database was asked',
+    );
   });
 
   it('is checked together with the stored half of the position when only one half is edited', async () => {
@@ -78,7 +103,9 @@ describe('a lamp entered by hand', () => {
 
   it('is refused when an edit sends an empty coordinate', async () => {
     const client = storedLamp('48.7', '21.2');
-    expect(await send(controller.update, { params: { id: '5' }, body: { latitude: null } })).toMatchObject({ status: 400 });
+    expect(await send(controller.update, { params: { id: '5' }, body: { latitude: null } })).toMatchObject({
+      status: 400,
+    });
     expect(client.query).toHaveBeenCalledTimes(1);
   });
 });
@@ -96,15 +123,21 @@ describe('numbers a database column cannot hold', () => {
     expect(await send(importController.getImportStatus, { params: { id: TOO_BIG } })).toMatchObject({ status: 400 });
     expect(await send(importController.getImportRows, { params: { id: TOO_BIG } })).toMatchObject({ status: 400 });
     query.mockResolvedValue({ rows: [{ id: 1 }] });
-    expect(await send(importController.getImportRows, { params: { id: '1' }, query: { cursor: TOO_BIG } })).toMatchObject({ status: 400 });
+    expect(
+      await send(importController.getImportRows, { params: { id: '1' }, query: { cursor: TOO_BIG } }),
+    ).toMatchObject({ status: 400 });
   });
 
-  it.each([[{ page: 1e30 }, 1_000_000, 20], [{ limit: 2.5 }, 1, 2], [{ page: 1.5 }, 1, 20], [{ page: NaN, limit: NaN }, 1, 20]])(
-    'lists lamps for %j with whole numbers', async (input, page, limit) => {
-      query.mockResolvedValue({ rows: [{ count: '0' }] });
-      expect((await listStreetLights(input)).pagination).toMatchObject({ page, limit });
-      expect(query.mock.calls[1][1]).toEqual([limit, (page - 1) * limit]);
-    });
+  it.each([
+    [{ page: 1e30 }, 1_000_000, 20],
+    [{ limit: 2.5 }, 1, 2],
+    [{ page: 1.5 }, 1, 20],
+    [{ page: NaN, limit: NaN }, 1, 20],
+  ])('lists lamps for %j with whole numbers', async (input, page, limit) => {
+    query.mockResolvedValue({ rows: [{ count: '0' }] });
+    expect((await listStreetLights(input)).pagination).toMatchObject({ page, limit });
+    expect(query.mock.calls[1][1]).toEqual([limit, (page - 1) * limit]);
+  });
 });
 
 describe('text that means something to the database or to JavaScript', () => {
@@ -126,6 +159,11 @@ describe('text that means something to the database or to JavaScript', () => {
   it('answers that a preview was not found when its identifier is not one', async () => {
     await expect(getImportPreviewPage(1, 'abc')).rejects.toMatchObject({ status: 404 });
     await expect(confirmImport(1, 'abc', false)).rejects.toMatchObject({ status: 400 });
-    expect(await send(importController.importConfirm, { admin: { id: 1 }, body: { previewId: { a: 1 }, allowUpdate: false } })).toMatchObject({ status: 400 });
+    expect(
+      await send(importController.importConfirm, {
+        admin: { id: 1 },
+        body: { previewId: { a: 1 }, allowUpdate: false },
+      }),
+    ).toMatchObject({ status: 400 });
   });
 });

@@ -21,8 +21,15 @@ export function NewAccountForm({ onCreated }: { onCreated: (username: string) =>
     if (problem) return;
     setSaving(true);
     try {
-      const account = await adminApi.createAdminAccount({ username, password, ...(fullName.trim() ? { fullName } : {}) });
-      setUsername(''); setFullName(''); setPassword(''); setRepeated('');
+      const account = await adminApi.createAdminAccount({
+        username,
+        password,
+        ...(fullName.trim() ? { fullName } : {}),
+      });
+      setUsername('');
+      setFullName('');
+      setPassword('');
+      setRepeated('');
       setOpen(false);
       onCreated(account.username);
     } catch (cause) {
@@ -37,19 +44,37 @@ export function NewAccountForm({ onCreated }: { onCreated: (username: string) =>
       <summary>Pridať administrátorský účet</summary>
       <p className={shared.muted}>Meno: aspoň 3 znaky bez diakritiky a medzier. {PASSWORD_HINT}</p>
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
-        <label>Používateľské meno
+        <label>
+          Používateľské meno
           <input
-            autoComplete="off" required minLength={3} maxLength={80} pattern="[A-Za-z0-9._\-]{3,80}"
-            value={username} onChange={(event) => setUsername(event.target.value)}
+            autoComplete="off"
+            required
+            minLength={3}
+            maxLength={80}
+            pattern="[A-Za-z0-9._\-]{3,80}"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
           />
         </label>
-        <label>Meno administrátora (voliteľné)
-          <input autoComplete="off" maxLength={200} value={fullName} onChange={(event) => setFullName(event.target.value)} />
+        <label>
+          Meno administrátora (voliteľné)
+          <input
+            autoComplete="off"
+            maxLength={200}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+          />
         </label>
         <PasswordFields value={password} repeated={repeated} onChange={setPassword} onRepeatedChange={setRepeated} />
-        <button type="submit" className={shared.button} disabled={saving}>{saving ? 'Vytváram…' : 'Vytvoriť účet'}</button>
+        <button type="submit" className={shared.button} disabled={saving}>
+          {saving ? 'Vytváram…' : 'Vytvoriť účet'}
+        </button>
       </form>
-      {error && <p className={shared.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
     </details>
   );
 }

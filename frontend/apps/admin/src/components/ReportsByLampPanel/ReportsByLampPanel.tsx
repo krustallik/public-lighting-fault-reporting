@@ -23,9 +23,12 @@ const PERIODS: ReadonlyArray<{ value: StreetLightReportPeriod; label: string }> 
 const PAGE_SIZE = 10;
 
 const COLUMNS: ReadonlyArray<Column<AdminStreetLight>> = [
-  { label: 'Svetelný bod', cell: (lamp) => <Link to={adminPath('street-lights', lamp.id)}>{lamp.inventoryNumber}</Link> },
+  {
+    label: 'Svetelný bod',
+    cell: (lamp) => <Link to={adminPath('street-lights', lamp.id)}>{lamp.inventoryNumber}</Link>,
+  },
   { label: 'Hlásenia', cell: (lamp) => lamp.reportCount },
-  { label: 'Posledné hlásenie', cell: (lamp) => lamp.lastReport ? formatOperatorDateTime(lamp.lastReport) : '—' },
+  { label: 'Posledné hlásenie', cell: (lamp) => (lamp.lastReport ? formatOperatorDateTime(lamp.lastReport) : '—') },
 ];
 
 /** Every lamp reported in the chosen period, the most reported first. Page and period live in the address. */
@@ -34,13 +37,23 @@ export function ReportsByLampPanel() {
   const page = readPageParam(params, 'lampPage');
   const period = PERIODS.find(({ value }) => value === params.get('period'))?.value ?? '30d';
   const { data, loading, error, reload } = useAdminRequest(
-    useCallback((signal: AbortSignal) => adminApi.listStreetLights({
-      page, limit: PAGE_SIZE, sortBy: 'report_count', sortOrder: 'desc', period, reportedOnly: true, signal,
-    }), [page, period]),
+    useCallback(
+      (signal: AbortSignal) =>
+        adminApi.listStreetLights({
+          page,
+          limit: PAGE_SIZE,
+          sortBy: 'report_count',
+          sortOrder: 'desc',
+          period,
+          reportedOnly: true,
+          signal,
+        }),
+      [page, period],
+    ),
     {
       failure: 'Svetelné body s hláseniami sa nepodarilo načítať.',
       onLoaded: ({ pagination }) => normalizePageParam(params, setParams, pagination.totalPages, 'lampPage'),
-    }
+    },
   );
   const lamps = data?.items.map(mapAdminStreetLight) ?? [];
 
@@ -57,7 +70,11 @@ export function ReportsByLampPanel() {
             value={period}
             onChange={(event) => updateAdminQuery(setParams, { period: event.target.value, lampPage: null })}
           >
-            {PERIODS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            {PERIODS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
       </div>

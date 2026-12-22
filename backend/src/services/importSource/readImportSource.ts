@@ -14,7 +14,7 @@ export function readImportSource(buffer: Buffer, filename: string, chosen?: Colu
   const { text, encoding } = decodeImportBuffer(buffer);
   if (!text.trim()) throw new AppError(400, 'Súbor je prázdny');
   const name = filename.toLowerCase();
-  const isJson = mimetype.includes('json') || name.endsWith('.json') || name.endsWith('.geojson')
-    || /^\s*[[{]/.test(text);
+  const isJson =
+    mimetype.includes('json') || name.endsWith('.json') || name.endsWith('.geojson') || /^\s*[[{]/.test(text);
   return isJson ? readJson(text, encoding, chosen) : readCsv(text, encoding, chosen);
 }

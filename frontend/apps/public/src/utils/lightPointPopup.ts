@@ -18,8 +18,14 @@ export function createLightPointPopup(point: LightPoint, labels: LampLabels, onS
   button.type = 'button';
   button.addEventListener('click', onSelect);
   return element(
-    'div', 'lightPointPopup',
-    element('p', 'lightPointPopupRow', element('span', 'lightPointPopupLabel', `${labels.inventory}:`), ` ${point.inventory_number}`),
-    button
+    'div',
+    'lightPointPopup',
+    element(
+      'p',
+      'lightPointPopupRow',
+      element('span', 'lightPointPopupLabel', `${labels.inventory}:`),
+      ` ${point.inventory_number}`,
+    ),
+    button,
   );
 }

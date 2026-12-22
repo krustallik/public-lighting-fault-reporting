@@ -26,7 +26,7 @@ export async function cleanupTemporaryState(client: PoolClient): Promise<void> {
        FOR UPDATE SKIP LOCKED
      )
      DELETE FROM email_verification_challenges AS challenge
-     USING stale WHERE challenge.ctid = stale.ctid`
+     USING stale WHERE challenge.ctid = stale.ctid`,
   );
   await cleanupTableInBatches(
     `WITH stale AS (
@@ -37,6 +37,6 @@ export async function cleanupTemporaryState(client: PoolClient): Promise<void> {
        FOR UPDATE SKIP LOCKED
      )
      DELETE FROM email_verification_rate_limits AS rate_limit
-     USING stale WHERE rate_limit.ctid = stale.ctid`
+     USING stale WHERE rate_limit.ctid = stale.ctid`,
   );
 }

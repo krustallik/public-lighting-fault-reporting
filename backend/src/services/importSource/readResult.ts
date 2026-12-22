@@ -6,7 +6,7 @@ import type { ImportEncoding } from './decode.js';
 const MAX_IMPORT_ROWS = 50_000;
 
 export const DELIMITERS = [';', ',', '\t', '|'] as const;
-export type ImportDelimiter = typeof DELIMITERS[number];
+export type ImportDelimiter = (typeof DELIMITERS)[number];
 
 /** What the reader found, shown to the admin next to the preview. */
 interface ImportDetection {
@@ -29,11 +29,14 @@ export class ImportColumnsError extends AppError {
 
 export type ReadResult = { rows: ParsedImportRow[]; detected: ImportDetection };
 
-export const isComplete = (mapping: ColumnMapping) => mapping.number >= 0 && mapping.latitude >= 0 && mapping.longitude >= 0;
+export const isComplete = (mapping: ColumnMapping) =>
+  mapping.number >= 0 && mapping.latitude >= 0 && mapping.longitude >= 0;
 
 export function assertMapping(columnCount: number, needed: number[]): void {
-  if (needed.some((index) => !Number.isSafeInteger(index) || index < 0 || index >= columnCount)
-    || new Set(needed).size !== needed.length) {
+  if (
+    needed.some((index) => !Number.isSafeInteger(index) || index < 0 || index >= columnCount) ||
+    new Set(needed).size !== needed.length
+  ) {
     throw new AppError(400, 'Neplatný výber stĺpcov');
   }
 }

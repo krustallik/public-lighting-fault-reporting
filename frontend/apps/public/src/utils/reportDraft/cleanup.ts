@@ -27,7 +27,7 @@ export function clearReportAttachmentCleanupPending(id: string | null): void {
 }
 
 export async function retryPendingReportAttachmentCleanup(
-  removeAttachments: (id: string) => Promise<void> = removeReportAttachments
+  removeAttachments: (id: string) => Promise<void> = removeReportAttachments,
 ): Promise<void> {
   let ids: string[];
   try {

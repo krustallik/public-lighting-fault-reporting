@@ -32,7 +32,7 @@ export interface PreparedReportSubmission {
 type UnknownFields = Record<string, unknown>;
 
 function asFields(value: unknown): UnknownFields | null {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as UnknownFields : null;
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownFields) : null;
 }
 
 function isTimestamp(value: unknown, now: number): value is number {
@@ -49,9 +49,14 @@ function parseFormValues(value: unknown): ReportFormValues | null {
   if (!fields) return null;
   const { detailDescription, faultType, otherFaultText, phone, email, consent } = fields;
   if (
-    typeof detailDescription !== 'string' || typeof faultType !== 'string' || typeof otherFaultText !== 'string' ||
-    typeof phone !== 'string' || typeof email !== 'string' || typeof consent !== 'boolean'
-  ) return null;
+    typeof detailDescription !== 'string' ||
+    typeof faultType !== 'string' ||
+    typeof otherFaultText !== 'string' ||
+    typeof phone !== 'string' ||
+    typeof email !== 'string' ||
+    typeof consent !== 'boolean'
+  )
+    return null;
   return { detailDescription, faultType, otherFaultText, phone, email, consent };
 }
 
@@ -68,13 +73,14 @@ function parsePendingSubmission(draft: UnknownFields, now: number) {
   const submissionPending = draft.submissionPending === true;
   const preparedSubmission = parsePreparedSubmission(draft.preparedSubmission);
   const pendingSince = isTimestamp(draft.submissionPendingSince, now) ? draft.submissionPendingSince : null;
-  const repeatIsUnsafe = pendingSince === null || now >= pendingSince + REPORT_SUBMISSION_RECEIPT_TTL_MS || !preparedSubmission;
+  const repeatIsUnsafe =
+    pendingSince === null || now >= pendingSince + REPORT_SUBMISSION_RECEIPT_TTL_MS || !preparedSubmission;
   const notBefore = draft.submissionRetryNotBefore;
   return {
     submissionPending,
     submissionPendingSince: submissionPending ? pendingSince : null,
     submissionRetryBlocked: draft.submissionRetryBlocked === true || (submissionPending && repeatIsUnsafe),
-    submissionRetryNotBefore: submissionPending && Number.isSafeInteger(notBefore) ? notBefore as number : null,
+    submissionRetryNotBefore: submissionPending && Number.isSafeInteger(notBefore) ? (notBefore as number) : null,
     preparedSubmission,
   };
 }
@@ -90,9 +96,12 @@ export function parseReportDraft(value: unknown, now: number): StoredReportDraft
   if (step !== 1 && step !== 2 && step !== 3) return null;
   if (!isTimestamp(updatedAt, now) || now - updatedAt > REPORT_DRAFT_TTL_MS) return null;
   if (
-    typeof attachmentCount !== 'number' || !Number.isSafeInteger(attachmentCount) ||
-    attachmentCount < 0 || attachmentCount > MAX_ATTACHMENTS
-  ) return null;
+    typeof attachmentCount !== 'number' ||
+    !Number.isSafeInteger(attachmentCount) ||
+    attachmentCount < 0 ||
+    attachmentCount > MAX_ATTACHMENTS
+  )
+    return null;
   if (submissionPending !== undefined && typeof submissionPending !== 'boolean') return null;
 
   return { target, formValues, step, attachmentCount, ...parsePendingSubmission(draft, now), updatedAt };

@@ -5,13 +5,17 @@ import userEvent from '@testing-library/user-event';
 import { EmailVerificationCard } from '@admin/components/EmailVerificationCard/EmailVerificationCard';
 
 const { getEmailVerificationSetting, setEmailVerificationSetting } = vi.hoisted(() => ({
-  getEmailVerificationSetting: vi.fn(), setEmailVerificationSetting: vi.fn(),
+  getEmailVerificationSetting: vi.fn(),
+  setEmailVerificationSetting: vi.fn(),
 }));
 vi.mock('@admin/services/adminApi', () => ({
   adminApi: { getEmailVerificationSetting, setEmailVerificationSetting },
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 beforeEach(() => {
   getEmailVerificationSetting.mockResolvedValue({ enabled: false, mailConfigured: true });
 });
@@ -24,7 +28,7 @@ describe('EmailVerificationCard', () => {
     const user = userEvent.setup();
     render(<EmailVerificationCard />);
     expect(screen.getByText('Načítavam…')).toBeTruthy();
-    const toggle = await screen.findByRole('checkbox', { name: label }) as HTMLInputElement;
+    const toggle = (await screen.findByRole('checkbox', { name: label })) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     await user.click(toggle);
     await waitFor(() => expect(setEmailVerificationSetting).toHaveBeenCalledWith(true));
@@ -47,7 +51,9 @@ describe('EmailVerificationCard', () => {
   });
 
   it('keeps the previous state and shows the server message when the change is refused', async () => {
-    setEmailVerificationSetting.mockRejectedValue(new Error('Overenie e-mailu nie je možné zapnúť bez nastavenej pošty.'));
+    setEmailVerificationSetting.mockRejectedValue(
+      new Error('Overenie e-mailu nie je možné zapnúť bez nastavenej pošty.'),
+    );
     const user = userEvent.setup();
     render(<EmailVerificationCard />);
     await user.click(await screen.findByRole('checkbox', { name: label }));
@@ -66,7 +72,9 @@ describe('EmailVerificationCard', () => {
   it('shows a safe error and no switch when the setting cannot be loaded', async () => {
     getEmailVerificationSetting.mockRejectedValue({ reason: 'unknown' });
     render(<EmailVerificationCard />);
-    expect((await screen.findByRole('alert')).textContent).toContain('Nastavenie overenia e-mailu sa nepodarilo načítať');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Nastavenie overenia e-mailu sa nepodarilo načítať',
+    );
     expect(screen.queryByRole('checkbox', { name: label })).toBeNull();
     expect(screen.queryByText('Načítavam…')).toBeNull();
   });

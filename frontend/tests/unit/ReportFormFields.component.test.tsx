@@ -56,7 +56,8 @@ describe('report form: fields and validation', () => {
     submitReportMock.mockResolvedValue({
       success: true,
       duplicate: false,
-      filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+      filesReceived: 0,
+      receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
@@ -103,9 +104,13 @@ describe('report form: fields and validation', () => {
 
     const form = document.querySelector('form');
     expect(form).not.toBeNull();
-    const stepOneControls = Array.from(form!.querySelectorAll('label, legend, [data-testid="selected-lamp"] > p:first-child'))
+    const stepOneControls = Array.from(
+      form!.querySelectorAll('label, legend, [data-testid="selected-lamp"] > p:first-child'),
+    )
       .map((element) => element.textContent?.trim() ?? '')
-      .filter((text) => /^(Vybraný svetelný bod|Bližší popis poruchy \(nepovinné\)|Typ poruchy|Tel\. kontakt na Vás)( \*)?$/.test(text));
+      .filter((text) =>
+        /^(Vybraný svetelný bod|Bližší popis poruchy \(nepovinné\)|Typ poruchy|Tel\. kontakt na Vás)( \*)?$/.test(text),
+      );
     expect(stepOneControls).toEqual([
       'Vybraný svetelný bod',
       'Bližší popis poruchy (nepovinné)',
@@ -126,7 +131,12 @@ describe('report form: fields and validation', () => {
 
   it('still lets the resident report when the lamp number cannot be loaded', async () => {
     getLightPointMock.mockRejectedValue(new Error('Synthetic lookup failure'));
-    submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' });
+    submitReportMock.mockResolvedValue({
+      success: true,
+      duplicate: false,
+      filesReceived: 0,
+      receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+    });
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
 
@@ -183,9 +193,9 @@ describe('report form: fields and validation', () => {
     expect(phone.getAttribute('aria-describedby')?.split(/\s+/)).toContain('phone-error');
     expect(document.getElementById('phone-error')?.textContent).toBe(phoneError);
     expect(document.getElementById('faultType-error')?.textContent).toBe(faultError);
-    expect(screen.getAllByRole('alert').some((alert) =>
-      alert.textContent?.includes('Skontrolujte označené polia')
-    )).toBe(true);
+    expect(
+      screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('Skontrolujte označené polia')),
+    ).toBe(true);
   });
 
   it('preserves step-one selections on Back/Next and keeps submit disabled until consent', async () => {
@@ -214,7 +224,8 @@ describe('report form: fields and validation', () => {
     submitReportMock.mockResolvedValue({
       success: true,
       duplicate: false,
-      filesReceived: 1, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+      filesReceived: 1,
+      receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
     });
     await user.type(screen.getByLabelText(/E-mail/), 'synthetic@example.test');
     await user.click(screen.getByRole('checkbox'));
@@ -243,8 +254,7 @@ describe('report form: fields and validation', () => {
     expect(await screen.findByText('Neplatný e-mail')).not.toBeNull();
     const email = screen.getByLabelText(/E-mail/) as HTMLInputElement;
     expect(email.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(email.getAttribute('aria-describedby') ?? '')?.textContent)
-      .toBe('Neplatný e-mail');
+    expect(document.getElementById(email.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Neplatný e-mail');
     expect(document.activeElement).toBe(email);
     expect(screen.getByRole('alert').textContent).toContain('Skontrolujte označené polia');
     expect(screen.getByText('Krok 2 z 2')).not.toBeNull();
@@ -256,7 +266,8 @@ describe('report form: fields and validation', () => {
     saveReportDraft(persistedDraftId, {
       target: { kind: 'light-point', lightPointId: 1 },
       formValues: { ...persistedReportValues, faultType: '', phone: '', consent: false },
-      step: 1, attachmentCount: 0,
+      step: 1,
+      attachmentCount: 0,
     });
     const user = userEvent.setup();
     render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=2`} />);

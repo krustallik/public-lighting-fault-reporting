@@ -28,7 +28,10 @@ setUpReportForm();
 describe('report form: sending to the city and the summary', () => {
   describe('while reports go to the city system', () => {
     const receipt: ReportReceipt = {
-      success: true, duplicate: false, forwarded: true, filesReceived: 0,
+      success: true,
+      duplicate: false,
+      forwarded: true,
+      filesReceived: 0,
       receiptId: '55c9af58-a37b-4f89-9039-bcc3737cd302',
     };
     async function fillAndSend(user: ReturnType<typeof userEvent.setup>) {
@@ -63,7 +66,9 @@ describe('report form: sending to the city and the summary', () => {
     });
 
     it('keeps the form ready for another try when the city system refuses', async () => {
-      submitReportMock.mockRejectedValueOnce(new ReportSubmissionError(502, 'REPORT_FORWARDING_FAILED')).mockResolvedValueOnce(receipt);
+      submitReportMock
+        .mockRejectedValueOnce(new ReportSubmissionError(502, 'REPORT_FORWARDING_FAILED'))
+        .mockResolvedValueOnce(receipt);
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await fillAndSend(user);
@@ -74,7 +79,9 @@ describe('report form: sending to the city and the summary', () => {
 
     it('asks for consent again when forwarding was switched on after the form was opened', async () => {
       getForwardingMock.mockResolvedValue(false);
-      submitReportMock.mockRejectedValueOnce(new ReportSubmissionError(409, 'REPORT_FORWARDING_CONSENT_REQUIRED')).mockResolvedValueOnce(receipt);
+      submitReportMock
+        .mockRejectedValueOnce(new ReportSubmissionError(409, 'REPORT_FORWARDING_CONSENT_REQUIRED'))
+        .mockResolvedValueOnce(receipt);
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await submitValidReport(user);
@@ -149,19 +156,33 @@ describe('report form: sending to the city and the summary', () => {
       await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
       return screen.findByRole('dialog', { name: 'Zhrnutie hlásenia' });
     }
-    const rows = (summary: HTMLElement) => Object.fromEntries(Array.from(summary.querySelectorAll('dl > div'))
-      .map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent]));
+    const rows = (summary: HTMLElement) =>
+      Object.fromEntries(
+        Array.from(summary.querySelectorAll('dl > div')).map((row) => [
+          row.querySelector('dt')?.textContent,
+          row.querySelector('dd')?.textContent,
+        ]),
+      );
 
     it('shows everything that was filled in and sends nothing until it is confirmed', async () => {
       getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
-      submitReportMock.mockResolvedValue({ success: true, duplicate: false, filesReceived: 1, receiptId: persistedDraftId });
+      submitReportMock.mockResolvedValue({
+        success: true,
+        duplicate: false,
+        filesReceived: 1,
+        receiptId: persistedDraftId,
+      });
       const user = userEvent.setup();
       render(<ReportFormTestRouter />);
       await waitForLamp('LP-1');
       const summary = await openSummary(user);
       expect(rows(summary)).toEqual({
-        'Svetelný bod': 'LP-1', 'Typ poruchy': 'Iný druh poruchy: Bzučí', 'Popis poruchy': 'Lampa bliká',
-        'Prílohy': 'lampa.jpg', 'E-mail': 'reporter@exmaple.test', 'Telefón': '+421901234567',
+        'Svetelný bod': 'LP-1',
+        'Typ poruchy': 'Iný druh poruchy: Bzučí',
+        'Popis poruchy': 'Lampa bliká',
+        Prílohy: 'lampa.jpg',
+        'E-mail': 'reporter@exmaple.test',
+        Telefón: '+421901234567',
       });
       expect(submitReportMock).not.toHaveBeenCalled();
 

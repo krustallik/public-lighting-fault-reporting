@@ -25,7 +25,11 @@ describe('city report schemas', () => {
   });
 
   it('has no locality or location-block field any more and drops them from input', () => {
-    const result = createReportFormSchema(messages).safeParse({ ...validForm, locality: 'Hlavná', locationBlock: 'Q11' });
+    const result = createReportFormSchema(messages).safeParse({
+      ...validForm,
+      locality: 'Hlavná',
+      locationBlock: 'Q11',
+    });
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data).not.toHaveProperty('locality');

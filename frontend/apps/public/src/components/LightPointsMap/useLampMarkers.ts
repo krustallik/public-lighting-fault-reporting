@@ -22,11 +22,13 @@ function useMarkerSizes(map: L.Map | null): MapMarkerSizesPx | null {
     if (!map) return;
     const measure = () => {
       const measured = getMapMarkerSizesPx(map.getContainer());
-      setSizes((current) => JSON.stringify(current) === JSON.stringify(measured) ? current : measured);
+      setSizes((current) => (JSON.stringify(current) === JSON.stringify(measured) ? current : measured));
     };
     measure();
     map.on('resize', measure);
-    return () => { map.off('resize', measure); };
+    return () => {
+      map.off('resize', measure);
+    };
   }, [map]);
   return sizes;
 }
@@ -36,7 +38,7 @@ export function useLampMarkers(
   map: L.Map | null,
   points: LightPoint[],
   { inventory, choose }: LampLabels,
-  onSelect: (point: LightPoint) => void
+  onSelect: (point: LightPoint) => void,
 ): void {
   const sizes = useMarkerSizes(map);
 
@@ -49,17 +51,21 @@ export function useLampMarkers(
       disableClusteringAtZoom: 18,
       iconCreateFunction: (cluster) => clusterIcon(cluster.getChildCount(), sizes),
     });
-    lamps.addLayers(points.map((point) => {
-      const label = `${inventory}: ${point.inventory_number}. ${choose}`;
-      return L.marker([point.latitude, point.longitude], { icon, title: label })
-        .bindPopup(() => createLightPointPopup(point, { inventory, choose }, () => onSelect(point)))
-        .on('add', (event) => {
-          const element = (event.target as L.Marker).getElement();
-          element?.setAttribute('role', 'button');
-          element?.setAttribute('aria-label', label);
-        });
-    }));
+    lamps.addLayers(
+      points.map((point) => {
+        const label = `${inventory}: ${point.inventory_number}. ${choose}`;
+        return L.marker([point.latitude, point.longitude], { icon, title: label })
+          .bindPopup(() => createLightPointPopup(point, { inventory, choose }, () => onSelect(point)))
+          .on('add', (event) => {
+            const element = (event.target as L.Marker).getElement();
+            element?.setAttribute('role', 'button');
+            element?.setAttribute('aria-label', label);
+          });
+      }),
+    );
     map.addLayer(lamps);
-    return () => { map.removeLayer(lamps); };
+    return () => {
+      map.removeLayer(lamps);
+    };
   }, [map, sizes, points, inventory, choose, onSelect]);
 }

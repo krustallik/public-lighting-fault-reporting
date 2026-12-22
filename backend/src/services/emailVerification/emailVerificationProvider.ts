@@ -24,11 +24,13 @@ const IMPLICIT_TLS_PORT = 465;
 const COPY = {
   sk: {
     subject: 'Kód na potvrdenie e-mailu',
-    text: (code: string) => `Váš jednorazový kód na potvrdenie e-mailu je ${code}. Platí 10 minút. Ak ste oň nepožiadali, ignorujte túto správu.`,
+    text: (code: string) =>
+      `Váš jednorazový kód na potvrdenie e-mailu je ${code}. Platí 10 minút. Ak ste oň nepožiadali, ignorujte túto správu.`,
   },
   en: {
     subject: 'Email verification code',
-    text: (code: string) => `Your one-time email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this message.`,
+    text: (code: string) =>
+      `Your one-time email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this message.`,
   },
 };
 

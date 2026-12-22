@@ -10,11 +10,17 @@ import type { ImportPreview, ParsedImportRow } from './types.js';
 const ROWS_PER_QUERY = 500;
 
 function safeFilename(filename: string): string {
-  return path.basename(filename.replace(/\\/g, '/')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255) || 'import';
+  return (
+    path
+      .basename(filename.replace(/\\/g, '/'))
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .slice(0, 255) || 'import'
+  );
 }
 
 function* chunksOf<Item>(items: readonly Item[]): Generator<Item[]> {
-  for (let offset = 0; offset < items.length; offset += ROWS_PER_QUERY) yield items.slice(offset, offset + ROWS_PER_QUERY);
+  for (let offset = 0; offset < items.length; offset += ROWS_PER_QUERY)
+    yield items.slice(offset, offset + ROWS_PER_QUERY);
 }
 
 async function findExistingLamps(rows: readonly ParsedImportRow[]): Promise<Map<string, ExistingLamp>> {
@@ -24,7 +30,8 @@ async function findExistingLamps(rows: readonly ParsedImportRow[]): Promise<Map<
   for (const chunk of chunksOf([...numbers])) {
     const { rows: lamps } = await pool.query<ExistingLamp & { inventory_number: string }>(
       `SELECT inventory_number, id, ST_Y(geom)::float8 AS latitude, ST_X(geom)::float8 AS longitude
-         FROM light_points WHERE inventory_number = ANY($1::text[])`, [chunk]
+         FROM light_points WHERE inventory_number = ANY($1::text[])`,
+      [chunk],
     );
     for (const { inventory_number, ...lamp } of lamps) existing.set(inventory_number, lamp);
   }
@@ -35,7 +42,7 @@ async function insertPlannedRows(
   client: PoolClient,
   batchId: number,
   rows: readonly ParsedImportRow[],
-  existing: Map<string, ExistingLamp>
+  existing: Map<string, ExistingLamp>,
 ): Promise<void> {
   const planned = rows.map((row) => {
     const plan = planRow(row, row.payload ? existing.get(row.payload.inventory_number) : undefined);
@@ -62,7 +69,7 @@ async function insertPlannedRows(
       planned.map(({ code }) => code),
       planned.map(({ reason }) => reason),
       planned.map(({ payload }) => payload),
-    ]
+    ],
   );
 }
 
@@ -73,20 +80,22 @@ export async function buildImportPreview(
   parsedRows: ParsedImportRow[],
   uploaderUsername: string | null = null,
   page = 1,
-  limit = 25
+  limit = 25,
 ): Promise<ImportPreview> {
   await deleteExpiredPreviews();
   const rows = markDuplicates(parsedRows);
   const existing = await findExistingLamps(rows);
   const previewId = randomUUID();
   await inTransaction(pool, async (client) => {
-    const { rows: [batch] } = await client.query<{ id: number }>(
+    const {
+      rows: [batch],
+    } = await client.query<{ id: number }>(
       `INSERT INTO import_batches
          (filename, uploaded_by_admin_id, uploaded_by_username_snapshot, total_rows, status, update_existing,
           confirmation_key, preview_expires_at)
        VALUES ($1, $2, $3, $4, 'preview', FALSE, $5, NOW() + INTERVAL '15 minutes')
        RETURNING id`,
-      [safeFilename(filename), adminId, uploaderUsername, rows.length, previewId]
+      [safeFilename(filename), adminId, uploaderUsername, rows.length, previewId],
     );
     for (const chunk of chunksOf(rows)) await insertPlannedRows(client, batch.id, chunk, existing);
   });

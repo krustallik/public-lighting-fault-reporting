@@ -4,7 +4,17 @@ export const AUSEMIO_SERVICE_VO = '2';
 
 export const AUSEMIO_FAULT_TYPE_OTHER = 'Q99';
 
-export const AUSEMIO_FAULT_TYPE_CODES = ['Q', 'Q1', 'Q2', 'Q3', 'Q4', 'Q6', 'Q10', 'Q61', AUSEMIO_FAULT_TYPE_OTHER] as const;
+export const AUSEMIO_FAULT_TYPE_CODES = [
+  'Q',
+  'Q1',
+  'Q2',
+  'Q3',
+  'Q4',
+  'Q6',
+  'Q10',
+  'Q61',
+  AUSEMIO_FAULT_TYPE_OTHER,
+] as const;
 
 /** The city spells `decription` this way. */
 export const AUSEMIO_FIELDS = {

@@ -14,9 +14,13 @@ async function startServer(): Promise<void> {
   server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const format = url.searchParams.get('format') ?? 'csv';
-    void streamStreetLightsExport(format as 'csv' | 'json' | 'geojson', {
-      search: url.searchParams.get('search') ?? '',
-    }, res).catch((error) => {
+    void streamStreetLightsExport(
+      format as 'csv' | 'json' | 'geojson',
+      {
+        search: url.searchParams.get('search') ?? '',
+      },
+      res,
+    ).catch((error) => {
       if (res.headersSent) res.destroy(error instanceof Error ? error : undefined);
       else {
         res.statusCode = 500;
@@ -50,7 +54,8 @@ describe.skipIf(!databaseTestsEnabled)('P3 PostgreSQL export integration', () =>
       `INSERT INTO light_points (inventory_number, geom)
        SELECT CASE WHEN n = 1 THEN $1 || lpad(n::text, 4, '0') || ', "North"' ELSE $1 || lpad(n::text, 4, '0') END,
               ST_SetSRID(ST_MakePoint(17 + n / 100000.0, 48 + n / 100000.0), 4326)
-         FROM generate_series(1, 260) n`, [prefix]
+         FROM generate_series(1, 260) n`,
+      [prefix],
     );
     await startServer();
   });
@@ -65,11 +70,20 @@ describe.skipIf(!databaseTestsEnabled)('P3 PostgreSQL export integration', () =>
     const parsed = JSON.parse(json.body) as { schemaVersion: number; items: Array<Record<string, unknown>> };
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.items).toHaveLength(260);
-    expect(parsed.items[0]).toEqual({ inventory_number: `${prefix}0001, "North"`, longitude: 17.00001, latitude: 48.00001 });
-    expect(parsed.items).toEqual([...parsed.items].sort((a, b) => String(a.inventory_number).localeCompare(String(b.inventory_number), 'en')));
+    expect(parsed.items[0]).toEqual({
+      inventory_number: `${prefix}0001, "North"`,
+      longitude: 17.00001,
+      latitude: 48.00001,
+    });
+    expect(parsed.items).toEqual(
+      [...parsed.items].sort((a, b) => String(a.inventory_number).localeCompare(String(b.inventory_number), 'en')),
+    );
 
     const geo = await get('geojson');
-    const geoParsed = JSON.parse(geo.body) as { type: string; features: Array<{ geometry: { coordinates: number[] }; properties: Record<string, unknown> }> };
+    const geoParsed = JSON.parse(geo.body) as {
+      type: string;
+      features: Array<{ geometry: { coordinates: number[] }; properties: Record<string, unknown> }>;
+    };
     expect(geoParsed.type).toBe('FeatureCollection');
     expect(geoParsed.features).toHaveLength(260);
     expect(geoParsed.features[0].geometry.coordinates).toEqual([17.00001, 48.00001]);
@@ -86,9 +100,12 @@ describe.skipIf(!databaseTestsEnabled)('P3 PostgreSQL export integration', () =>
     expect(csv.contentType).toContain('text/csv');
     expect(csv.body.startsWith('inventory_number,latitude,longitude\r\n')).toBe(true);
     const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const exportedFixtureNumbers = [...csv.body.matchAll(new RegExp(`${escapedPrefix}(\\d{4}),`, 'g'))]
-      .map((match) => match[1]);
-    expect(exportedFixtureNumbers).toEqual(Array.from({ length: 260 }, (_, index) => String(index + 1).padStart(4, '0')));
+    const exportedFixtureNumbers = [...csv.body.matchAll(new RegExp(`${escapedPrefix}(\\d{4}),`, 'g'))].map(
+      (match) => match[1],
+    );
+    expect(exportedFixtureNumbers).toEqual(
+      Array.from({ length: 260 }, (_, index) => String(index + 1).padStart(4, '0')),
+    );
     expect(csv.body).toContain(`${prefix}0260,`);
   });
 

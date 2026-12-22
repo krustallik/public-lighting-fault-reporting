@@ -5,7 +5,8 @@ import { isAcceptablePassword, normalizeAdminAccount, type AdminAccountInput } f
 
 const LOCK = [1_701_669_235, 17] as const;
 
-const INVALID = 'The name needs 3 to 80 letters, digits, dots, underscores or hyphens; the password 12 characters or more, at most 72 bytes.';
+const INVALID =
+  'The name needs 3 to 80 letters, digits, dots, underscores or hyphens; the password 12 characters or more, at most 72 bytes.';
 
 export interface FirstAdmin {
   id: number;
@@ -22,7 +23,7 @@ export async function findFirstAdmin(database: Pick<Pool, 'query'> | PoolClient)
 async function record(client: PoolClient, action: string, id: number): Promise<void> {
   await client.query(
     `INSERT INTO admin_activity_logs (admin_id, action, entity_type, entity_id, details) VALUES (NULL, $1, 'admin', $2, '{}'::jsonb)`,
-    [action, id]
+    [action, id],
   );
 }
 
@@ -35,9 +36,11 @@ export async function createFirstAdmin(database: Database, input: AdminAccountIn
     // Two commands at once must not create two first administrators.
     await client.query('SELECT pg_advisory_xact_lock($1, $2)', [...LOCK]);
     if (await findFirstAdmin(client)) throw new Error('An administrator already exists.');
-    const { rows: [created] } = await client.query<{ id: number }>(
+    const {
+      rows: [created],
+    } = await client.query<{ id: number }>(
       'INSERT INTO admins (username, password_hash, full_name) VALUES ($1, $2, $3) RETURNING id',
-      [account.username, passwordHash, account.fullName ?? null]
+      [account.username, passwordHash, account.fullName ?? null],
     );
     await record(client, 'bootstrap_admin_created', created.id);
     return { id: created.id, username: account.username };

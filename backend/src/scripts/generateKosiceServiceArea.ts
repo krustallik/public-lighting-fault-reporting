@@ -6,12 +6,20 @@ import InteriorPointArea from 'jsts/org/locationtech/jts/algorithm/InteriorPoint
 import { fail, sha256, type GeometryJson } from './serviceArea/common.js';
 import { createDissolvedGeometry, validateOutputGeometry } from './serviceArea/geometry.js';
 import {
-  EXPECTED_IDS, EXPECTED_SOURCE_CRS, EXPECTED_SOURCE_HASH, parseSource, type SourceManifest,
+  EXPECTED_IDS,
+  EXPECTED_SOURCE_CRS,
+  EXPECTED_SOURCE_HASH,
+  parseSource,
+  type SourceManifest,
 } from './serviceArea/sourceSnapshot.js';
 import { EXPECTED_DATABASE_HASHES, transformGeometry } from './serviceArea/transform.js';
 
-const SOURCE_PATH = fileURLToPath(new URL('../data/service-area/source/kosice-okres-802-805.epsg8353.json', import.meta.url));
-const SOURCE_MANIFEST_PATH = fileURLToPath(new URL('../data/service-area/source/kosice-okres-802-805.source.manifest.json', import.meta.url));
+const SOURCE_PATH = fileURLToPath(
+  new URL('../data/service-area/source/kosice-okres-802-805.epsg8353.json', import.meta.url),
+);
+const SOURCE_MANIFEST_PATH = fileURLToPath(
+  new URL('../data/service-area/source/kosice-okres-802-805.source.manifest.json', import.meta.url),
+);
 const ARTIFACT_PATH = fileURLToPath(new URL('../data/service-area/kosice-city.geojson', import.meta.url));
 const MANIFEST_PATH = fileURLToPath(new URL('../data/service-area/kosice-city.manifest.json', import.meta.url));
 

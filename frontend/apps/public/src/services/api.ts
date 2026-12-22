@@ -10,7 +10,7 @@ import { API_BASE } from '@shared/apiBase';
 export class ReportSubmissionError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string
+    readonly code: string,
   ) {
     super(code);
     this.name = 'ReportSubmissionError';
@@ -21,7 +21,7 @@ export class EmailVerificationApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    readonly retryAfterSeconds?: number
+    readonly retryAfterSeconds?: number,
   ) {
     super(code);
     this.name = 'EmailVerificationApiError';
@@ -38,7 +38,10 @@ async function readReceipt(response: Response): Promise<ReportReceipt> {
     const error = isRecord(body) ? body.error : null;
     // A 404 of the endpoint names its reason (the lamp is gone); any other one means there is no endpoint.
     if (!isRecord(error) || typeof error.code !== 'string') {
-      throw new ReportSubmissionError(0, response.status === 404 ? 'REPORT_CONNECTION_FAILED' : 'REPORT_RESPONSE_INVALID');
+      throw new ReportSubmissionError(
+        0,
+        response.status === 404 ? 'REPORT_CONNECTION_FAILED' : 'REPORT_RESPONSE_INVALID',
+      );
     }
     throw new ReportSubmissionError(response.status, error.code);
   }
@@ -75,14 +78,12 @@ async function postEmailVerification<T>(path: string, payload: Record<string, st
   if (!isRecord(body)) throw new EmailVerificationApiError(response.status, 'EMAIL_VERIFICATION_UNAVAILABLE');
   if (!response.ok) {
     const error = body.error;
-    const code = isRecord(error) && typeof error.code === 'string'
-      ? error.code
-      : 'EMAIL_VERIFICATION_UNAVAILABLE';
+    const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'EMAIL_VERIFICATION_UNAVAILABLE';
     const retryAfter = Number(response.headers.get('Retry-After'));
     throw new EmailVerificationApiError(
       response.status,
       code,
-      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     );
   }
   if (body.success !== true) throw new EmailVerificationApiError(response.status, 'EMAIL_VERIFICATION_UNAVAILABLE');
@@ -106,7 +107,10 @@ export const api = {
   /** Whether reports currently go to the city system; the form words its notice and consent by it. */
   getSubmissionForwarding: async (): Promise<boolean> => {
     try {
-      const response = await fetch(`${API_BASE}/reports/submission/status`, { credentials: 'same-origin', cache: 'no-store' });
+      const response = await fetch(`${API_BASE}/reports/submission/status`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
       const body: unknown = response.ok ? await response.json() : null;
       return isRecord(body) && body.forwarding === true;
     } catch {
@@ -118,18 +122,16 @@ export const api = {
   requestEmailVerificationCode: async (
     email: string,
     locale: 'sk' | 'en',
-    intentId?: string
-  ): Promise<EmailVerificationRequestResponse> => postEmailVerification('request', {
-    email,
-    locale,
-    ...(intentId ? { intentId } : {}),
-  }),
+    intentId?: string,
+  ): Promise<EmailVerificationRequestResponse> =>
+    postEmailVerification('request', {
+      email,
+      locale,
+      ...(intentId ? { intentId } : {}),
+    }),
 
-  verifyEmailCode: async (
-    intentId: string,
-    email: string,
-    code: string
-  ): Promise<EmailVerificationConfirmResponse> => postEmailVerification('verify', { intentId, email, code }),
+  verifyEmailCode: async (intentId: string, email: string, code: string): Promise<EmailVerificationConfirmResponse> =>
+    postEmailVerification('verify', { intentId, email, code }),
 
   submitReport: async (formData: FormData): Promise<ReportReceipt> => {
     let response: Response;

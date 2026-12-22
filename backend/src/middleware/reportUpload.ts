@@ -27,8 +27,11 @@ const TOO_LARGE_CODES = new Set<string>(['LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT', 
 
 function isTooLarge(error: unknown): boolean {
   if (error instanceof ReportUploadError) return error.tooLarge;
-  return error instanceof multer.MulterError &&
-    (TOO_LARGE_CODES.has(error.code) || (error.code === 'LIMIT_UNEXPECTED_FILE' && error.field === AUSEMIO_FIELDS.files));
+  return (
+    error instanceof multer.MulterError &&
+    (TOO_LARGE_CODES.has(error.code) ||
+      (error.code === 'LIMIT_UNEXPECTED_FILE' && error.field === AUSEMIO_FIELDS.files))
+  );
 }
 
 /**
@@ -38,9 +41,16 @@ function isTooLarge(error: unknown): boolean {
 class MemoryStorage implements multer.StorageEngine {
   private readonly received = new WeakMap<Request, number>();
 
-  constructor(private readonly limits: ReportUploadLimits, private readonly keepBytes: boolean) {}
+  constructor(
+    private readonly limits: ReportUploadLimits,
+    private readonly keepBytes: boolean,
+  ) {}
 
-  _handleFile(request: Request, file: Express.Multer.File, done: (error?: unknown, info?: Partial<Express.Multer.File>) => void): void {
+  _handleFile(
+    request: Request,
+    file: Express.Multer.File,
+    done: (error?: unknown, info?: Partial<Express.Multer.File>) => void,
+  ): void {
     const chunks: Buffer[] = [];
     let size = 0;
     let settled = false;
@@ -75,21 +85,29 @@ class MemoryStorage implements multer.StorageEngine {
 export type ReportUpload = (request: Request, response: Response) => Promise<File[]>;
 
 /** Reads the form: text goes to `request.body`, the attachments are returned. */
-export function createReportUpload(keepBytes: boolean, limits: ReportUploadLimits = REPORT_UPLOAD_LIMITS): ReportUpload {
+export function createReportUpload(
+  keepBytes: boolean,
+  limits: ReportUploadLimits = REPORT_UPLOAD_LIMITS,
+): ReportUpload {
   const parse = multer({
     storage: new MemoryStorage(limits, keepBytes),
     limits: { files: limits.maxFiles, fields: 24, fieldSize: MAX_FIELD_BYTES, fieldNameSize: 128 },
   }).array(AUSEMIO_FIELDS.files, limits.maxFiles);
 
-  return (request, response) => new Promise((resolve, reject) => {
-    parse(request, response, (error?: unknown) => {
-      if (error) {
-        reject(new ReportUploadError(isTooLarge(error)));
-        return;
-      }
-      const files = (request.files as Express.Multer.File[] | undefined) ?? [];
-      resolve(files.map(({ buffer, originalname, mimetype }) =>
-        new File([new Uint8Array(buffer)], originalname, { type: mimetype || 'application/octet-stream' })));
+  return (request, response) =>
+    new Promise((resolve, reject) => {
+      parse(request, response, (error?: unknown) => {
+        if (error) {
+          reject(new ReportUploadError(isTooLarge(error)));
+          return;
+        }
+        const files = (request.files as Express.Multer.File[] | undefined) ?? [];
+        resolve(
+          files.map(
+            ({ buffer, originalname, mimetype }) =>
+              new File([new Uint8Array(buffer)], originalname, { type: mimetype || 'application/octet-stream' }),
+          ),
+        );
+      });
     });
-  });
 }

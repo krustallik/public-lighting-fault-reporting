@@ -4,7 +4,8 @@ import path from 'node:path';
 
 const frontend = path.resolve(import.meta.dirname, '../../frontend');
 const aliases = { '@/': 'apps/public/src/', '@admin/': 'apps/admin/src/', '@shared/': 'shared/' };
-const find = (pattern) => globSync(`{apps,shared}/**/${pattern}`, { cwd: frontend }).map((file) => path.join(frontend, file));
+const find = (pattern) =>
+  globSync(`{apps,shared}/**/${pattern}`, { cwd: frontend }).map((file) => path.join(frontend, file));
 
 function definedClasses(file) {
   const css = readFileSync(file, 'utf8')
@@ -31,7 +32,8 @@ for (const file of find('*.{ts,tsx}')) {
   for (const [, name, target] of source.matchAll(/import (\w+) from '([^']+\.module\.css)'/g)) {
     const css = resolveImport(file, target);
     for (const [, used] of text.matchAll(new RegExp(`\\b${name}\\.([\\w]+)`, 'g'))) {
-      if (!defined.get(css)?.has(used)) problems.push(`${path.relative(frontend, file)}: ${name}.${used} does not exist`);
+      if (!defined.get(css)?.has(used))
+        problems.push(`${path.relative(frontend, file)}: ${name}.${used} does not exist`);
       unused.get(css)?.delete(used);
     }
   }

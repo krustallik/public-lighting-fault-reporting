@@ -8,19 +8,27 @@ import { LeafletMap } from '@/components/LightPointsMap/LeafletMap';
 import { KOSICE_MAP_BOUNDS } from '@/config/kosiceMapBounds';
 import type { LightPoint } from '@/types/lightPoint';
 
-const lamp = (id: number, latitude = 48.71, longitude = 21.26): LightPoint =>
-  ({ id, inventory_number: `INV-${id}`, latitude, longitude });
+const lamp = (id: number, latitude = 48.71, longitude = 21.26): LightPoint => ({
+  id,
+  inventory_number: `INV-${id}`,
+  latitude,
+  longitude,
+});
 
 let map: L.Map | null;
 const onSelect = vi.fn();
 const onTiles = vi.fn();
-const onReady = (ready: L.Map | null) => { map = ready; };
+const onReady = (ready: L.Map | null) => {
+  map = ready;
+};
 const props: ComponentProps<typeof LeafletMap> = {
   tiles: { url: 'https://tiles.example.test/{z}/{x}/{y}.png', attribution: 'Tile owner', maxZoom: 18, darkened: false },
   points: [],
   labels: { inventory: 'Lamp', choose: 'Choose', zoomIn: 'Closer', zoomOut: 'Farther' },
   devicePosition: null,
-  onReady, onTiles, onSelect,
+  onReady,
+  onTiles,
+  onSelect,
 };
 const show = (changes: Partial<typeof props> = {}) => <LeafletMap {...props} {...changes} />;
 const clusters = () => [...document.querySelectorAll('.marker-cluster')];
@@ -60,9 +68,11 @@ describe('the map', () => {
 
   it('tells after each batch whether at least one tile arrived', () => {
     render(show());
-    answerTiles((index) => index === 0 ? 'load' : 'error');
+    answerTiles((index) => (index === 0 ? 'load' : 'error'));
     expect(onTiles.mock.calls).toEqual([[true]]);
-    act(() => { map!.setZoom(15, { animate: false }); });
+    act(() => {
+      map!.setZoom(15, { animate: false });
+    });
     answerTiles(() => 'error');
     expect(onTiles.mock.lastCall).toEqual([false]);
   });
@@ -95,7 +105,11 @@ describe('lamps', () => {
     expect(onSelect.mock.calls).toEqual([[lamp(9)]]);
   });
 
-  it.each([[5, 'small'], [20, 'medium'], [70, 'large']])('close to each other are one %s-lamp %s circle', (count, size) => {
+  it.each([
+    [5, 'small'],
+    [20, 'medium'],
+    [70, 'large'],
+  ])('close to each other are one %s-lamp %s circle', (count, size) => {
     render(show({ points: Array.from({ length: count }, (_, index) => lamp(index + 1)) }));
     expect(clusters()).toHaveLength(1);
     expect(clusters()[0].textContent).toBe(String(count));

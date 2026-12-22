@@ -28,7 +28,11 @@ export interface RuntimeConfig {
 function httpsOrigin(env: Env, name: string): string {
   const value = required(env, name);
   let parsed: URL;
-  try { parsed = new URL(value); } catch { throw new Error(`${name} is invalid.`); }
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${name} is invalid.`);
+  }
   if (parsed.protocol !== 'https:' || parsed.href !== `${parsed.origin}/`) {
     throw new Error(`${name} must be a bare https:// address without a path.`);
   }
@@ -69,8 +73,14 @@ function assertProductionEnvironment(env: Env, jwtSecret: string, dbPassword: st
   assertJwtSecret(jwtSecret);
 
   // The web process must never hold the credentials that can change the schema or create the first administrator.
-  if (Object.entries(env).some(([key, value]) => value !== undefined && /^(MIGRATION_DB_|BOOTSTRAP_DB_|DB_ADMIN_)/.test(key))) {
-    throw new Error('Migration, bootstrap and database-administrator credentials must not be present in the HTTP runtime.');
+  if (
+    Object.entries(env).some(
+      ([key, value]) => value !== undefined && /^(MIGRATION_DB_|BOOTSTRAP_DB_|DB_ADMIN_)/.test(key),
+    )
+  ) {
+    throw new Error(
+      'Migration, bootstrap and database-administrator credentials must not be present in the HTTP runtime.',
+    );
   }
 }
 
@@ -101,7 +111,10 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
     nodeEnv,
     publicOrigin: production ? httpsOrigin(env, 'PUBLIC_ORIGIN') : env.PUBLIC_ORIGIN,
     adminOrigin: production ? httpsOrigin(env, 'ADMIN_ORIGIN') : env.ADMIN_ORIGIN,
-    trustProxyCidrs: (env.TRUST_PROXY_CIDRS ?? '').split(',').map((value) => value.trim()).filter(Boolean),
+    trustProxyCidrs: (env.TRUST_PROXY_CIDRS ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
     jwtSecret,
     db: {
       host: env.DB_HOST || 'localhost',

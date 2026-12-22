@@ -21,7 +21,7 @@ export async function claimBatch(): Promise<ClaimedBatch | null> {
       `SELECT id FROM import_batches queued
         WHERE queued.status = 'queued'
           AND NOT EXISTS (SELECT 1 FROM import_batches processing_batch WHERE processing_batch.status = 'processing')
-        ORDER BY queued.queued_at, queued.id LIMIT 1 FOR UPDATE OF queued SKIP LOCKED`
+        ORDER BY queued.queued_at, queued.id LIMIT 1 FOR UPDATE OF queued SKIP LOCKED`,
     );
     const candidate = rows[0];
     if (!candidate) return null;
@@ -29,7 +29,7 @@ export async function claimBatch(): Promise<ClaimedBatch | null> {
       `UPDATE import_batches SET status = 'processing', worker_token = $2,
          lease_until = NOW() + ($3 * INTERVAL '1 second'), started_at = COALESCE(started_at, NOW()), attempt_count = attempt_count + 1
        WHERE id = $1 RETURNING id, worker_token`,
-      [candidate.id, randomUUID(), LEASE_SECONDS]
+      [candidate.id, randomUUID(), LEASE_SECONDS],
     );
     return claimed[0] ?? null;
   });
@@ -41,7 +41,10 @@ export async function applyRows(batch: ClaimedBatch, limit: number): Promise<num
   return rows.length;
 }
 
-export async function failNextPendingRow(batch: ClaimedBatch, failure: { code: string; reason: string }): Promise<void> {
+export async function failNextPendingRow(
+  batch: ClaimedBatch,
+  failure: { code: string; reason: string },
+): Promise<void> {
   await pool.query(
     `WITH batch AS MATERIALIZED (
        SELECT id FROM import_batches WHERE id = $1 AND status = 'processing' AND worker_token = $2 FOR UPDATE
@@ -56,7 +59,7 @@ export async function failNextPendingRow(batch: ClaimedBatch, failure: { code: s
      UPDATE import_batches b SET failed_rows = b.failed_rows + c.failed,
        lease_until = NOW() + ($5 * INTERVAL '1 second')
        FROM counts c WHERE b.id = c.batch_id AND b.worker_token = $2`,
-    [batch.id, batch.worker_token, failure.code, failure.reason, LEASE_SECONDS]
+    [batch.id, batch.worker_token, failure.code, failure.reason, LEASE_SECONDS],
   );
 }
 
@@ -67,6 +70,6 @@ export async function completeBatch(batch: ClaimedBatch): Promise<void> {
             completed_at = NOW(), lease_until = NULL, worker_token = NULL
       WHERE b.id = $1 AND b.status = 'processing' AND b.worker_token = $2
         AND NOT EXISTS (SELECT 1 FROM import_batch_rows r WHERE r.batch_id = b.id AND r.outcome = 'pending')`,
-    [batch.id, batch.worker_token]
+    [batch.id, batch.worker_token],
   );
 }

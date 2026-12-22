@@ -21,11 +21,22 @@ import type {
 import { buildQuery, http } from './adminHttp';
 import { downloadExport, type ExportFormat } from './downloadExport';
 
-interface PageParams { page?: number; limit?: number; offset?: number }
-interface LampFields { inventoryNumber: string; latitude: number; longitude: number }
+interface PageParams {
+  page?: number;
+  limit?: number;
+  offset?: number;
+}
+interface LampFields {
+  inventoryNumber: string;
+  latitude: number;
+  longitude: number;
+}
 
-const lampBody = ({ inventoryNumber, latitude, longitude }: Partial<LampFields>) =>
-  ({ inventory_number: inventoryNumber, latitude, longitude });
+const lampBody = ({ inventoryNumber, latitude, longitude }: Partial<LampFields>) => ({
+  inventory_number: inventoryNumber,
+  latitude,
+  longitude,
+});
 
 /** Every request the administration sends, by the part of the API it belongs to. */
 export const adminApi = {
@@ -42,7 +53,7 @@ export const adminApi = {
   listStreetLights: ({ signal, reportedOnly, ...params }: StreetLightsListParams = {}) =>
     http.get<PaginatedStreetLights>(
       `/admin/street-lights${buildQuery({ ...params, reportedOnly: reportedOnly ? 'true' : undefined })}`,
-      { signal }
+      { signal },
     ),
   getStreetLight: (id: number) => http.get<AdminStreetLightRow>(`/admin/street-lights/${id}`),
   createStreetLight: (lamp: LampFields) => http.post<AdminStreetLightRow>('/admin/street-lights', lampBody(lamp)),
@@ -60,7 +71,7 @@ export const adminApi = {
   },
   getImportPreviewRows: (previewId: string, page: number, limit: number, sortBy: string, sortOrder: 'asc' | 'desc') =>
     http.get<ImportPreview>(
-      `/admin/street-lights/import/preview/${encodeURIComponent(previewId)}${buildQuery({ page, limit, sortBy, sortOrder })}`
+      `/admin/street-lights/import/preview/${encodeURIComponent(previewId)}${buildQuery({ page, limit, sortBy, sortOrder })}`,
     ),
   importConfirm: (previewId: string, allowUpdate: boolean) =>
     http.post<ImportConfirmResult>('/admin/street-lights/import/confirm', { previewId, allowUpdate }),

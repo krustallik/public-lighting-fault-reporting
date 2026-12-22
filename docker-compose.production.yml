@@ -5,12 +5,12 @@ name: ${COMPOSE_PROJECT_NAME:-lighting}
 
 x-logs: &logs
   driver: json-file
-  options: { max-size: 10m, max-file: "5" }
+  options: { max-size: 10m, max-file: '5' }
 
 x-restricted: &restricted
   logging: *logs
   cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
+  security_opt: ['no-new-privileges:true']
 
 services:
   db:
@@ -33,7 +33,7 @@ services:
     networks: [internal]
     healthcheck:
       # Over TCP: the server that only runs the first-start scripts listens on its socket alone.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$${POSTGRES_DB}\""]
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 5s
       retries: 24
@@ -84,7 +84,7 @@ services:
         VITE_MAP_MAX_ZOOM: ${MAP_MAX_ZOOM:-}
     image: ${COMPOSE_PROJECT_NAME:-lighting}-web
     restart: unless-stopped
-    user: "101:101"
+    user: '101:101'
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?}
       ADMIN_HOST: ${ADMIN_HOST:?}
@@ -96,10 +96,10 @@ services:
       internal:
         ipv4_address: ${WEB_IP:-172.30.0.250}
       proxy:
-        aliases: ["${COMPOSE_PROJECT_NAME:-lighting}-web"]
+        aliases: ['${COMPOSE_PROJECT_NAME:-lighting}-web']
     mem_limit: 256m
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/healthz']
       interval: 5s
       timeout: 3s
       retries: 12
@@ -110,8 +110,8 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-lighting}-db
     restart: unless-stopped
     init: true
-    entrypoint: ["/production-sql/backup.sh"]
-    command: ["daily"]
+    entrypoint: ['/production-sql/backup.sh']
+    command: ['daily']
     environment:
       PGHOST: db
       PGUSER: postgres
@@ -127,7 +127,7 @@ services:
         condition: service_healthy
     networks: [internal]
     healthcheck:
-      test: ["CMD-SHELL", "find /backups -name 'daily-*.dump' -mmin -1560 | grep -q ."]
+      test: ['CMD-SHELL', "find /backups -name 'daily-*.dump' -mmin -1560 | grep -q ."]
       interval: 5m
       timeout: 10s
       start_period: 5m
@@ -137,7 +137,7 @@ services:
     <<: *restricted
     profiles: [tools]
     image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
-    command: ["node", "dist/scripts/migrateDatabase.js"]
+    command: ['node', 'dist/scripts/migrateDatabase.js']
     environment:
       NODE_ENV: production
       MIGRATION_DB_HOST: db
@@ -152,7 +152,7 @@ services:
     <<: *restricted
     profiles: [tools]
     image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
-    command: ["node", "dist/scripts/firstAdmin.js"]
+    command: ['node', 'dist/scripts/firstAdmin.js']
     environment:
       NODE_ENV: production
       BOOTSTRAP_DB_HOST: db

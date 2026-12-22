@@ -51,7 +51,7 @@ export interface FaultHistoryStore {
   recordSubmission(
     input: FaultHistorySubmissionInput,
     authorize?: AuthorizeSubmission,
-    deliver?: DeliverReport
+    deliver?: DeliverReport,
   ): Promise<FaultHistoryRecordResult>;
   listHistory(input: { limit: number; offset: number }): Promise<{
     items: FaultHistoryAdminRow[];

@@ -28,7 +28,7 @@ function formatOperatorTimestamp(value: Date): string {
 export function buildAutomaticFaultNotes(
   summary: PreviousFaultSummary,
   submittedAt: Date,
-  target?: HistoryTarget
+  target?: HistoryTarget,
 ): string[] {
   if (target?.kind !== 'light-point') return [];
   const { recentDays, recentMinimum, recurringDays, recurringMinimum, previousDays } = FAULT_RECURRENCE_THRESHOLDS;
@@ -37,20 +37,20 @@ export function buildAutomaticFaultNotes(
     ? `na svetelnom bode ${target.inventoryNumber}`
     : `na evidovanom svietidle #${target.lightPointId}`;
   if (summary.recurringCount >= recurringMinimum) {
-    const recentClause = summary.recentCount >= recentMinimum
-      ? `, z toho ${summary.recentCount} za posledné ${recentDays} dni`
-      : '';
-    notes.push(`Opakované hlásenia ${targetLabel}: ${summary.recurringCount} predchádzajúcich hlásení za posledných ${recurringDays} dní${recentClause}.`);
+    const recentClause =
+      summary.recentCount >= recentMinimum ? `, z toho ${summary.recentCount} za posledné ${recentDays} dni` : '';
+    notes.push(
+      `Opakované hlásenia ${targetLabel}: ${summary.recurringCount} predchádzajúcich hlásení za posledných ${recurringDays} dní${recentClause}.`,
+    );
   } else if (summary.recentCount >= recentMinimum) {
     // Always 2 to 4 here (five would be a recurring note), which Slovak counts in this form.
     notes.push(`${summary.recentCount} predchádzajúce hlásenia ${targetLabel} za posledné ${recentDays} dni.`);
   } else if (summary.latestPreviousAt) {
-    const latestPreviousAt = summary.latestPreviousAt instanceof Date
-      ? summary.latestPreviousAt
-      : new Date(summary.latestPreviousAt);
+    const latestPreviousAt =
+      summary.latestPreviousAt instanceof Date ? summary.latestPreviousAt : new Date(summary.latestPreviousAt);
     const ageMs = submittedAt.getTime() - latestPreviousAt.getTime();
-    const isWithinPreviousDays = summary.latestPreviousWithinDays ??
-      (ageMs >= 0 && ageMs <= previousDays * 24 * 60 * 60 * 1000);
+    const isWithinPreviousDays =
+      summary.latestPreviousWithinDays ?? (ageMs >= 0 && ageMs <= previousDays * 24 * 60 * 60 * 1000);
     if (isWithinPreviousDays) {
       notes.push(`Posledné predchádzajúce hlásenie ${targetLabel}: ${formatOperatorTimestamp(latestPreviousAt)}.`);
     }
@@ -60,11 +60,9 @@ export function buildAutomaticFaultNotes(
 
 export function buildOperatorAdditionalInfo(
   originalDescription: string | undefined,
-  automaticNotes: readonly string[]
+  automaticNotes: readonly string[],
 ): string {
   const original = originalDescription?.trim() ?? '';
-  const generated = automaticNotes.length
-    ? `Automatické poznámky pre operátora: ${automaticNotes.join(' ')}`
-    : '';
+  const generated = automaticNotes.length ? `Automatické poznámky pre operátora: ${automaticNotes.join(' ')}` : '';
   return [original, generated].filter(Boolean).join('\n\n');
 }

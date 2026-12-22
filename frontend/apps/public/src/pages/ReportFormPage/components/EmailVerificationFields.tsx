@@ -12,10 +12,16 @@ export function EmailVerificationFields({ verification, messages: { form: t } }:
   return (
     <fieldset className={styles.fieldset} aria-describedby="email-verification-hint">
       <legend>{t.emailVerificationLegend}</legend>
-      <p className={styles.hint} id="email-verification-hint">{t.emailVerificationHint}</p>
-      {verification.verified
-        ? <p className={styles.status} role="status">{t.emailVerificationVerified}</p>
-        : <CodeEntry verification={verification} t={t} />}
+      <p className={styles.hint} id="email-verification-hint">
+        {t.emailVerificationHint}
+      </p>
+      {verification.verified ? (
+        <p className={styles.status} role="status">
+          {t.emailVerificationVerified}
+        </p>
+      ) : (
+        <CodeEntry verification={verification} t={t} />
+      )}
     </fieldset>
   );
 }
@@ -25,7 +31,11 @@ function CodeEntry({ verification, t }: { verification: EmailVerification; t: Re
   const idle = busy === 'idle';
   return (
     <>
-      {expired && <p className={styles.error} role="alert">{t.emailVerificationExpired}</p>}
+      {expired && (
+        <p className={styles.error} role="alert">
+          {t.emailVerificationExpired}
+        </p>
+      )}
       {codeSent && (
         <>
           <div className={styles.field}>
@@ -43,7 +53,9 @@ function CodeEntry({ verification, t }: { verification: EmailVerification; t: Re
               onChange={(event) => verification.changeCode(event.currentTarget.value)}
             />
           </div>
-          <p className={styles.status} role="status">{t.emailVerificationSent}</p>
+          <p className={styles.status} role="status">
+            {t.emailVerificationSent}
+          </p>
         </>
       )}
       <div className={styles.verificationActions}>
@@ -63,9 +75,7 @@ function CodeEntry({ verification, t }: { verification: EmailVerification; t: Re
           onClick={() => void verification.requestCode()}
           disabled={!idle || retryAfter > 0 || !verification.hasEmail}
         >
-          {codeSent
-            ? t.emailVerificationResend
-            : busy === 'requesting' ? t.submitting : t.emailVerificationSend}
+          {codeSent ? t.emailVerificationResend : busy === 'requesting' ? t.submitting : t.emailVerificationSend}
         </button>
       </div>
       {retryAfter > 0 && (
@@ -73,7 +83,11 @@ function CodeEntry({ verification, t }: { verification: EmailVerification; t: Re
           {(codeSent || expired ? t.emailVerificationResendCountdown : t.emailVerificationRequestCountdown)(retryAfter)}
         </p>
       )}
-      {error && <p className={styles.error} id="email-verification-error" role="alert">{error}</p>}
+      {error && (
+        <p className={styles.error} id="email-verification-error" role="alert">
+          {error}
+        </p>
+      )}
     </>
   );
 }

@@ -25,7 +25,7 @@ export function detectDelimiter(text: string): ImportDelimiter {
   for (const delimiter of DELIMITERS) {
     const widths = (tryParse(text, delimiter, 20) ?? []).map((record) => record.length);
     const frequency = (width: number) => widths.filter((other) => other === width).length;
-    const modal = widths.reduce((a, b) => frequency(b) > frequency(a) ? b : a, 0);
+    const modal = widths.reduce((a, b) => (frequency(b) > frequency(a) ? b : a), 0);
     if (modal < 2) continue;
     const score = modal * (frequency(modal) / widths.length) * (widths[0] === modal ? 1 : 0.5);
     if (score > best.score) best = { delimiter, score };

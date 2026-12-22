@@ -15,14 +15,18 @@ const EXAMPLES = [
   { label: 'JSON', text: JSON.stringify(LAMPS, null, 2) },
   {
     label: 'GeoJSON',
-    text: JSON.stringify({
-      type: 'FeatureCollection',
-      features: LAMPS.slice(0, 1).map(({ inventory_number, latitude, longitude }) => ({
-        type: 'Feature',
-        properties: { inventory_number },
-        geometry: { type: 'Point', coordinates: [longitude, latitude] },
-      })),
-    }, null, 2),
+    text: JSON.stringify(
+      {
+        type: 'FeatureCollection',
+        features: LAMPS.slice(0, 1).map(({ inventory_number, latitude, longitude }) => ({
+          type: 'Feature',
+          properties: { inventory_number },
+          geometry: { type: 'Point', coordinates: [longitude, latitude] },
+        })),
+      },
+      null,
+      2,
+    ),
   },
 ];
 

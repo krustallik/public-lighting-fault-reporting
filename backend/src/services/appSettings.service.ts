@@ -35,7 +35,7 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
     await options.query(
       `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2::jsonb, NOW())
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-      [key, JSON.stringify(value)]
+      [key, JSON.stringify(value)],
     );
   };
 
@@ -57,12 +57,15 @@ export function createAppSettingsService(options: AppSettingsOptions): AppSettin
     },
 
     async getAusemioForwardingEnabled() {
-      return await read(AUSEMIO_FORWARDING_KEY) === true;
+      return (await read(AUSEMIO_FORWARDING_KEY)) === true;
     },
 
     async setAusemioForwardingEnabled(enabled, { allowed }) {
       if (enabled && !allowed) {
-        throw new AppError(409, 'Odosielanie do AUSEMIO nie je na tomto serveri povolené. Povoliť ho môže správca servera.');
+        throw new AppError(
+          409,
+          'Odosielanie do AUSEMIO nie je na tomto serveri povolené. Povoliť ho môže správca servera.',
+        );
       }
       await write(AUSEMIO_FORWARDING_KEY, enabled);
     },

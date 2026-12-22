@@ -12,7 +12,8 @@ describe('migration checksum contract', () => {
   });
 
   it('detects actual SQL content changes', () => {
-    expect(migrationChecksum('CREATE TABLE sample (id INTEGER);'))
-      .not.toBe(migrationChecksum('CREATE TABLE sample (id BIGINT);'));
+    expect(migrationChecksum('CREATE TABLE sample (id INTEGER);')).not.toBe(
+      migrationChecksum('CREATE TABLE sample (id BIGINT);'),
+    );
   });
 });

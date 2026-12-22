@@ -17,8 +17,14 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.tab:hover { color: var(--color-text); background: var(--color-hover-bg); }
-.tab:focus-visible { outline: 3px solid var(--color-primary); outline-offset: -3px; }
+.tab:hover {
+  color: var(--color-text);
+  background: var(--color-hover-bg);
+}
+.tab:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: -3px;
+}
 
 .tab.tabActive,
 .tab.tabActive:hover {
@@ -28,8 +34,12 @@
   font-weight: 650;
 }
 
-.panel { min-width: 0; }
-.panel + .panel { margin-top: var(--space-lg); }
+.panel {
+  min-width: 0;
+}
+.panel + .panel {
+  margin-top: var(--space-lg);
+}
 
 .panel .rowFilter {
   flex-direction: row;
@@ -40,8 +50,15 @@
   font-size: inherit;
   margin: 0 0 var(--space-md);
 }
-.rowsPaging { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-md); }
+.rowsPaging {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
 
 @media (min-width: 40.0625rem) and (max-width: 56rem) {
-  .fileName { overflow-wrap: anywhere; }
+  .fileName {
+    overflow-wrap: anywhere;
+  }
 }

@@ -41,18 +41,14 @@ function signRefreshToken(admin: AdminUser, jti: string): string {
   return jwt.sign(payload, authConfig.jwtSecret, { expiresIn: '30d' });
 }
 
-async function storeRefreshSession(
-  adminId: number,
-  jti: string,
-  refreshToken: string
-): Promise<void> {
+async function storeRefreshSession(adminId: number, jti: string, refreshToken: string): Promise<void> {
   const tokenHash = hashToken(refreshToken);
   const expiresAt = new Date(Date.now() + authConfig.refreshMaxAgeMs);
 
   await pool.query(
     `INSERT INTO admin_refresh_sessions (id, admin_id, token_hash, expires_at)
      VALUES ($1, $2, $3, $4)`,
-    [jti, adminId, tokenHash, expiresAt]
+    [jti, adminId, tokenHash, expiresAt],
   );
 }
 
@@ -60,7 +56,7 @@ async function storeRefreshSession(
 async function revokeSession(jti: string): Promise<boolean> {
   const { rowCount } = await pool.query(
     `UPDATE admin_refresh_sessions SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL`,
-    [jti]
+    [jti],
   );
   return rowCount === 1;
 }
@@ -74,7 +70,7 @@ async function findActiveAdmin(column: 'id' | 'username', value: number | string
   const { rows } = await pool.query<AdminUser & { passwordHash: string }>(
     `SELECT id, username, full_name AS "fullName", id = (SELECT min(id) FROM admins) AS "isMain", password_hash AS "passwordHash"
        FROM admins WHERE ${column} = $1 AND is_active`,
-    [value]
+    [value],
   );
   if (!rows[0]) return null;
   const { passwordHash, ...admin } = rows[0];
@@ -100,10 +96,7 @@ export async function login(input: LoginInput, res: Response): Promise<AdminUser
   return admin;
 }
 
-export async function refreshTokens(
-  refreshToken: string,
-  res: Response
-): Promise<AdminUser> {
+export async function refreshTokens(refreshToken: string, res: Response): Promise<AdminUser> {
   const payload = readRefreshToken(refreshToken);
   if (!payload?.jti) throw new AppError(401, 'Neplatný obnovovací token');
 
@@ -116,7 +109,7 @@ export async function refreshTokens(
   }>(
     `SELECT id, admin_id, expires_at, revoked_at FROM admin_refresh_sessions
      WHERE id = $1 AND token_hash = $2`,
-    [payload.jti, tokenHash]
+    [payload.jti, tokenHash],
   );
 
   const session = rows[0];
@@ -143,7 +136,7 @@ export async function refreshTokens(
 /** Ends the session of this browser; works also when the short access token has already expired. */
 export async function logout(refreshToken: string | undefined, res: Response): Promise<void> {
   const session = refreshToken ? readRefreshToken(refreshToken) : null;
-  if (session?.jti && await revokeSession(session.jti)) {
+  if (session?.jti && (await revokeSession(session.jti))) {
     await logAdminActivity(session.sub, 'logout', null, null, {});
   }
   clearAuthCookies(res);

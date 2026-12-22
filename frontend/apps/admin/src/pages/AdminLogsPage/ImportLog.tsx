@@ -35,7 +35,9 @@ export function ImportLog({ paging, onOpen }: { paging: LogPaging; onOpen: (batc
     label: 'Detail',
     actions: true,
     cell: (batch) => (
-      <button type="button" className={shared.linkButton} onClick={() => onOpen(batch.id)}>Zobraziť riadky</button>
+      <button type="button" className={shared.linkButton} onClick={() => onOpen(batch.id)}>
+        Zobraziť riadky
+      </button>
     ),
   };
   return (

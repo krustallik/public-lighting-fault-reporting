@@ -28,16 +28,18 @@ export function PagedLog<Row extends { id: Key }>({ load, columns, empty, paging
   const { page, onPageChange, onPageCount } = paging;
   const { data, loading, error, reload } = useAdminRequest(
     useCallback(() => load({ page, limit: PAGE_SIZE }), [load, page]),
-    { failure: 'Načítanie zlyhalo', onLoaded: ({ total }) => onPageCount(pageCount(total)) }
+    { failure: 'Načítanie zlyhalo', onLoaded: ({ total }) => onPageCount(pageCount(total)) },
   );
 
   if (loading) return <p role="status">Načítavam záznamy…</p>;
   if (!data) return <RequestError message={error} onRetry={reload} />;
   return (
     <>
-      {data.items.length === 0
-        ? <p className={styles.emptyState}>{empty}</p>
-        : <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />}
+      {data.items.length === 0 ? (
+        <p className={styles.emptyState}>{empty}</p>
+      ) : (
+        <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
+      )}
       <AdminPagination
         page={page}
         totalPages={pageCount(data.total)}

@@ -13,7 +13,10 @@ let baseUrl = '';
 
 async function listen(app: express.Express): Promise<void> {
   server = createServer(app);
-  await new Promise<void>((resolve, reject) => { server?.once('error', reject); server?.listen(0, '127.0.0.1', resolve); });
+  await new Promise<void>((resolve, reject) => {
+    server?.once('error', reject);
+    server?.listen(0, '127.0.0.1', resolve);
+  });
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 afterEach(async () => {
@@ -42,9 +45,12 @@ async function mountRouter(settings: AppSettingsService, mailConfigured: boolean
   await listen(app);
 }
 
-const put = (body: unknown) => fetch(`${baseUrl}/settings/email-verification`, {
-  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+const put = (body: unknown) =>
+  fetch(`${baseUrl}/settings/email-verification`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 
 describe('admin email-verification setting routes', () => {
   it('reports the live flag and whether a mail server is configured', async () => {
@@ -75,12 +81,13 @@ describe('admin email-verification setting routes', () => {
   });
 
   it.each([undefined, null, [], {}, { enabled: 'true' }, { enabled: true, extra: 1 }])(
-    'rejects an invalid body %j with 400 and does not call the service', async (body) => {
+    'rejects an invalid body %j with 400 and does not call the service',
+    async (body) => {
       const settings = fakeSettings(false);
       await mountRouter(settings, true);
       expect((await put(body)).status).toBe(400);
       expect(settings.setEmailVerificationEnabled).not.toHaveBeenCalled();
-    }
+    },
   );
 
   it('is protected by the admin session when mounted in the real application', async () => {

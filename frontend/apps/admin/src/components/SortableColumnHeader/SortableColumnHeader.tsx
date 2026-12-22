@@ -36,7 +36,11 @@ export function SortableColumnHeader({
       onClick={handleLabelClick}
       disabled={disabled}
       aria-pressed={isActive}
-      aria-label={isActive ? `Zmeniť zoradenie ${label} na ${sortOrder === 'asc' ? 'zostupné' : 'vzostupné'}` : `Zoradiť podľa ${label}, vzostupne`}
+      aria-label={
+        isActive
+          ? `Zmeniť zoradenie ${label} na ${sortOrder === 'asc' ? 'zostupné' : 'vzostupné'}`
+          : `Zoradiť podľa ${label}, vzostupne`
+      }
     >
       {label}
       <span aria-hidden="true" className={isActive ? styles.arrowActive : styles.arrow}>

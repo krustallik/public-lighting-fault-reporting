@@ -15,9 +15,11 @@ export const FAULT_HISTORY_SUMMARY_SQL = `SELECT
 export async function countPreviousReports(
   client: PoolClient,
   lightPointId: number,
-  submittedAt: string
+  submittedAt: string,
 ): Promise<PreviousFaultSummary> {
-  const { rows: [row] } = await client.query<{
+  const {
+    rows: [row],
+  } = await client.query<{
     recent_count: string;
     recurring_count: string;
     latest_previous_at: Date | null;

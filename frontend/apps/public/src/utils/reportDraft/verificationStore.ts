@@ -13,10 +13,15 @@ export interface StoredReportVerification {
 }
 
 function isUsable(value: Partial<StoredReportVerification>, now: number): value is StoredReportVerification {
-  return typeof value.intentId === 'string' && typeof value.email === 'string' &&
-    typeof value.expiresAt === 'number' && Number.isFinite(value.expiresAt) && value.expiresAt > now &&
+  return (
+    typeof value.intentId === 'string' &&
+    typeof value.email === 'string' &&
+    typeof value.expiresAt === 'number' &&
+    Number.isFinite(value.expiresAt) &&
+    value.expiresAt > now &&
     (value.retryAt === null || (typeof value.retryAt === 'number' && Number.isFinite(value.retryAt))) &&
-    (value.verificationToken === null || typeof value.verificationToken === 'string');
+    (value.verificationToken === null || typeof value.verificationToken === 'string')
+  );
 }
 
 export function readReportVerification(id: string | null, now = Date.now()): StoredReportVerification | null {

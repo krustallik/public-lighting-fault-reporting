@@ -8,13 +8,7 @@ export interface MapEntryPosition {
 }
 
 type MapEntryGeolocationStatus =
-  | 'idle'
-  | 'requesting'
-  | 'available'
-  | 'denied'
-  | 'timeout'
-  | 'unavailable'
-  | 'unsupported';
+  'idle' | 'requesting' | 'available' | 'denied' | 'timeout' | 'unavailable' | 'unsupported';
 
 export interface MapEntryGeolocationState {
   status: MapEntryGeolocationStatus;
@@ -66,14 +60,10 @@ export function useMapEntryGeolocation(): MapEntryGeolocationState & { requestPo
         },
         (error) => {
           if (!mounted.current || sequence !== requestSequence.current) return;
-          const status = error.code === 1
-            ? 'denied'
-            : error.code === 3
-              ? 'timeout'
-              : 'unavailable';
+          const status = error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable';
           setState({ status, position: null });
         },
-        REQUEST_OPTIONS
+        REQUEST_OPTIONS,
       );
     } catch {
       if (mounted.current && sequence === requestSequence.current) {
@@ -98,9 +88,12 @@ export function useMapEntryGeolocation(): MapEntryGeolocationState & { requestPo
       // location button asks, because a tap lets the browser show its prompt.
       const permissions = navigator.permissions;
       if (!permissions?.query) return;
-      permissions.query({ name: 'geolocation' }).then((result) => {
-        if (!cancelled && result.state === 'granted') requestPosition();
-      }, () => undefined);
+      permissions.query({ name: 'geolocation' }).then(
+        (result) => {
+          if (!cancelled && result.state === 'granted') requestPosition();
+        },
+        () => undefined,
+      );
     }, 0);
 
     return () => {

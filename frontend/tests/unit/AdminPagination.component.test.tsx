@@ -23,11 +23,18 @@ describe('AdminPagination', () => {
     expect(onPageChange.mock.calls).toEqual([[11], [1], [4], [6], [4]]);
   });
 
-  it.each([[1, ['1', '2']], [2, ['1', '2', '3']], [3, ['2', '3']], [9, ['2', '3']]])('offers only pages that exist around page %i of 3', (page, offered) => {
+  it.each([
+    [1, ['1', '2']],
+    [2, ['1', '2', '3']],
+    [3, ['2', '3']],
+    [9, ['2', '3']],
+  ])('offers only pages that exist around page %i of 3', (page, offered) => {
     render(<AdminPagination page={page} totalPages={3} totalRecords={30} onPageChange={vi.fn()} />);
     const numbers = screen.getAllByRole('button', { name: /^\d+$/ }) as HTMLButtonElement[];
     expect(numbers.map((button) => button.textContent)).toEqual(offered);
-    expect(numbers.filter((button) => button.disabled).map((button) => button.textContent)).toEqual([String(Math.min(page, 3))]);
+    expect(numbers.filter((button) => button.disabled).map((button) => button.textContent)).toEqual([
+      String(Math.min(page, 3)),
+    ]);
   });
 
   it('disables unavailable navigation on the first and only page, including empty results', () => {
@@ -40,7 +47,11 @@ describe('AdminPagination', () => {
 
     rerender(<AdminPagination page={1} totalPages={1} totalRecords={1} onPageChange={vi.fn()} />);
     expect(screen.getByText('Strana 1 z 1 · 1 záznam')).toBeTruthy();
-    for (const [count, text] of [[2, '2 záznamy'], [4, '4 záznamy'], [5, '5 záznamov']] as const) {
+    for (const [count, text] of [
+      [2, '2 záznamy'],
+      [4, '4 záznamy'],
+      [5, '5 záznamov'],
+    ] as const) {
       rerender(<AdminPagination page={1} totalPages={1} totalRecords={count} onPageChange={vi.fn()} />);
       expect(screen.getByText(`Strana 1 z 1 · ${text}`)).toBeTruthy();
     }

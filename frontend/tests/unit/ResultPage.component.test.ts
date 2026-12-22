@@ -14,19 +14,17 @@ afterEach(cleanup);
 function renderMountedResult(state?: ReportResultState): void {
   sessionStorage.setItem(REPORT_FORM_LOCALE_STORAGE_KEY, state?.locale ?? 'sk');
   const entry = state ? { pathname: '/result', state } : '/result';
-  render(createElement(
-    ReportFormLocaleProvider,
-    null,
+  render(
     createElement(
-      MemoryRouter,
-      { initialEntries: [entry] },
+      ReportFormLocaleProvider,
+      null,
       createElement(
-        Routes,
-        null,
-        createElement(Route, { path: '/result', element: createElement(ResultPage) })
-      )
-    )
-  ));
+        MemoryRouter,
+        { initialEntries: [entry] },
+        createElement(Routes, null, createElement(Route, { path: '/result', element: createElement(ResultPage) })),
+      ),
+    ),
+  );
 }
 
 function renderStaticWithLocale(tree: ReturnType<typeof createElement>, locale = 'sk'): string {
@@ -49,11 +47,7 @@ describe('result page', () => {
           },
         ],
       },
-      createElement(
-        Routes,
-        null,
-        createElement(Route, { path: '/result', element: createElement(ResultPage) })
-      )
+      createElement(Routes, null, createElement(Route, { path: '/result', element: createElement(ResultPage) })),
     );
     const markup = renderStaticWithLocale(tree, 'en');
 
@@ -70,21 +64,20 @@ describe('result page', () => {
     renderMountedResult({ success: true, alreadyRecorded: true, locale });
 
     expect(screen.getByText(expectedMessage)).not.toBeNull();
-    expect(screen.queryByText(locale === 'sk'
-      ? 'Uložili sme čas, typ a miesto poruchy. Popis, kontaktné údaje a prílohy sa neuchovávajú.'
-      : 'We saved the time, type and location of the fault. The description, contact details and attachments are not kept.'))
-      .toBeNull();
+    expect(
+      screen.queryByText(
+        locale === 'sk'
+          ? 'Uložili sme čas, typ a miesto poruchy. Popis, kontaktné údaje a prílohy sa neuchovávajú.'
+          : 'We saved the time, type and location of the fault. The description, contact details and attachments are not kept.',
+      ),
+    ).toBeNull();
   });
 
   it('keeps the direct-navigation fallback and returns users to the map-first flow', () => {
     const tree = createElement(
       MemoryRouter,
       { initialEntries: ['/result'] },
-      createElement(
-        Routes,
-        null,
-        createElement(Route, { path: '/result', element: createElement(ResultPage) })
-      )
+      createElement(Routes, null, createElement(Route, { path: '/result', element: createElement(ResultPage) })),
     );
     const markup = renderStaticWithLocale(tree);
 

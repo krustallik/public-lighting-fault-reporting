@@ -51,12 +51,16 @@ export async function saveReportAttachments(id: string | null, files: readonly F
     lastModified: file.lastModified,
     content: file.slice(0, file.size, file.type),
   }));
-  await change('Could not save attachments.', (store) => { store.put({ draftId: id, files: stored }); });
+  await change('Could not save attachments.', (store) => {
+    store.put({ draftId: id, files: stored });
+  });
 }
 
 export async function removeReportAttachments(id: string | null): Promise<void> {
   if (!isDraftId(id) || typeof indexedDB === 'undefined') return;
-  await change('Could not remove attachments.', (store) => { store.delete(id); });
+  await change('Could not remove attachments.', (store) => {
+    store.delete(id);
+  });
 }
 
 /** Removes the attachments of all drafts for which `keep` says no. */
@@ -92,8 +96,11 @@ function toFile(entry: unknown): File[] {
   if (entry instanceof File) return [entry];
   const { name, type, lastModified, content } = (entry ?? {}) as Partial<StoredFile>;
   if (
-    typeof name !== 'string' || typeof type !== 'string' ||
-    typeof lastModified !== 'number' || !(content instanceof Blob)
-  ) return [];
+    typeof name !== 'string' ||
+    typeof type !== 'string' ||
+    typeof lastModified !== 'number' ||
+    !(content instanceof Blob)
+  )
+    return [];
   return [new File([content], name, { type, lastModified })];
 }

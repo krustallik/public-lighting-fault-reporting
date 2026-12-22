@@ -16,7 +16,7 @@ export interface ReportLamp {
 export function composeCityReportDescription(
   residentText: string | null | undefined,
   lamp: ReportLamp,
-  code?: string
+  code?: string,
 ): string {
   let text = residentText?.trim() ?? '';
   const existingBlock = text.indexOf(AUTO_BLOCK_TITLE);

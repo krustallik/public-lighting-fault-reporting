@@ -35,7 +35,9 @@ export function useAdminRequest<T>(request: (signal: AbortSignal) => Promise<T>,
         setData(null);
         setError(errorMessage(cause, latestOptions.current.failure));
       })
-      .finally(() => { if (!signal.aborted) setLoading(false); });
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
   }, [request, attempt]);
 

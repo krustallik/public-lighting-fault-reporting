@@ -24,7 +24,11 @@ export function AdminStreetLightDetailPage() {
   }, [id]);
 
   const handleDelete = async () => {
-    if (!id || !window.confirm(`Naozaj zmazať svetelný bod ${point?.inventoryNumber ?? id}? Túto zmenu nemožno vrátiť.`)) return;
+    if (
+      !id ||
+      !window.confirm(`Naozaj zmazať svetelný bod ${point?.inventoryNumber ?? id}? Túto zmenu nemožno vrátiť.`)
+    )
+      return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -39,8 +43,12 @@ export function AdminStreetLightDetailPage() {
   if (error) {
     return (
       <section className={styles.page}>
-        <p className={styles.error} role="alert">{error}</p>
-        <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>Späť na zoznam</Link>
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+        <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>
+          Späť na zoznam
+        </Link>
       </section>
     );
   }
@@ -57,17 +65,16 @@ export function AdminStreetLightDetailPage() {
           <Link to={adminPath('street-lights', point.id, 'edit')} className={styles.buttonSecondary}>
             Upraviť
           </Link>
-          <button
-            type="button"
-            className={styles.buttonDanger}
-            disabled={deleting}
-            onClick={() => void handleDelete()}
-          >
+          <button type="button" className={styles.buttonDanger} disabled={deleting} onClick={() => void handleDelete()}>
             {deleting ? 'Mažem…' : 'Zmazať'}
           </button>
         </div>
       </header>
-      {deleteError && <p className={styles.error} role="alert">{deleteError}</p>}
+      {deleteError && (
+        <p className={styles.error} role="alert">
+          {deleteError}
+        </p>
+      )}
 
       <dl className={`${styles.card} ${styles.detailGrid}`}>
         <dt>Číslo stožiara</dt>

@@ -5,9 +5,17 @@ import type { ColumnQuestion } from './ImportColumnPicker';
 export const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 const FORMAT_NAMES = { csv: 'CSV', json: 'JSON', geojson: 'GeoJSON' };
-const DELIMITER_NAMES: Record<string, string> = { ';': 'bodkočiarka', ',': 'čiarka', '\t': 'tabulátor', '|': 'zvislá čiara' };
+const DELIMITER_NAMES: Record<string, string> = {
+  ';': 'bodkočiarka',
+  ',': 'čiarka',
+  '\t': 'tabulátor',
+  '|': 'zvislá čiara',
+};
 const ENCODING_NAMES: Record<string, string> = {
-  'utf-8': 'UTF-8', 'utf-16le': 'UTF-16', 'utf-16be': 'UTF-16', 'windows-1250': 'Windows-1250',
+  'utf-8': 'UTF-8',
+  'utf-16le': 'UTF-16',
+  'utf-16be': 'UTF-16',
+  'windows-1250': 'Windows-1250',
 };
 
 export function formatFileSize(bytes: number): string {
@@ -28,7 +36,9 @@ export function describeDetection({ format, delimiter, encoding, columns, mappin
     number && `číslo: ${number}`,
     latitude && `šírka: ${latitude}`,
     longitude && `dĺžka: ${longitude}`,
-  ].filter(Boolean).join(' · ');
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** The server could not recognise the columns and sent them back for the admin to choose. */

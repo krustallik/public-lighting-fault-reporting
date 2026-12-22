@@ -8,7 +8,12 @@ export type AusemioParts = Array<[string, string | File]>;
  * The body of the city form (`POST /public_issues`). Performs no I/O.
  * Not sent, by decision: locality, `lokalizacia_blok`, `location[...]` and `asset`.
  */
-export function buildReportMultipart({ draft, lamp, files, code }: {
+export function buildReportMultipart({
+  draft,
+  lamp,
+  files,
+  code,
+}: {
   draft: Pick<ReportDraft, 'faultType' | 'otherFaultText' | 'detailDescription' | 'telephone' | 'email' | 'locale'>;
   lamp: ReportLamp;
   files: readonly File[];

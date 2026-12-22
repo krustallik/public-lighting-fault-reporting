@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AUSEMIO_FIELDS,
-  isValidSubmitLocale,
-  isValidFaultType,
-} from '../../src/config/ausemioForm.js';
+import { AUSEMIO_FIELDS, isValidSubmitLocale, isValidFaultType } from '../../src/config/ausemioForm.js';
 
 describe('canonical service-2 VO field mapping', () => {
   it('retains literal public VO field key spellings', () => {

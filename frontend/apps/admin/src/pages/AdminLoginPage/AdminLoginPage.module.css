@@ -1,6 +1,14 @@
-.section { width: min(100%, 25rem); }
-.heading { margin: 0 0 var(--space-xs); font-size: 1.6rem; }
-.note { margin: 0 0 var(--space-md); color: var(--color-muted); }
+.section {
+  width: min(100%, 25rem);
+}
+.heading {
+  margin: 0 0 var(--space-xs);
+  font-size: 1.6rem;
+}
+.note {
+  margin: 0 0 var(--space-md);
+  color: var(--color-muted);
+}
 
 .form {
   display: flex;
@@ -12,7 +20,11 @@
   border-radius: var(--radius);
 }
 
-.field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
 .field input {
   min-height: 2.65rem;
   padding: var(--space-sm);
@@ -21,9 +33,15 @@
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius);
 }
-.field input[aria-invalid='true'] { border-color: var(--color-danger); }
+.field input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
 
-.error { margin: 0; color: var(--color-danger); font-size: 0.875rem; }
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
 
 .button {
   min-height: 2.65rem;
@@ -34,5 +52,12 @@
   border-radius: var(--radius);
   cursor: pointer;
 }
-.button:disabled { cursor: progress; opacity: 0.6; }
-.field input:focus-visible, .button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.field input:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}

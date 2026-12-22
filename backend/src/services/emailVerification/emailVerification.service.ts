@@ -13,7 +13,7 @@ export class EmailVerificationService {
   constructor(
     private readonly store: EmailVerificationStore,
     private readonly provider: EmailVerificationProvider,
-    private readonly crypto: EmailVerificationCrypto
+    private readonly crypto: EmailVerificationCrypto,
   ) {}
 
   async requestCode(input: {
@@ -64,15 +64,13 @@ export class EmailVerificationService {
     };
   }
 
-  async verifyCode(input: {
-    intentId: string;
-    email: string;
-    code: string;
-    ipAddress: string;
-  }): Promise<
+  async verifyCode(input: { intentId: string; email: string; code: string; ipAddress: string }): Promise<
     | { status: 'verified'; verificationToken: string; expiresInSeconds: number }
     | { status: 'rate_limited'; retryAfterSeconds: number }
-    | { status: 'invalid' | 'attempts_exhausted' | 'expired' | 'already_verified' | 'not_found'; attemptsRemaining?: number }
+    | {
+        status: 'invalid' | 'attempts_exhausted' | 'expired' | 'already_verified' | 'not_found';
+        attemptsRemaining?: number;
+      }
     | { status: 'invalid_email' }
   > {
     if (!isValidVerificationEmail(input.email)) return { status: 'invalid_email' };
@@ -91,20 +89,26 @@ export class EmailVerificationService {
       : result;
   }
 
-  async consumeSubmissionVerification(input: {
-    email: string;
-    intentId: string;
-    verificationToken: string;
-  }, client?: PoolClient): Promise<boolean> {
-    if (!isValidVerificationEmail(input.email) ||
+  async consumeSubmissionVerification(
+    input: {
+      email: string;
+      intentId: string;
+      verificationToken: string;
+    },
+    client?: PoolClient,
+  ): Promise<boolean> {
+    if (
+      !isValidVerificationEmail(input.email) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.intentId) ||
-      !/^[A-Za-z0-9_-]{43}$/.test(input.verificationToken)) return false;
+      !/^[A-Za-z0-9_-]{43}$/.test(input.verificationToken)
+    )
+      return false;
     const emailDigest = this.crypto.emailDigest(input.email);
     return this.store.consumeVerification(
       input.intentId,
       emailDigest,
       this.crypto.verificationTokenDigest(input.intentId, emailDigest, input.verificationToken),
-      client
+      client,
     );
   }
 }

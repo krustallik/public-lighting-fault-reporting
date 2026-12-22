@@ -66,8 +66,13 @@ describe('report draft browser persistence', () => {
   it('round-trips report fields and the selected lamp', () => {
     expect(saveReportDraft(draftId, draft, 1000)).toBe(true);
     expect(readReportDraft(draftId, 1001)).toEqual({
-      ...draft, submissionPending: false, submissionPendingSince: null,
-      submissionRetryBlocked: false, submissionRetryNotBefore: null, preparedSubmission: null, updatedAt: 1000,
+      ...draft,
+      submissionPending: false,
+      submissionPendingSince: null,
+      submissionRetryBlocked: false,
+      submissionRetryNotBefore: null,
+      preparedSubmission: null,
+      updatedAt: 1000,
     });
     const serialized = localStorage.getItem(`plfr:public-report-draft:v1:${draftId}`) ?? '';
     expect(serialized).toContain('User supplied detail');
@@ -99,12 +104,16 @@ describe('report draft browser persistence', () => {
     const pending = readReportDraft(draftId, startedAt + ttl - 1_000);
     expect(pending?.submissionPendingSince).toBe(startedAt);
 
-    saveReportDraft(draftId, {
-      ...draft,
-      submissionPending: true,
-      preparedSubmission,
-      submissionPendingSince: pending?.submissionPendingSince,
-    }, startedAt + ttl - 1_000);
+    saveReportDraft(
+      draftId,
+      {
+        ...draft,
+        submissionPending: true,
+        preparedSubmission,
+        submissionPendingSince: pending?.submissionPendingSince,
+      },
+      startedAt + ttl - 1_000,
+    );
 
     const expired = readReportDraft(draftId, startedAt + ttl + 1);
     expect(expired?.submissionPending).toBe(true);
@@ -115,13 +124,16 @@ describe('report draft browser persistence', () => {
 
   it('fails closed for pending drafts with corrupt prepared retry data', () => {
     const now = Date.now();
-    localStorage.setItem(`plfr:public-report-draft:v1:${draftId}`, JSON.stringify({
-      ...draft,
-      submissionPending: true,
-      submissionPendingSince: now,
-      preparedSubmission: { formValues: { email: 'incomplete' }, locale: 'sk' },
-      updatedAt: now,
-    }));
+    localStorage.setItem(
+      `plfr:public-report-draft:v1:${draftId}`,
+      JSON.stringify({
+        ...draft,
+        submissionPending: true,
+        submissionPendingSince: now,
+        preparedSubmission: { formValues: { email: 'incomplete' }, locale: 'sk' },
+        updatedAt: now,
+      }),
+    );
 
     const restored = readReportDraft(draftId, now + 1);
     expect(restored?.submissionPending).toBe(true);
@@ -131,11 +143,14 @@ describe('report draft browser persistence', () => {
 
   it('blocks legacy pending drafts without an immutable retry deadline or prepared snapshot', () => {
     const now = Date.now();
-    localStorage.setItem(`plfr:public-report-draft:v1:${draftId}`, JSON.stringify({
-      ...draft,
-      submissionPending: true,
-      updatedAt: now,
-    }));
+    localStorage.setItem(
+      `plfr:public-report-draft:v1:${draftId}`,
+      JSON.stringify({
+        ...draft,
+        submissionPending: true,
+        updatedAt: now,
+      }),
+    );
 
     const restored = readReportDraft(draftId, now + 1);
     expect(restored?.submissionPending).toBe(true);
@@ -156,13 +171,16 @@ describe('report draft browser persistence', () => {
   it('cleans expired report and verification records on the next application visit', async () => {
     const now = Date.now();
     saveReportDraft(draftId, draft, now - 30 * 24 * 60 * 60 * 1000 - 1);
-    sessionStorage.setItem(`plfr:public-report-verification:v1:${draftId}`, JSON.stringify({
-      intentId: 'expired-intent',
-      email: 'resident@example.test',
-      expiresAt: now + 60_000,
-      retryAt: null,
-      verificationToken: null,
-    }));
+    sessionStorage.setItem(
+      `plfr:public-report-verification:v1:${draftId}`,
+      JSON.stringify({
+        intentId: 'expired-intent',
+        email: 'resident@example.test',
+        expiresAt: now + 60_000,
+        retryAt: null,
+        verificationToken: null,
+      }),
+    );
 
     await cleanupExpiredReportDraftData(now);
 
@@ -194,11 +212,12 @@ describe('report draft browser persistence', () => {
     const cursor = {
       value: { draftId },
       delete: deleteCursor,
-      continue: () => queueMicrotask(() => {
-        Object.defineProperty(cursorRequest, 'result', { configurable: true, value: null });
-        cursorRequest.onsuccess?.(new Event('success'));
-        transaction.oncomplete?.(new Event('complete'));
-      }),
+      continue: () =>
+        queueMicrotask(() => {
+          Object.defineProperty(cursorRequest, 'result', { configurable: true, value: null });
+          cursorRequest.onsuccess?.(new Event('success'));
+          transaction.oncomplete?.(new Event('complete'));
+        }),
     } as unknown as IDBCursorWithValue;
     const store = {
       openCursor: () => {
@@ -267,10 +286,21 @@ describe('report draft browser persistence', () => {
     }
   });
 
-  it.each([['sk', true], ['en', true], ['de', false]])('retries a prepared report in %s: %s', (locale, usable) => {
-    localStorage.setItem(`plfr:public-report-draft:v1:${draftId}`, JSON.stringify({
-      ...draft, updatedAt: Date.now(), submissionPending: true, submissionPendingSince: Date.now(), preparedSubmission: { formValues: values, locale },
-    }));
+  it.each([
+    ['sk', true],
+    ['en', true],
+    ['de', false],
+  ])('retries a prepared report in %s: %s', (locale, usable) => {
+    localStorage.setItem(
+      `plfr:public-report-draft:v1:${draftId}`,
+      JSON.stringify({
+        ...draft,
+        updatedAt: Date.now(),
+        submissionPending: true,
+        submissionPendingSince: Date.now(),
+        preparedSubmission: { formValues: values, locale },
+      }),
+    );
     const restored = readReportDraft(draftId);
     expect(restored?.preparedSubmission).toEqual(usable ? { formValues: values, locale } : null);
     expect(restored?.submissionRetryBlocked).toBe(!usable);
@@ -279,7 +309,9 @@ describe('report draft browser persistence', () => {
   describe('drafts saved before the simplification', () => {
     const key = `plfr:public-report-draft:v1:${draftId}`;
     const legacyValues = {
-      ...values, locality: 'Jarná', locationBlock: 'Q10',
+      ...values,
+      locality: 'Jarná',
+      locationBlock: 'Q10',
     };
     const legacyDraft = {
       ...draft,
@@ -300,18 +332,21 @@ describe('report draft browser persistence', () => {
     });
 
     it('drops the address proof of an old prepared retry but keeps the resident values', () => {
-      localStorage.setItem(key, JSON.stringify({
-        ...legacyDraft,
-        submissionPending: true,
-        submissionPendingSince: Date.now(),
-        preparedSubmission: {
-          formValues: legacyValues,
-          locale: 'sk',
-          automaticAddress: 'Jarná 12, Košice',
-          automaticAddressProof: `v1.${'A'.repeat(43)}`,
-          addressEnrichmentStatus: 'not-found',
-        },
-      }));
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...legacyDraft,
+          submissionPending: true,
+          submissionPendingSince: Date.now(),
+          preparedSubmission: {
+            formValues: legacyValues,
+            locale: 'sk',
+            automaticAddress: 'Jarná 12, Košice',
+            automaticAddressProof: `v1.${'A'.repeat(43)}`,
+            addressEnrichmentStatus: 'not-found',
+          },
+        }),
+      );
       const restored = readReportDraft(draftId);
       expect(restored?.preparedSubmission).toEqual({ formValues: values, locale: 'sk' });
       expect(restored?.submissionRetryBlocked).toBe(false);
@@ -330,7 +365,9 @@ describe('report draft browser persistence', () => {
   });
 
   it('fails closed when storage writes fail and tolerates disabled browser storage', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked');
+    });
     expect(saveReportDraft(draftId, draft)).toBe(false);
     expect(saveReportDraft('bad-id', draft)).toBe(false);
     expect(readReportDraft('bad-id')).toBeNull();
@@ -358,7 +395,13 @@ describe('report draft browser persistence', () => {
   it('rejects malformed verification metadata and removes the unusable session record', () => {
     const key = `plfr:public-report-verification:v1:${draftId}`;
     const now = 50_000;
-    const valid = { intentId: 'intent', email: 'resident@example.test', expiresAt: now + 1000, retryAt: null, verificationToken: null };
+    const valid = {
+      intentId: 'intent',
+      email: 'resident@example.test',
+      expiresAt: now + 1000,
+      retryAt: null,
+      verificationToken: null,
+    };
     for (const invalid of [
       { ...valid, intentId: 4 },
       { ...valid, expiresAt: Number.POSITIVE_INFINITY },
@@ -374,17 +417,29 @@ describe('report draft browser persistence', () => {
 
   it('clears expired or explicitly removed verification state and tolerates unavailable session storage', () => {
     const key = `plfr:public-report-verification:v1:${draftId}`;
-    const expired = { intentId: 'old', email: 'resident@example.test', expiresAt: Date.now() - 1, retryAt: null, verificationToken: null };
+    const expired = {
+      intentId: 'old',
+      email: 'resident@example.test',
+      expiresAt: Date.now() - 1,
+      retryAt: null,
+      verificationToken: null,
+    };
     sessionStorage.setItem(key, JSON.stringify(expired));
     saveReportVerification(draftId, expired);
     expect(sessionStorage.getItem(key)).toBeNull();
     saveReportVerification(draftId, {
-      intentId: 'current', email: 'resident@example.test', expiresAt: Date.now() + 60_000, retryAt: null, verificationToken: null,
+      intentId: 'current',
+      email: 'resident@example.test',
+      expiresAt: Date.now() + 60_000,
+      retryAt: null,
+      verificationToken: null,
     });
     saveReportVerification(draftId, null);
     expect(sessionStorage.getItem(key)).toBeNull();
 
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked');
+    });
     saveReportVerification(draftId, { ...expired, expiresAt: Date.now() + 60_000 });
     expect(readReportVerification(draftId)).toBeNull();
   });
@@ -392,27 +447,41 @@ describe('report draft browser persistence', () => {
   it('restores only valid attachment entries and closes IndexedDB after reading', async () => {
     const storedBlob = new Blob(['saved image'], { type: 'image/png' });
     const existingFile = new File(['already a file'], 'existing.txt', { type: 'text/plain' });
-    const record = { files: [
-      existingFile,
-      { name: 'broken.png', type: 'image/png', lastModified: 1, content: 'not a Blob' },
-      { name: 'saved.png', type: 'image/png', lastModified: 123, content: storedBlob },
-    ] };
+    const record = {
+      files: [
+        existingFile,
+        { name: 'broken.png', type: 'image/png', lastModified: 1, content: 'not a Blob' },
+        { name: 'saved.png', type: 'image/png', lastModified: 123, content: storedBlob },
+      ],
+    };
     const database = {
-      transaction: () => ({ objectStore: () => ({ get: () => {
-        const request = { onsuccess: null as null | ((event: Event) => void), onerror: null };
-        queueMicrotask(() => {
-          Object.defineProperty(request, 'result', { configurable: true, value: record });
-          request.onsuccess?.(new Event('success'));
-        });
-        return request;
-      } }) }),
+      transaction: () => ({
+        objectStore: () => ({
+          get: () => {
+            const request = { onsuccess: null as null | ((event: Event) => void), onerror: null };
+            queueMicrotask(() => {
+              Object.defineProperty(request, 'result', { configurable: true, value: record });
+              request.onsuccess?.(new Event('success'));
+            });
+            return request;
+          },
+        }),
+      }),
       close: vi.fn(),
     } as unknown as IDBDatabase;
-    const openRequest = { result: database, onsuccess: null as null | ((event: Event) => void), onerror: null, onblocked: null, onupgradeneeded: null };
-    vi.stubGlobal('indexedDB', { open: () => {
-      queueMicrotask(() => openRequest.onsuccess?.(new Event('success')));
-      return openRequest;
-    } } as unknown as IDBFactory);
+    const openRequest = {
+      result: database,
+      onsuccess: null as null | ((event: Event) => void),
+      onerror: null,
+      onblocked: null,
+      onupgradeneeded: null,
+    };
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        queueMicrotask(() => openRequest.onsuccess?.(new Event('success')));
+        return openRequest;
+      },
+    } as unknown as IDBFactory);
 
     const restored = await readReportAttachments(draftId);
     expect(restored).toHaveLength(2);
@@ -442,13 +511,23 @@ describe('report draft browser persistence', () => {
       },
       close: vi.fn(),
     } as unknown as IDBDatabase;
-    const openRequest = { result: database, onsuccess: null as null | ((event: Event) => void), onerror: null, onblocked: null, onupgradeneeded: null };
-    vi.stubGlobal('indexedDB', { open: () => {
-      queueMicrotask(() => openRequest.onsuccess?.(new Event('success')));
-      return openRequest;
-    } } as unknown as IDBFactory);
+    const openRequest = {
+      result: database,
+      onsuccess: null as null | ((event: Event) => void),
+      onerror: null,
+      onblocked: null,
+      onupgradeneeded: null,
+    };
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        queueMicrotask(() => openRequest.onsuccess?.(new Event('success')));
+        return openRequest;
+      },
+    } as unknown as IDBFactory);
 
-    await expect(saveReportAttachments(draftId, [new File(['payload'], 'image.png')])).rejects.toThrow('Could not save attachments.');
+    await expect(saveReportAttachments(draftId, [new File(['payload'], 'image.png')])).rejects.toThrow(
+      'Could not save attachments.',
+    );
     expect(database.close).toHaveBeenCalledOnce();
   });
 
@@ -465,5 +544,4 @@ describe('report draft browser persistence', () => {
     expect(readReportVerification(draftId)).toBeNull();
     expect(readReportDraft(draftId)).toBeNull();
   });
-
 });

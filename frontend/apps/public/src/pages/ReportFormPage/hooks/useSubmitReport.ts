@@ -31,7 +31,10 @@ interface SubmitReportOptions {
  */
 export function useSubmitReport(options: SubmitReportOptions) {
   const { lightPointId, step, lastStep, setStep, draft, attachments, verification, forwarding, submission } = options;
-  const { locale, messages: { form: t } } = forwarding;
+  const {
+    locale,
+    messages: { form: t },
+  } = forwarding;
   const { pending } = submission;
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
@@ -81,7 +84,7 @@ export function useSubmitReport(options: SubmitReportOptions) {
       prepared.locale,
       lightPointId,
       draft.draftId,
-      prepared.forwardingConsent
+      prepared.forwardingConsent,
     );
     if (verification.enabled && verification.proof) {
       request.set('emailVerificationIntentId', verification.proof.intentId);
@@ -100,13 +103,16 @@ export function useSubmitReport(options: SubmitReportOptions) {
     }
     const attachmentCleanup = await discardReport(draft.draftId);
     const repeatedForCity = (forwarding.forwarding || submission.awaitingCity) && receipt.duplicate;
-    showResult({
-      success: true,
-      forwarded: receipt.forwarded ? 'sent' : repeatedForCity ? 'repeat' : undefined,
-      alreadyRecorded: receipt.duplicate,
-      attachmentCleanup,
-      locale: reportLocale,
-    }, true);
+    showResult(
+      {
+        success: true,
+        forwarded: receipt.forwarded ? 'sent' : repeatedForCity ? 'repeat' : undefined,
+        alreadyRecorded: receipt.duplicate,
+        attachmentCleanup,
+        locale: reportLocale,
+      },
+      true,
+    );
   };
 
   const handleFailure = (failure: unknown) => {
@@ -180,7 +186,10 @@ export function useSubmitReport(options: SubmitReportOptions) {
   /** The city's e-mail arrived, so the report it did not confirm to us is settled. */
   const finishConfirmed = async () => {
     const attachmentCleanup = await discardReport(draft.draftId);
-    showResult({ success: true, forwarded: 'sent', attachmentCleanup, locale: pending?.prepared?.locale ?? locale }, true);
+    showResult(
+      { success: true, forwarded: 'sent', attachmentCleanup, locale: pending?.prepared?.locale ?? locale },
+      true,
+    );
   };
 
   return { submit, finishConfirmed, error, clearError: () => setError(null) };

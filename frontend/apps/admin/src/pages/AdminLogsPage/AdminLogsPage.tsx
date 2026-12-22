@@ -29,14 +29,14 @@ export function AdminLogsPage() {
 
   return (
     <section className={`${shared.page} ${shared.widePage}`}>
-      <header className={shared.header}><div>
-        <h1 className={shared.heading}>Záznamy</h1>
-        <p className={shared.muted}>Čas je slovenský. Kontaktné údaje ani texty hlásení sa tu nezobrazujú.</p>
-      </div></header>
+      <header className={shared.header}>
+        <div>
+          <h1 className={shared.heading}>Záznamy</h1>
+          <p className={shared.muted}>Čas je slovenský. Kontaktné údaje ani texty hlásení sa tu nezobrazujú.</p>
+        </div>
+      </header>
       <LogTabs selected={tab} onSelect={selectTab} />
-      <section
-        id="log-panel" role="tabpanel" tabIndex={0} aria-labelledby={`log-tab-${tab}`} className={styles.panel}
-      >
+      <section id="log-panel" role="tabpanel" tabIndex={0} aria-labelledby={`log-tab-${tab}`} className={styles.panel}>
         {tab === 'activity' && <ActivityLog paging={paging} />}
         {tab === 'inventory' && <InventoryLog paging={paging} />}
         {tab === 'imports' && (

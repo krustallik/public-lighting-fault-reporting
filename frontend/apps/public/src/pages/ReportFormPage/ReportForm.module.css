@@ -2,8 +2,7 @@
   width: 100%;
   max-width: 42rem;
   margin: 0 auto;
-  padding: clamp(var(--space-md), 3vw, var(--space-lg)) 0
-    clamp(var(--space-lg), 5vw, 2.5rem);
+  padding: clamp(var(--space-md), 3vw, var(--space-lg)) 0 clamp(var(--space-lg), 5vw, 2.5rem);
 }
 
 .pageHeader {

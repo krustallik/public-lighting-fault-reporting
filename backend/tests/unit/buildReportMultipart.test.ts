@@ -31,7 +31,7 @@ describe('buildReportMultipart', () => {
     const map = new Map(buildReportMultipart({ draft, lamp, files: [] }));
     expect(map.get('properties[vyber_sluzby]')).toBe('2');
     expect(map.get('properties[detail_decription]')).toBe(
-      'Lampa nesvieti\n\n— Automaticky doplnené aplikáciou —\nID stožiara: 20557\nSúradnice: 48.743176, 21.267890'
+      'Lampa nesvieti\n\n— Automaticky doplnené aplikáciou —\nID stožiara: 20557\nSúradnice: 48.743176, 21.267890',
     );
     expect(map.get('properties[typ_poruchy]')).toBe('Q1');
     expect(map.get('properties[tel_cislo]')).toBe('+421900123456');
@@ -42,29 +42,50 @@ describe('buildReportMultipart', () => {
   it('never sends locality, location block, coordinates fields or an asset', () => {
     const all = keys(buildReportMultipart({ draft, lamp, files: [file('a.jpg')] }));
     for (const forbidden of [
-      'properties[ulica_miesto_poruchy_lokalita]', 'properties[lokalizacia_blok]', 'asset',
-      'location[longitude]', 'location[latitude]',
-    ]) expect(all).not.toContain(forbidden);
+      'properties[ulica_miesto_poruchy_lokalita]',
+      'properties[lokalizacia_blok]',
+      'asset',
+      'location[longitude]',
+      'location[latitude]',
+    ])
+      expect(all).not.toContain(forbidden);
     expect(all.some((key) => key.startsWith('location['))).toBe(false);
   });
 
   it('adds properties[iny_druh_poruchy] right after the fault type only for Q99', () => {
-    const other = buildReportMultipart({ draft: { ...draft, faultType: 'Q99', otherFaultText: 'Bliká' }, lamp, files: [] });
+    const other = buildReportMultipart({
+      draft: { ...draft, faultType: 'Q99', otherFaultText: 'Bliká' },
+      lamp,
+      files: [],
+    });
     expect(keys(other).slice(0, 5)).toEqual([
-      'properties[vyber_sluzby]', 'properties[detail_decription]', 'properties[typ_poruchy]',
-      'properties[iny_druh_poruchy]', 'properties[tel_cislo]',
+      'properties[vyber_sluzby]',
+      'properties[detail_decription]',
+      'properties[typ_poruchy]',
+      'properties[iny_druh_poruchy]',
+      'properties[tel_cislo]',
     ]);
     expect(new Map(other).get('properties[iny_druh_poruchy]')).toBe('Bliká');
 
-    const regular = buildReportMultipart({ draft: { ...draft, faultType: 'Q2', otherFaultText: 'ignored' }, lamp, files: [] });
+    const regular = buildReportMultipart({
+      draft: { ...draft, faultType: 'Q2', otherFaultText: 'ignored' },
+      lamp,
+      files: [],
+    });
     expect(keys(regular)).not.toContain('properties[iny_druh_poruchy]');
   });
 
   it('sends no fault type at all when the draft has none, and still composes the block when the text is empty', () => {
-    const map = new Map(buildReportMultipart({ draft: { ...draft, faultType: undefined, detailDescription: undefined }, lamp, files: [] }));
+    const map = new Map(
+      buildReportMultipart({
+        draft: { ...draft, faultType: undefined, detailDescription: undefined },
+        lamp,
+        files: [],
+      }),
+    );
     expect(map.has('properties[typ_poruchy]')).toBe(false);
     expect(map.get('properties[detail_decription]')).toBe(
-      '— Automaticky doplnené aplikáciou —\nID stožiara: 20557\nSúradnice: 48.743176, 21.267890'
+      '— Automaticky doplnené aplikáciou —\nID stožiara: 20557\nSúradnice: 48.743176, 21.267890',
     );
   });
 

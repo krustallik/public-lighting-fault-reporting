@@ -12,5 +12,7 @@ export function useFocusAfterRender(): (field: string) => void {
     control?.focus();
   });
 
-  return useCallback((field) => { wantedField.current = field; }, []);
+  return useCallback((field) => {
+    wantedField.current = field;
+  }, []);
 }

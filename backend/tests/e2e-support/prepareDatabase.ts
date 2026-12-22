@@ -20,7 +20,7 @@ async function prepare(): Promise<void> {
   try {
     const { rows } = await control.query<{ exists: boolean }>(
       'SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1) AS exists',
-      [databaseName]
+      [databaseName],
     );
     if (!rows[0]?.exists) {
       await control.query(`CREATE DATABASE "${databaseName}"`);
@@ -38,11 +38,11 @@ async function prepare(): Promise<void> {
   await applicationPool.query(
     `INSERT INTO admins (username, password_hash, full_name)
      VALUES ('e2e-synthetic-admin', $1, 'E2E Synthetic Admin')`,
-    [passwordHash]
+    [passwordHash],
   );
   await applicationPool.query(
     `INSERT INTO light_points (inventory_number, geom)
-     VALUES ('E2E-SEED-1', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))`
+     VALUES ('E2E-SEED-1', ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))`,
   );
   console.log(`The E2E database ${databaseName} is ready.`);
 }

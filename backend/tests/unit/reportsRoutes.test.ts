@@ -11,21 +11,29 @@ import { acceptingHistory, ATTEMPT_ID, reportForm } from '../support/reportForm.
 
 vi.mock('../../src/db/pool.js', () => ({ pool: { query: vi.fn() } }));
 
-interface Answer { error?: { code: string; message: string } }
+interface Answer {
+  error?: { code: string; message: string };
+}
 
 async function start(options: Partial<ReportsRouterOptions> = {}, trustProxy = false) {
   const recordSubmission = vi.fn(options.faultHistory?.recordSubmission ?? acceptingHistory.recordSubmission);
   const app = express();
   app.set('trust proxy', trustProxy);
-  app.use('/api/reports', createReportsRouter({
-    upload: createReportUpload(true), ...options, faultHistory: { ...acceptingHistory, recordSubmission },
-  }));
+  app.use(
+    '/api/reports',
+    createReportsRouter({
+      upload: createReportUpload(true),
+      ...options,
+      faultHistory: { ...acceptingHistory, recordSubmission },
+    }),
+  );
   const url = `${await listen(app)}/api/reports`;
-  const post = (form = reportForm(), headers: Record<string, string> = {}) => fetch(url, { method: 'POST', body: form, headers });
+  const post = (form = reportForm(), headers: Record<string, string> = {}) =>
+    fetch(url, { method: 'POST', body: form, headers });
   return { url, post, recordSubmission };
 }
 
-const codeOf = async (response: Response) => (await response.json() as Answer).error?.code;
+const codeOf = async (response: Response) => ((await response.json()) as Answer).error?.code;
 
 afterEach(async () => {
   await stopListening();
@@ -35,27 +43,50 @@ afterEach(async () => {
 describe('accepting a report', () => {
   it('answers with a receipt that repeats nothing the resident wrote', async () => {
     const { post, recordSubmission } = await start();
-    const response = await post(reportForm({
-      'properties[detail_decription]': 'Resident words', 'properties[typ_poruchy]': 'Q99', 'properties[iny_druh_poruchy]': 'Other words',
-    }, [{ name: 'photo.jpg', bytes: 12 }]));
+    const response = await post(
+      reportForm(
+        {
+          'properties[detail_decription]': 'Resident words',
+          'properties[typ_poruchy]': 'Q99',
+          'properties[iny_druh_poruchy]': 'Other words',
+        },
+        [{ name: 'photo.jpg', bytes: 12 }],
+      ),
+    );
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toEqual({ success: true, duplicate: false, forwarded: false, filesReceived: 1, receiptId: ATTEMPT_ID });
+    expect(await response.json()).toEqual({
+      success: true,
+      duplicate: false,
+      forwarded: false,
+      filesReceived: 1,
+      receiptId: ATTEMPT_ID,
+    });
     expect(recordSubmission.mock.calls[0][0]).toEqual({
-      submissionAttemptId: ATTEMPT_ID, lightPointId: 77, detailDescription: 'Resident words', faultTypeCode: 'Q99',
+      submissionAttemptId: ATTEMPT_ID,
+      lightPointId: 77,
+      detailDescription: 'Resident words',
+      faultTypeCode: 'Q99',
     });
   });
 
   it('keeps what the operator sees out of the answer', async () => {
     const note = '2 predchádzajúce hlásenia na evidovanom svietidle #77 za posledné 3 dni.';
-    const { post } = await start({ faultHistory: {
-      ...acceptingHistory,
-      recordSubmission: async () => ({
-        authorized: true, automaticNotes: [note],
-        operatorPayload: { serviceCode: 2, lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.7, longitude: 21.25 }, additionalInfo: note },
-      }),
-    } });
+    const { post } = await start({
+      faultHistory: {
+        ...acceptingHistory,
+        recordSubmission: async () => ({
+          authorized: true,
+          automaticNotes: [note],
+          operatorPayload: {
+            serviceCode: 2,
+            lamp: { lightPointId: 77, inventoryNumber: '20557', latitude: 48.7, longitude: 21.25 },
+            additionalInfo: note,
+          },
+        }),
+      },
+    });
     const body = await (await post()).text();
     expect(body).not.toContain(note);
     expect(body).not.toContain('20557');
@@ -72,22 +103,35 @@ describe('accepting a report', () => {
   it.each([
     [404, 'light_point_not_found'],
     [422, 'outside_service_area'],
-  ] as const)('answers %i when the lamp cannot be reported (%s), without the internal reason', async (status, reason) => {
-    const { post } = await start({ faultHistory: {
-      ...acceptingHistory, recordSubmission: async () => { throw new ReportTargetError(status, reason); },
-    } });
-    const response = await post();
-    const body = await response.text();
-    expect(response.status).toBe(status);
-    expect(JSON.parse(body).error.code).toBe('REPORT_INVALID_LAMP');
-    expect(body).not.toContain(reason);
-  });
+  ] as const)(
+    'answers %i when the lamp cannot be reported (%s), without the internal reason',
+    async (status, reason) => {
+      const { post } = await start({
+        faultHistory: {
+          ...acceptingHistory,
+          recordSubmission: async () => {
+            throw new ReportTargetError(status, reason);
+          },
+        },
+      });
+      const response = await post();
+      const body = await response.text();
+      expect(response.status).toBe(status);
+      expect(JSON.parse(body).error.code).toBe('REPORT_INVALID_LAMP');
+      expect(body).not.toContain(reason);
+    },
+  );
 
   it('logs where storing a report failed, without the data of the resident', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { post } = await start({ faultHistory: {
-      ...acceptingHistory, recordSubmission: async () => { throw new Error('resident@example.test cannot be stored'); },
-    } });
+    const { post } = await start({
+      faultHistory: {
+        ...acceptingHistory,
+        recordSubmission: async () => {
+          throw new Error('resident@example.test cannot be stored');
+        },
+      },
+    });
     const response = await post();
     expect(response.status).toBe(503);
     expect(await codeOf(response)).toBe('REPORT_UNAVAILABLE');
@@ -119,21 +163,31 @@ describe('the number of reports from one address', () => {
 });
 
 describe('e-mail verification', () => {
-  const verified = { emailVerificationIntentId: 'b38c64e2-ec03-4d60-8046-7a64673bc4d1', emailVerificationToken: 'synthetic-token' };
+  const verified = {
+    emailVerificationIntentId: 'b38c64e2-ec03-4d60-8046-7a64673bc4d1',
+    emailVerificationToken: 'synthetic-token',
+  };
 
   it('follows the switch without a restart and uses up no code while it is off', async () => {
     let enabled = true;
     const consumeSubmissionVerification = vi.fn(async () => true);
-    const { post } = await start({ emailVerification: { isEnabled: async () => enabled, consumeSubmissionVerification } });
+    const { post } = await start({
+      emailVerification: { isEnabled: async () => enabled, consumeSubmissionVerification },
+    });
 
     const rejected = await post();
     expect(rejected.status).toBe(403);
     expect(await codeOf(rejected)).toBe('EMAIL_VERIFICATION_REQUIRED');
     expect(consumeSubmissionVerification).not.toHaveBeenCalled();
     expect((await post(reportForm(verified))).status).toBe(200);
-    expect(consumeSubmissionVerification).toHaveBeenCalledWith({
-      email: 'resident@example.test', intentId: verified.emailVerificationIntentId, verificationToken: 'synthetic-token',
-    }, expect.anything());
+    expect(consumeSubmissionVerification).toHaveBeenCalledWith(
+      {
+        email: 'resident@example.test',
+        intentId: verified.emailVerificationIntentId,
+        verificationToken: 'synthetic-token',
+      },
+      expect.anything(),
+    );
 
     enabled = false;
     expect((await post()).status).toBe(200);
@@ -145,13 +199,31 @@ describe('e-mail verification', () => {
   });
 
   it('refuses a code that is not accepted', async () => {
-    const { post } = await start({ emailVerification: { isEnabled: async () => true, consumeSubmissionVerification: async () => false } });
+    const { post } = await start({
+      emailVerification: { isEnabled: async () => true, consumeSubmissionVerification: async () => false },
+    });
     expect((await post(reportForm(verified))).status).toBe(403);
   });
 
   it.each([
-    ['the switch cannot be read', { isEnabled: async () => { throw new Error('synthetic database details'); }, consumeSubmissionVerification: async () => true }],
-    ['the code cannot be checked', { isEnabled: async () => true, consumeSubmissionVerification: async () => { throw new Error('synthetic database details'); } }],
+    [
+      'the switch cannot be read',
+      {
+        isEnabled: async () => {
+          throw new Error('synthetic database details');
+        },
+        consumeSubmissionVerification: async () => true,
+      },
+    ],
+    [
+      'the code cannot be checked',
+      {
+        isEnabled: async () => true,
+        consumeSubmissionVerification: async () => {
+          throw new Error('synthetic database details');
+        },
+      },
+    ],
   ])('does not accept the report when %s', async (_case, emailVerification) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { post } = await start({ emailVerification });
@@ -176,11 +248,18 @@ describe('forwarding to the city', () => {
       };
     },
   };
-  const consented = (files?: Array<{ name: string; bytes: number }>) => reportForm({ forwardingConsent: 'true', 'properties[detail_decription]': 'Resident words', 'properties[typ_poruchy]': 'Q' }, files);
+  const consented = (files?: Array<{ name: string; bytes: number }>) =>
+    reportForm(
+      { forwardingConsent: 'true', 'properties[detail_decription]': 'Resident words', 'properties[typ_poruchy]': 'Q' },
+      files,
+    );
 
   async function startForwarding(enabled: boolean, outcome: DeliveryOutcome = 'accepted') {
     const submit = vi.fn(async (_parts: AusemioParts): Promise<DeliveryOutcome> => outcome);
-    return { submit, ...await start({ faultHistory: deliveringHistory, forwarding: { isEnabled: async () => enabled, submit } }) };
+    return {
+      submit,
+      ...(await start({ faultHistory: deliveringHistory, forwarding: { isEnabled: async () => enabled, submit } })),
+    };
   }
 
   it('sends nothing while the switch is off, whatever the form says', async () => {
@@ -201,16 +280,25 @@ describe('forwarding to the city', () => {
 
   it('sends the report once, with the photo unchanged and nothing that is only ours', async () => {
     const { submit, post, url } = await startForwarding(true);
-    expect(await (await post(consented([{ name: 'a.jpg', bytes: 5 }]))).json()).toMatchObject({ success: true, forwarded: true });
+    expect(await (await post(consented([{ name: 'a.jpg', bytes: 5 }]))).json()).toMatchObject({
+      success: true,
+      forwarded: true,
+    });
     expect(submit).toHaveBeenCalledTimes(1);
     const parts = submit.mock.calls[0][0];
     expect(parts.map(([key]) => key)).toEqual([
-      'properties[vyber_sluzby]', 'properties[detail_decription]', 'properties[typ_poruchy]',
-      'properties[tel_cislo]', 'files[]', 'email', 'locale',
+      'properties[vyber_sluzby]',
+      'properties[detail_decription]',
+      'properties[typ_poruchy]',
+      'properties[tel_cislo]',
+      'files[]',
+      'email',
+      'locale',
     ]);
     const value = (name: string) => parts.find(([key]) => key === name)?.[1];
     expect(value('properties[detail_decription]')).toBe(
-      'Resident words\n\n— Automaticky doplnené aplikáciou —\nID stožiara: SOL 001, Aténska\nSúradnice: 48.743176, 21.267890\nKód hlásenia: 7F3A-21');
+      'Resident words\n\n— Automaticky doplnené aplikáciou —\nID stožiara: SOL 001, Aténska\nSúradnice: 48.743176, 21.267890\nKód hlásenia: 7F3A-21',
+    );
     const photo = value('files[]') as File;
     expect([photo.name, photo.size, photo.type]).toEqual(['a.jpg', 5, 'application/octet-stream']);
     expect(await (await fetch(`${url}/submission/status`)).json()).toEqual({ forwarding: true });
@@ -227,15 +315,25 @@ describe('forwarding to the city', () => {
     const { submit, post } = await startForwarding(true, 'unknown');
     const response = await post(consented());
     expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject({ success: true, forwarded: false, unconfirmed: true, retryAfterSeconds: 600 });
+    expect(await response.json()).toMatchObject({
+      success: true,
+      forwarded: false,
+      unconfirmed: true,
+      retryAfterSeconds: 600,
+    });
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it('holds only a few database transactions open while the city is slow', async () => {
     const { submit, post } = await startForwarding(true);
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    submit.mockImplementation(async () => { await gate; return 'accepted'; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    submit.mockImplementation(async () => {
+      await gate;
+      return 'accepted';
+    });
     const waiting = Array.from({ length: 4 }, () => post(consented()));
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(4));
     expect((await post(consented())).status).toBe(502);

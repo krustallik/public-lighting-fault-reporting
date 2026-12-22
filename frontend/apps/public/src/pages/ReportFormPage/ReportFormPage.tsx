@@ -21,7 +21,5 @@ export function ReportFormPage() {
   }, [draftId]);
 
   if (!target) return <Navigate to="/map" replace state={{ notice: 'target-required' }} />;
-  return (
-    <ReportForm key={draftId} draftId={draftId} lightPointId={target.lightPointId} storedDraft={storedDraft} />
-  );
+  return <ReportForm key={draftId} draftId={draftId} lightPointId={target.lightPointId} storedDraft={storedDraft} />;
 }

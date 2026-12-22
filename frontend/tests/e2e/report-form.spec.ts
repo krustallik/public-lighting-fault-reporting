@@ -20,7 +20,7 @@ async function openLamp(page: Page, viewport?: { width: number; height: number }
         idx: 0,
       },
       '',
-      '/report'
+      '/report',
     );
   });
   await page.goto('/report');
@@ -29,9 +29,7 @@ async function openLamp(page: Page, viewport?: { width: number; height: number }
 }
 
 async function scanAccessibility(page: Page, state: string) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(result.violations, `axe WCAG violations in ${state}: ${JSON.stringify(result.violations)}`).toEqual([]);
 }
 
@@ -49,8 +47,8 @@ async function fillContact(page: Page) {
 }
 
 async function submitReport(page: Page): Promise<Response> {
-  const responsePromise = page.waitForResponse((response) =>
-    response.url() === SUBMIT_URL && response.request().method() === 'POST'
+  const responsePromise = page.waitForResponse(
+    (response) => response.url() === SUBMIT_URL && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
   await page.getByRole('button', { name: 'Uložiť hlásenie lokálne' }).click();
@@ -85,12 +83,18 @@ test('valid Q flow sends the lamp id and files and shows the receipt on desktop'
   // The resident gave a lamp id and a text; no locality, block, target or address fields exist.
   expect(payload).toContain('name="lightPointId"\r\n\r\n1\r\n');
   expect(payload).toContain('name="properties[detail_decription]"\r\n\r\nSynthetic lamp report details.\r\n');
-  for (const removed of ['properties[ulica_miesto_poruchy_lokalita]', 'properties[lokalizacia_blok]',
-    'name="reportTarget"', 'automaticAddress']) {
+  for (const removed of [
+    'properties[ulica_miesto_poruchy_lokalita]',
+    'properties[lokalizacia_blok]',
+    'name="reportTarget"',
+    'automaticAddress',
+  ]) {
     expect(payload).not.toContain(removed);
   }
 
-  await expect(page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' }),
+  ).toBeVisible();
   await expect(page.getByText(/Neodoslalo sa do systému mesta AUSEMIO a mesto ho neprijalo/)).toBeVisible();
   await expect(page.getByText(/issue reference|external reference/i)).toHaveCount(0);
   await scanAccessibility(page, 'local success result');
@@ -99,7 +103,10 @@ test('valid Q flow sends the lamp id and files and shows the receipt on desktop'
   ]);
 });
 
-test('the form shows no address, locality, block or coordinate controls and makes no address requests', async ({ page, requestLedger }) => {
+test('the form shows no address, locality, block or coordinate controls and makes no address requests', async ({
+  page,
+  requestLedger,
+}) => {
   await openLamp(page);
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.getByText(/Ulica|Lokalita|Lokalizácia - Blok|Pred blokom/)).toHaveCount(0);
@@ -115,9 +122,11 @@ test('restores the in-progress report and selected files after a browser reload'
   await openLamp(page);
   await fillStepOne(page);
   await fillContact(page);
-  await page.getByLabel('Prílohy').setInputFiles([
-    { name: 'reload-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('reload-safe fixture') },
-  ]);
+  await page
+    .getByLabel('Prílohy')
+    .setInputFiles([
+      { name: 'reload-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('reload-safe fixture') },
+    ]);
   await expect(page.getByText('reload-fixture.txt')).toBeVisible();
 
   const savedUrl = page.url();
@@ -129,15 +138,19 @@ test('restores the in-progress report and selected files after a browser reload'
   await page.reload();
 
   await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
-  expect(await page.evaluate(() => {
-    const state = window.history.state as { usr?: { reportTarget?: unknown } } | null;
-    return state?.usr?.reportTarget ?? null;
-  })).toBeNull();
+  expect(
+    await page.evaluate(() => {
+      const state = window.history.state as { usr?: { reportTarget?: unknown } } | null;
+      return state?.usr?.reportTarget ?? null;
+    }),
+  ).toBeNull();
   expect(new URL(page.url()).searchParams.get('draft')).toBe(new URL(savedUrl).searchParams.get('draft'));
   expect(new URL(page.url()).searchParams.get('step')).toBe('2');
   await expect(page.getByText('Krok 2 z 2')).toBeVisible();
   await expect(page.getByLabel('E-mail *')).toHaveValue('synthetic-user@example.test');
-  await expect(page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' })).toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' }),
+  ).toBeChecked();
   await expect(page.getByText('reload-fixture.txt')).toBeVisible();
   const restoredAttachmentContents = await page.evaluate(async (draftId) => {
     if (!draftId) throw new Error('The report draft ID is missing after reload.');
@@ -148,8 +161,10 @@ test('restores the in-progress report and selected files after a browser reload'
     });
     try {
       const record = await new Promise<{ files?: Array<{ content?: Blob }> } | undefined>((resolve, reject) => {
-        const request = database.transaction('draft-attachments', 'readonly')
-          .objectStore('draft-attachments').get(draftId);
+        const request = database
+          .transaction('draft-attachments', 'readonly')
+          .objectStore('draft-attachments')
+          .get(draftId);
         request.onsuccess = () => resolve(request.result as { files?: Array<{ content?: Blob }> } | undefined);
         request.onerror = () => reject(request.error ?? new Error('Could not read the restored attachment.'));
       });
@@ -189,14 +204,15 @@ test('enabled OTP uses the fake mail provider and gates the final submit', async
   await page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' }).check();
   await scanAccessibility(page, 'email verification requested');
 
-  const sendResponse = page.waitForResponse((response) =>
-    response.url().includes('/api/reports/email-verification/request') && response.request().method() === 'POST'
+  const sendResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/reports/email-verification/request') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Poslať kód' }).click();
   expect((await sendResponse).status()).toBe(200);
   const fakeDelivery = await page.request.get('http://127.0.0.1:5001/__test/email-verification/latest-code');
   expect(fakeDelivery.status()).toBe(200);
-  const { code, email } = await fakeDelivery.json() as { code: string; email: string };
+  const { code, email } = (await fakeDelivery.json()) as { code: string; email: string };
   expect(email).toBe('otp-e2e@example.test');
 
   await page.reload();
@@ -204,20 +220,21 @@ test('enabled OTP uses the fake mail provider and gates the final submit', async
   expect(new URL(page.url()).searchParams.get('step')).toBe('2');
   await expect(page.getByText('Krok 2 z 3')).toBeVisible();
   await expect(page.getByLabel('Jednorazový kód')).toHaveValue('');
-  expect(requestLedger.filter((entry) =>
-    entry.method === 'POST' && entry.pathname.endsWith('/email-verification/request')
-  )).toHaveLength(1);
+  expect(
+    requestLedger.filter((entry) => entry.method === 'POST' && entry.pathname.endsWith('/email-verification/request')),
+  ).toHaveLength(1);
 
   await page.getByLabel('Jednorazový kód').fill(code);
-  const verifyResponse = page.waitForResponse((response) =>
-    response.url().includes('/api/reports/email-verification/verify') && response.request().method() === 'POST'
+  const verifyResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/reports/email-verification/verify') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Overiť e-mail' }).click();
   expect((await verifyResponse).status()).toBe(200);
   await expect(page.getByText('Krok 3 z 3')).toBeVisible();
-  await page.waitForFunction(() => Object.keys(sessionStorage).some((key) =>
-    key.startsWith('plfr:public-report-verification:v1:')
-  ));
+  await page.waitForFunction(() =>
+    Object.keys(sessionStorage).some((key) => key.startsWith('plfr:public-report-verification:v1:')),
+  );
   await page.reload();
   await expect(page.getByText('Krok 3 z 3')).toBeVisible();
   await scanAccessibility(page, 'verified final review step');
@@ -231,14 +248,18 @@ test('enabled OTP uses the fake mail provider and gates the final submit', async
   await page.keyboard.press('Enter');
   await expect(page.getByText('Krok 3 z 3')).toBeVisible();
 
-  const submitResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith('/api/reports') && response.request().method() === 'POST'
+  const submitResponsePromise = page.waitForResponse(
+    (response) => response.url().endsWith('/api/reports') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Uložiť hlásenie lokálne' }).click();
   const submitResponse = await submitResponsePromise;
   expect(submitResponse.status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' })).toBeVisible();
-  const emailPosts = requestLedger.filter((entry) => entry.method === 'POST' && entry.pathname.includes('email-verification'));
+  await expect(
+    page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' }),
+  ).toBeVisible();
+  const emailPosts = requestLedger.filter(
+    (entry) => entry.method === 'POST' && entry.pathname.includes('email-verification'),
+  );
   expect(emailPosts.map((entry) => entry.pathname)).toEqual([
     '/api/reports/email-verification/request',
     '/api/reports/email-verification/verify',
@@ -274,14 +295,18 @@ test('Q99 flow sends its literal code and free text to the server', async ({ pag
   expect(body).toMatchObject({ success: true, filesReceived: 0 });
   expect(payload).toContain('name="properties[typ_poruchy]"\r\n\r\nQ99\r\n');
   expect(payload).toContain('name="properties[iny_druh_poruchy]"\r\n\r\nSynthetic Q99 description.\r\n');
-  await expect(page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Hlásenie uložené lokálne — nie je oficiálne prijaté' }),
+  ).toBeVisible();
   await scanAccessibility(page, 'Q99 local result');
   expect(requestLedger.filter((entry) => entry.method === 'POST').map((entry) => entry.pathname)).toEqual([
     '/api/reports',
   ]);
 });
 
-test('required-field errors are associated, recover after correction, and work at a mobile viewport', async ({ page }) => {
+test('required-field errors are associated, recover after correction, and work at a mobile viewport', async ({
+  page,
+}) => {
   await openLamp(page, { width: 390, height: 844 });
   await scanAccessibility(page, 'mobile step one');
   await page.getByRole('button', { name: 'Ďalej' }).click();
@@ -303,7 +328,9 @@ test('required-field errors are associated, recover after correction, and work a
   await firstFault.focus();
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('radio', { name: 'Svietidlo sa rozsvieti a po určitom čase / niekoľkých minútach zhasne' })).toBeChecked();
+  await expect(
+    page.getByRole('radio', { name: 'Svietidlo sa rozsvieti a po určitom čase / niekoľkých minútach zhasne' }),
+  ).toBeChecked();
 
   const next = page.getByRole('button', { name: 'Ďalej' });
   await next.focus();
@@ -311,10 +338,15 @@ test('required-field errors are associated, recover after correction, and work a
   await expect(page.getByText('Krok 2 z 2')).toBeVisible();
   await page.getByRole('button', { name: 'Späť' }).click();
   await expect(phone).toHaveValue('+421901234567');
-  await expect(page.getByRole('radio', { name: 'Svietidlo sa rozsvieti a po určitom čase / niekoľkých minútach zhasne' })).toBeChecked();
+  await expect(
+    page.getByRole('radio', { name: 'Svietidlo sa rozsvieti a po určitom čase / niekoľkých minútach zhasne' }),
+  ).toBeChecked();
 });
 
-test('a report the city did not confirm sends the resident to the mailbox and survives a reload', async ({ page, requestLedger }) => {
+test('a report the city did not confirm sends the resident to the mailbox and survives a reload', async ({
+  page,
+  requestLedger,
+}) => {
   await page.route('**/api/reports/submission/status', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ forwarding: true }) });
@@ -326,8 +358,13 @@ test('a report the city did not confirm sends the resident to the mailbox and su
       contentType: 'application/json',
       headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5173', 'Access-Control-Allow-Credentials': 'true' },
       body: JSON.stringify({
-        success: true, duplicate: false, forwarded: false, unconfirmed: true,
-        retryAfterSeconds: 600, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+        success: true,
+        duplicate: false,
+        forwarded: false,
+        unconfirmed: true,
+        retryAfterSeconds: 600,
+        filesReceived: 0,
+        receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
       }),
     });
   });
@@ -364,8 +401,11 @@ test('contact-step footer wraps without horizontal overflow at a narrow mobile v
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
   expect(dimensions.clientWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
   expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
-  expect(await page.getByRole('button', { name: 'Pokračovať na kontrolu' })
-    .evaluate((button) => getComputedStyle(button).transitionDuration)).toBe('0s');
+  expect(
+    await page
+      .getByRole('button', { name: 'Pokračovať na kontrolu' })
+      .evaluate((button) => getComputedStyle(button).transitionDuration),
+  ).toBe('0s');
   await scanAccessibility(page, 'narrow mobile contact step');
 
   await fillContact(page);
@@ -383,14 +423,21 @@ test('contact-step footer wraps without horizontal overflow at a narrow mobile v
 });
 
 function lampJson(id: number, inventoryNumber: string) {
-  return JSON.stringify({ success: true, data: { id, inventory_number: inventoryNumber, latitude: 48.7, longitude: 21.25 } });
+  return JSON.stringify({
+    success: true,
+    data: { id, inventory_number: inventoryNumber, latitude: 48.7, longitude: 21.25 },
+  });
 }
 
 test('target changes discard stale light-point response data', async ({ page, requestLedger }) => {
   let releaseFirstResponse!: () => void;
-  const firstResponseReleased = new Promise<void>((resolve) => { releaseFirstResponse = resolve; });
+  const firstResponseReleased = new Promise<void>((resolve) => {
+    releaseFirstResponse = resolve;
+  });
   let firstResponseWasReturned!: () => void;
-  const firstResponseReturned = new Promise<void>((resolve) => { firstResponseWasReturned = resolve; });
+  const firstResponseReturned = new Promise<void>((resolve) => {
+    firstResponseWasReturned = resolve;
+  });
 
   await page.route('http://127.0.0.1:5173/api/light-points/*', async (route) => {
     markRequestIntercepted(requestLedger, route.request());
@@ -419,7 +466,7 @@ test('target changes discard stale light-point response data', async ({ page, re
     window.history.replaceState(
       { usr: { reportTarget: { kind: 'light-point', lightPointId: 1 } }, key: 'target-a', idx: 0 },
       '',
-      '/report'
+      '/report',
     );
   });
   await page.goto('/report', { waitUntil: 'domcontentloaded' });
@@ -427,7 +474,7 @@ test('target changes discard stale light-point response data', async ({ page, re
     window.history.pushState(
       { usr: { reportTarget: { kind: 'light-point', lightPointId: 2 } }, key: 'target-b', idx: 1 },
       '',
-      '/report'
+      '/report',
     );
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
@@ -458,7 +505,7 @@ test('same-lamp locale changes preserve user edits without refetch', async ({ pa
     window.history.replaceState(
       { usr: { reportTarget: { kind: 'light-point', lightPointId: 1 } }, key: 'same-target', idx: 0 },
       '',
-      '/report'
+      '/report',
     );
   });
   await page.goto('/report');
@@ -506,9 +553,7 @@ test('an unavailable server is reported and the report is not sent a second time
     await route.abort('failed');
   });
 
-  const requestPromise = page.waitForRequest((request) =>
-    request.url() === SUBMIT_URL && request.method() === 'POST'
-  );
+  const requestPromise = page.waitForRequest((request) => request.url() === SUBMIT_URL && request.method() === 'POST');
   await page.getByRole('button', { name: 'Pokračovať na kontrolu' }).click();
   await page.getByRole('button', { name: 'Uložiť hlásenie lokálne' }).click();
   await requestPromise;
@@ -556,7 +601,9 @@ test('international phone rules are strict and localized', async ({ page, reques
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
 });
 
-test('English locale translates all public form labels, options and validation and preserves chosen data', async ({ page }) => {
+test('English locale translates all public form labels, options and validation and preserves chosen data', async ({
+  page,
+}) => {
   await openLamp(page);
   await page.getByLabel(DETAIL_LABEL).fill('Kept across locale change');
   await page.getByRole('button', { name: 'EN – Angličtina' }).click();

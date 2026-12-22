@@ -21,9 +21,21 @@ function TargetControls() {
 
   return (
     <nav aria-label="Synthetic test targets">
-      <button type="button" onClick={() => navigate('/report', { state: { reportTarget: { kind: 'light-point', lightPointId: 1 } } })}>Target A</button>
-      <button type="button" onClick={() => navigate('/report', { state: { reportTarget: { kind: 'light-point', lightPointId: 2 } } })}>Target B</button>
-      <button type="button" onClick={() => navigate(-1)}>Browser back</button>
+      <button
+        type="button"
+        onClick={() => navigate('/report', { state: { reportTarget: { kind: 'light-point', lightPointId: 1 } } })}
+      >
+        Target A
+      </button>
+      <button
+        type="button"
+        onClick={() => navigate('/report', { state: { reportTarget: { kind: 'light-point', lightPointId: 2 } } })}
+      >
+        Target B
+      </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
     </nav>
   );
 }
@@ -37,9 +49,11 @@ export function ReportFormTestRouter({ withMapHistory = false }: { withMapHistor
   return (
     <ReportFormLocaleProvider>
       <MemoryRouter
-        initialEntries={withMapHistory
-          ? ['/map', { pathname: '/report', state: { reportTarget: { kind: 'light-point', lightPointId: 1 } } }]
-          : [{ pathname: '/report', state: { reportTarget: { kind: 'light-point', lightPointId: 1 } } }]}
+        initialEntries={
+          withMapHistory
+            ? ['/map', { pathname: '/report', state: { reportTarget: { kind: 'light-point', lightPointId: 1 } } }]
+            : [{ pathname: '/report', state: { reportTarget: { kind: 'light-point', lightPointId: 1 } } }]
+        }
       >
         <TargetControls />
         <LocationSearchProbe />
@@ -52,7 +66,13 @@ export function ReportFormTestRouter({ withMapHistory = false }: { withMapHistor
   );
 }
 
-export function ReportDraftReloadRouter({ search, withTargetControls = false }: { search: string; withTargetControls?: boolean }) {
+export function ReportDraftReloadRouter({
+  search,
+  withTargetControls = false,
+}: {
+  search: string;
+  withTargetControls?: boolean;
+}) {
   return (
     <ReportFormLocaleProvider>
       <MemoryRouter initialEntries={[{ pathname: '/report', search }]}>

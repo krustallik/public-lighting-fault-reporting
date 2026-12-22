@@ -73,13 +73,23 @@ export function ExportMenu({ search = '' }: ExportMenuProps) {
       {open && (
         <div id={menuId} role="menu" aria-label="Formát exportu" className={styles.popup}>
           {FORMATS.map(({ format, label }) => (
-            <button key={format} type="button" role="menuitem" className={styles.item} onClick={() => void choose(format)}>
+            <button
+              key={format}
+              type="button"
+              role="menuitem"
+              className={styles.item}
+              onClick={() => void choose(format)}
+            >
               {label}
             </button>
           ))}
         </div>
       )}
-      {error && <p className={shared.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

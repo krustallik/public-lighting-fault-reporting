@@ -20,16 +20,25 @@ function useLightPoints() {
   useEffect(() => {
     let active = true;
     getLightPoints()
-      .then((all) => { if (active) setPoints(all.filter(isValidLightPointCoords)); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+      .then((all) => {
+        if (active) setPoints(all.filter(isValidLightPointCoords));
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   return { points, failed };
 }
 
 export function LightPointsMap() {
   const [theme, setTheme] = usePrefersColorScheme();
-  const { locale, messages: { page, map: messages, form } } = useReportFormLocale();
+  const {
+    locale,
+    messages: { page, map: messages, form },
+  } = useReportFormLocale();
   const navigate = useNavigate();
   const { state: navigationState } = useLocation();
   const { points, failed: pointsFailed } = useLightPoints();
@@ -40,16 +49,24 @@ export function LightPointsMap() {
   const device = useDeviceRecenter(map);
 
   // The only thing a resident can do on the map: pick a lamp and report it.
-  const selectPoint = useCallback((point: LightPoint) => {
-    void navigate('/report', { state: createReportNavigationState({ kind: 'light-point', lightPointId: point.id }) });
-  }, [navigate]);
+  const selectPoint = useCallback(
+    (point: LightPoint) => {
+      void navigate('/report', { state: createReportNavigationState({ kind: 'light-point', lightPointId: point.id }) });
+    },
+    [navigate],
+  );
 
   const tiles = mapTiles(theme);
   const mapUnavailable = mapFailed || !tilesArrive;
   const locationFailed = ['denied', 'timeout', 'unsupported', 'unavailable'].includes(device.status);
-  const locationMessage = device.status === 'idle' ? ''
-    : device.status === 'available' ? (device.recentered ? messages.recenterStatus : '')
-      : messages.locationMessages[device.status];
+  const locationMessage =
+    device.status === 'idle'
+      ? ''
+      : device.status === 'available'
+        ? device.recentered
+          ? messages.recenterStatus
+          : ''
+        : messages.locationMessages[device.status];
 
   return (
     <main className={styles.wrapper} data-theme={theme} data-darken-tiles={tiles.darkened}>
@@ -60,8 +77,10 @@ export function LightPointsMap() {
             tiles={tiles}
             points={points}
             labels={{
-              inventory: form.inventoryPrefix, choose: messages.choosePoint,
-              zoomIn: messages.zoomIn, zoomOut: messages.zoomOut,
+              inventory: form.inventoryPrefix,
+              choose: messages.choosePoint,
+              zoomIn: messages.zoomIn,
+              zoomOut: messages.zoomOut,
             }}
             devicePosition={device.position}
             onReady={setMap}
@@ -82,22 +101,30 @@ export function LightPointsMap() {
 
       {!mapUnavailable && (
         <div className={styles.bottomControls} data-testid="map-controls-bottom">
-          <p className={styles.mapHint}>{messages.hint} <a href="/ako-nahlasit-poruchu">{messages.guideLink}</a></p>
+          <p className={styles.mapHint}>
+            {messages.hint} <a href="/ako-nahlasit-poruchu">{messages.guideLink}</a>
+          </p>
         </div>
       )}
 
       {pointsFailed && (
-        <p className={styles.warningNotice} role="status" aria-live="polite">{messages.pointsFailure}</p>
+        <p className={styles.warningNotice} role="status" aria-live="polite">
+          {messages.pointsFailure}
+        </p>
       )}
       {locationFailed ? (
-        <p className={styles.locationNotice} role="status">{locationMessage}</p>
+        <p className={styles.locationNotice} role="status">
+          {locationMessage}
+        </p>
       ) : (
         <p className={styles.srOnly} role="status" aria-live="polite" aria-label={messages.geolocationStatus}>
           {locationMessage}
         </p>
       )}
       {navigationState?.notice === 'target-required' && (
-        <p className={styles.failureNotice} role="status">{messages.targetRequiredNotice}</p>
+        <p className={styles.failureNotice} role="status">
+          {messages.targetRequiredNotice}
+        </p>
       )}
 
       {mapUnavailable && (

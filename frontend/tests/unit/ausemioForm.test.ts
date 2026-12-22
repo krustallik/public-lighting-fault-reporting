@@ -1,25 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AUSEMIO_FAULT_TYPE_CODES,
-  AUSEMIO_FAULT_TYPE_OTHER,
-  AUSEMIO_SERVICE_VO,
-} from '@/config/ausemioForm';
+import { AUSEMIO_FAULT_TYPE_CODES, AUSEMIO_FAULT_TYPE_OTHER, AUSEMIO_SERVICE_VO } from '@/config/ausemioForm';
 import { getReportFormMessages } from '@/i18n/reportFormMessages';
 
 describe('fields and codes of the city form', () => {
   it('fixes the product service to VO and contains exactly the public fault codes', () => {
     expect(AUSEMIO_SERVICE_VO).toBe('2');
-    expect(AUSEMIO_FAULT_TYPE_CODES).toEqual([
-      'Q',
-      'Q1',
-      'Q2',
-      'Q3',
-      'Q4',
-      'Q6',
-      'Q10',
-      'Q61',
-      'Q99',
-    ]);
+    expect(AUSEMIO_FAULT_TYPE_CODES).toEqual(['Q', 'Q1', 'Q2', 'Q3', 'Q4', 'Q6', 'Q10', 'Q61', 'Q99']);
     expect(AUSEMIO_FAULT_TYPE_OTHER).toBe('Q99');
     expect(AUSEMIO_FAULT_TYPE_CODES).not.toContain('Q5');
     expect(AUSEMIO_FAULT_TYPE_CODES).not.toContain('Q20');

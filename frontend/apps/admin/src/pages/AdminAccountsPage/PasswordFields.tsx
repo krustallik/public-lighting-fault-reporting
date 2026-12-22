@@ -15,11 +15,23 @@ export function passwordProblem(value: string, repeated: string): string | null 
 }
 
 export function PasswordFields({ value, repeated, onChange, onRepeatedChange }: PasswordFieldsProps) {
-  const common = { type: 'password', autoComplete: 'new-password', required: true, minLength: 12, maxLength: 72 } as const;
+  const common = {
+    type: 'password',
+    autoComplete: 'new-password',
+    required: true,
+    minLength: 12,
+    maxLength: 72,
+  } as const;
   return (
     <>
-      <label>Nové heslo<input {...common} value={value} onChange={(event) => onChange(event.target.value)} /></label>
-      <label>Zopakujte heslo<input {...common} value={repeated} onChange={(event) => onRepeatedChange(event.target.value)} /></label>
+      <label>
+        Nové heslo
+        <input {...common} value={value} onChange={(event) => onChange(event.target.value)} />
+      </label>
+      <label>
+        Zopakujte heslo
+        <input {...common} value={repeated} onChange={(event) => onRepeatedChange(event.target.value)} />
+      </label>
     </>
   );
 }

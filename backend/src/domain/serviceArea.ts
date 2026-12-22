@@ -9,7 +9,10 @@ import type Polygon from 'jsts/org/locationtech/jts/geom/Polygon.js';
 import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js';
 
 export type ServiceAreaClassification = 'inside' | 'outside' | 'invalid-coordinate' | 'unavailable';
-interface ServiceAreaPoint { latitude: number; longitude: number }
+interface ServiceAreaPoint {
+  latitude: number;
+  longitude: number;
+}
 type ServiceAreaGeometry = { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
 interface ServiceAreaArtifactManifest {
   schemaVersion: number;
@@ -22,9 +25,18 @@ const geometryFactory = new GeometryFactory();
 const geoJsonReader = new GeoJSONReader(geometryFactory);
 
 function isFinitePosition(value: unknown): value is [number, number] {
-  return Array.isArray(value) && value.length === 2 &&
-    typeof value[0] === 'number' && Number.isFinite(value[0]) && value[0] >= -180 && value[0] <= 180 &&
-    typeof value[1] === 'number' && Number.isFinite(value[1]) && value[1] >= -90 && value[1] <= 90;
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    typeof value[0] === 'number' &&
+    Number.isFinite(value[0]) &&
+    value[0] >= -180 &&
+    value[0] <= 180 &&
+    typeof value[1] === 'number' &&
+    Number.isFinite(value[1]) &&
+    value[1] >= -90 &&
+    value[1] <= 90
+  );
 }
 
 function isRing(value: unknown): value is [number, number][][] {
@@ -42,8 +54,12 @@ function isBoundaryJson(value: unknown): value is ServiceAreaGeometry {
   if (!value || typeof value !== 'object' || !('type' in value) || !('coordinates' in value)) return false;
   const geometry = value as ServiceAreaGeometry;
   if (geometry.type === 'Polygon') return isPolygonCoordinates(geometry.coordinates);
-  return geometry.type === 'MultiPolygon' && Array.isArray(geometry.coordinates) &&
-    geometry.coordinates.length > 0 && geometry.coordinates.every(isPolygonCoordinates);
+  return (
+    geometry.type === 'MultiPolygon' &&
+    Array.isArray(geometry.coordinates) &&
+    geometry.coordinates.length > 0 &&
+    geometry.coordinates.every(isPolygonCoordinates)
+  );
 }
 
 function isJstsGeometry(value: unknown): value is Polygon {
@@ -61,16 +77,18 @@ function parseValidBoundary(value: unknown): Polygon {
 
 export function loadServiceAreaArtifact(
   artifactPath = ARTIFACT_PATH,
-  manifestPath = MANIFEST_PATH
+  manifestPath = MANIFEST_PATH,
 ): (point: unknown) => ServiceAreaClassification {
   try {
     const artifactBytes = readFileSync(artifactPath);
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ServiceAreaArtifactManifest;
     if (
-      manifest.schemaVersion !== 1 || manifest.output?.crs !== 'OGC:CRS84' ||
+      manifest.schemaVersion !== 1 ||
+      manifest.output?.crs !== 'OGC:CRS84' ||
       manifest.output.axisOrder !== 'longitude,latitude' ||
       createHash('sha256').update(artifactBytes).digest('hex') !== manifest.output.geojsonSha256
-    ) throw new Error('Service-area artifact checksum or manifest is invalid');
+    )
+      throw new Error('Service-area artifact checksum or manifest is invalid');
     return createServiceAreaClassifier(parseValidBoundary(JSON.parse(artifactBytes.toString('utf8'))));
   } catch {
     return () => 'unavailable';
@@ -92,18 +110,22 @@ export function createServiceAreaClassifier(boundary: unknown): (point: unknown)
     const latitude = (value as ServiceAreaPoint).latitude;
     const longitude = (value as ServiceAreaPoint).longitude;
     if (
-      typeof latitude !== 'number' || typeof longitude !== 'number' ||
-      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180
-    ) return 'invalid-coordinate';
+      typeof latitude !== 'number' ||
+      typeof longitude !== 'number' ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    )
+      return 'invalid-coordinate';
 
     try {
       const point = geometryFactory.createPoint(new Coordinate(longitude, latitude));
       const polygonCount = geometry.getGeometryType() === 'Polygon' ? 1 : geometry.getNumGeometries();
       for (let polygonIndex = 0; polygonIndex < polygonCount; polygonIndex += 1) {
-        const polygon = geometry.getGeometryType() === 'Polygon'
-          ? geometry
-          : geometry.getGeometryN(polygonIndex);
+        const polygon = geometry.getGeometryType() === 'Polygon' ? geometry : geometry.getGeometryN(polygonIndex);
         for (let ringIndex = 0; ringIndex < polygon.getNumInteriorRing(); ringIndex += 1) {
           if (RelateOp.intersects(polygon.getInteriorRingN(ringIndex), point)) return 'outside';
         }

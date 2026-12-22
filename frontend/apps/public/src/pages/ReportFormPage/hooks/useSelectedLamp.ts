@@ -22,7 +22,9 @@ export function useSelectedLamp(lightPointId: number): SelectedLampState {
       .catch(() => {
         if (!cancelled) setLamp({ inventoryNumber: null, lookupFailed: true });
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [lightPointId]);
 
   return lamp;

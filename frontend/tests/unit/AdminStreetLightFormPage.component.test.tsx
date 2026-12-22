@@ -5,17 +5,27 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminStreetLightFormPage } from '@admin/pages/AdminStreetLightFormPage/AdminStreetLightFormPage';
 
-const { api } = vi.hoisted(() => ({ api: {
-  getStreetLight: vi.fn(), createStreetLight: vi.fn(), updateStreetLight: vi.fn(),
-} }));
+const { api } = vi.hoisted(() => ({
+  api: {
+    getStreetLight: vi.fn(),
+    createStreetLight: vi.fn(),
+    updateStreetLight: vi.fn(),
+  },
+}));
 vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 const light = {
-  id: 19, inventory_number: 'SYN-LP-19',
-  latitude: '48.7164', longitude: '21.2611',
-  created_at: '2026-10-01T10:00:00.000Z', updated_at: '2026-10-01T10:00:00.000Z',
+  id: 19,
+  inventory_number: 'SYN-LP-19',
+  latitude: '48.7164',
+  longitude: '21.2611',
+  created_at: '2026-10-01T10:00:00.000Z',
+  updated_at: '2026-10-01T10:00:00.000Z',
 };
 
 function LocationProbe() {
@@ -32,7 +42,7 @@ function renderForm(path = '/street-lights/new') {
         <Route path="/street-lights/:id/edit" element={<AdminStreetLightFormPage />} />
         <Route path="/street-lights/:id" element={<p>Detail svetelného bodu</p>} />
       </Routes>
-    </MemoryRouter>
+    </MemoryRouter>,
   );
 }
 
@@ -67,9 +77,13 @@ describe('AdminStreetLightFormPage', () => {
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
-    await waitFor(() => expect(api.createStreetLight).toHaveBeenCalledWith({
-      inventoryNumber: 'SYN-NEW-1', latitude: 48.7164, longitude: 21.2611,
-    }));
+    await waitFor(() =>
+      expect(api.createStreetLight).toHaveBeenCalledWith({
+        inventoryNumber: 'SYN-NEW-1',
+        latitude: 48.7164,
+        longitude: 21.2611,
+      }),
+    );
     expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
     expect(screen.getByLabelText('Aktuálna URL').textContent).toBe('/street-lights/20');
   });
@@ -79,7 +93,13 @@ describe('AdminStreetLightFormPage', () => {
     expect(screen.getByLabelText('Číslo stožiara *')).toBeTruthy();
     expect(screen.getByLabelText('Zemepisná šírka *')).toBeTruthy();
     expect(screen.getByLabelText('Zemepisná dĺžka *')).toBeTruthy();
-    for (const removed of ['Externé ID (nepovinné)', 'Adresa / ulica', 'Okres / lokalita', 'Typ svietidla', 'Technický stav']) {
+    for (const removed of [
+      'Externé ID (nepovinné)',
+      'Adresa / ulica',
+      'Okres / lokalita',
+      'Typ svietidla',
+      'Technický stav',
+    ]) {
       expect(screen.queryByLabelText(removed)).toBeNull();
     }
     expect(screen.getAllByRole('textbox').length + screen.getAllByRole('spinbutton').length).toBe(3);
@@ -88,15 +108,19 @@ describe('AdminStreetLightFormPage', () => {
   it('loads an inventory record and saves edits', async () => {
     const user = userEvent.setup();
     renderForm('/street-lights/19/edit');
-    expect((await screen.findByLabelText('Číslo stožiara *') as HTMLInputElement).value).toBe('SYN-LP-19');
+    expect(((await screen.findByLabelText('Číslo stožiara *')) as HTMLInputElement).value).toBe('SYN-LP-19');
     expect((screen.getByLabelText('Zemepisná šírka *') as HTMLInputElement).value).toBe('48.7164');
     await user.clear(screen.getByLabelText('Číslo stožiara *'));
     await user.type(screen.getByLabelText('Číslo stožiara *'), 'SYN-LP-19-EDIT');
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
-    await waitFor(() => expect(api.updateStreetLight).toHaveBeenCalledWith(19, {
-      inventoryNumber: 'SYN-LP-19-EDIT', latitude: 48.7164, longitude: 21.2611,
-    }));
+    await waitFor(() =>
+      expect(api.updateStreetLight).toHaveBeenCalledWith(19, {
+        inventoryNumber: 'SYN-LP-19-EDIT',
+        latitude: 48.7164,
+        longitude: 21.2611,
+      }),
+    );
     expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
   });
 

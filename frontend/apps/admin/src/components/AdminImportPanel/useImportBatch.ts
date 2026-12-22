@@ -62,7 +62,8 @@ export function useImportBatch({ onImported, onError }: ImportBatchOptions) {
   const counts = resultCounts(batch);
   const shownRows = (outcome: string | null) => counts.find((item) => item.outcome === outcome && item.count > 0);
   // Until a number is chosen, the rows that need attention come first.
-  const shown = shownRows(params.get('batchOutcome')) ?? shownRows('failed') ?? shownRows('skipped') ?? shownRows(ALL_ROWS);
+  const shown =
+    shownRows(params.get('batchOutcome')) ?? shownRows('failed') ?? shownRows('skipped') ?? shownRows(ALL_ROWS);
   const finished = batch !== null && !isRunning(batch);
   const shownOutcome = finished ? shown?.outcome : undefined;
   const totalPages = Math.max(1, Math.ceil((shown?.count ?? 0) / PAGE_SIZE));
@@ -75,10 +76,17 @@ export function useImportBatch({ onImported, onError }: ImportBatchOptions) {
     }
     let cancelled = false;
     const filter = shownOutcome === ALL_ROWS ? {} : { outcome: shownOutcome };
-    adminApi.getImportRows(batchId, { ...filter, limit: PAGE_SIZE, page })
-      .then((result) => { if (!cancelled) setRows(result.items); })
-      .catch((cause) => { if (!cancelled) onError(errorMessage(cause, 'Riadky importu sa nepodarilo načítať')); });
-    return () => { cancelled = true; };
+    adminApi
+      .getImportRows(batchId, { ...filter, limit: PAGE_SIZE, page })
+      .then((result) => {
+        if (!cancelled) setRows(result.items);
+      })
+      .catch((cause) => {
+        if (!cancelled) onError(errorMessage(cause, 'Riadky importu sa nepodarilo načítať'));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [batchId, shownOutcome, page, onError]);
 
   return {
@@ -87,9 +95,7 @@ export function useImportBatch({ onImported, onError }: ImportBatchOptions) {
     counts: counts.map(({ outcome, ...item }) => ({
       ...item,
       selected: outcome === shownOutcome,
-      onSelect: finished
-        ? () => updateAdminQuery(setParams, { batchOutcome: outcome, batchPage: null })
-        : undefined,
+      onSelect: finished ? () => updateAdminQuery(setParams, { batchOutcome: outcome, batchPage: null }) : undefined,
     })),
     rows,
     page,

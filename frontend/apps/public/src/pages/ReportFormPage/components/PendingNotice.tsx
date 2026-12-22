@@ -23,7 +23,9 @@ export function PendingNotice({ submission, messages: { form: t }, email }: Pend
   return (
     <section className={styles.awaitingCity} role="status">
       <h2>{t.unconfirmedTitle}</h2>
-      <p>{(waitSeconds > 0 ? t.unconfirmedWaiting : t.unconfirmedRepeat)(pending.prepared?.formValues.email ?? email)}</p>
+      <p>
+        {(waitSeconds > 0 ? t.unconfirmedWaiting : t.unconfirmedRepeat)(pending.prepared?.formValues.email ?? email)}
+      </p>
     </section>
   );
 }

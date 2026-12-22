@@ -12,19 +12,26 @@ function database(answer: (sql: string) => { rows: unknown[] } = () => ({ rows: 
 }
 
 describe('the server command for the first administrator', () => {
-  it.each([
-    { username: 'x' }, { password: 'short' }, { password: 'x'.repeat(73) }, { fullName: '  ' },
-  ])('refuses %j before touching the database', async (wrong) => {
-    const { pool, connect } = database();
-    await expect(createFirstAdmin(pool, { ...validInput, ...wrong })).rejects.toThrow(/3 to 80 letters/);
-    expect(connect).not.toHaveBeenCalled();
-  });
+  it.each([{ username: 'x' }, { password: 'short' }, { password: 'x'.repeat(73) }, { fullName: '  ' }])(
+    'refuses %j before touching the database',
+    async (wrong) => {
+      const { pool, connect } = database();
+      await expect(createFirstAdmin(pool, { ...validInput, ...wrong })).rejects.toThrow(/3 to 80 letters/);
+      expect(connect).not.toHaveBeenCalled();
+    },
+  );
 
   it('takes the lock before it looks whether there is one already, and then changes nothing', async () => {
-    const { pool, query, release } = database((sql) => ({ rows: sql.includes('FROM admins') ? [{ id: 3, username: 'first' }] : [] }));
+    const { pool, query, release } = database((sql) => ({
+      rows: sql.includes('FROM admins') ? [{ id: 3, username: 'first' }] : [],
+    }));
     await expect(createFirstAdmin(pool, validInput)).rejects.toThrow('An administrator already exists.');
-    expect(query.mock.calls.map(([sql]) => sql.split(' ').slice(0, 2).join(' ')))
-      .toEqual(['BEGIN', 'SELECT pg_advisory_xact_lock($1,', 'SELECT id,', 'ROLLBACK']);
+    expect(query.mock.calls.map(([sql]) => sql.split(' ').slice(0, 2).join(' '))).toEqual([
+      'BEGIN',
+      'SELECT pg_advisory_xact_lock($1,',
+      'SELECT id,',
+      'ROLLBACK',
+    ]);
     expect(release).toHaveBeenCalledOnce();
   });
 
@@ -39,6 +46,8 @@ describe('the server command for the first administrator', () => {
   });
 
   it('has nobody to give a new password to on an empty server', async () => {
-    await expect(resetFirstAdminPassword(database().pool, 'synthetic-password-123')).rejects.toThrow('There is no administrator yet.');
+    await expect(resetFirstAdminPassword(database().pool, 'synthetic-password-123')).rejects.toThrow(
+      'There is no administrator yet.',
+    );
   });
 });

@@ -50,11 +50,17 @@ export interface SourceCollection {
 
 export function validatePosition(value: unknown, source: string): asserts value is [number, number, number] {
   if (
-    !Array.isArray(value) || value.length !== 3 ||
-    typeof value[0] !== 'number' || !Number.isFinite(value[0]) ||
-    typeof value[1] !== 'number' || !Number.isFinite(value[1]) ||
-    typeof value[2] !== 'number' || !Number.isFinite(value[2]) || value[2] !== 0
-  ) fail(`Invalid ${source} coordinate structure`);
+    !Array.isArray(value) ||
+    value.length !== 3 ||
+    typeof value[0] !== 'number' ||
+    !Number.isFinite(value[0]) ||
+    typeof value[1] !== 'number' ||
+    !Number.isFinite(value[1]) ||
+    typeof value[2] !== 'number' ||
+    !Number.isFinite(value[2]) ||
+    value[2] !== 0
+  )
+    fail(`Invalid ${source} coordinate structure`);
 }
 
 export function validateRings(geometry: SourceFeature['geometry']): void {
@@ -98,7 +104,8 @@ function validateSourceManifest(sourceBytes: Buffer, manifest: SourceManifest): 
     manifest.license.identifier !== 'CC-BY-4.0' ||
     manifest.license.attribution !== SOURCE_ATTRIBUTION ||
     manifest.sourceSubsetFile !== 'kosice-okres-802-805.epsg8353.json'
-  ) fail('Source provenance manifest or committed source checksum is invalid');
+  )
+    fail('Source provenance manifest or committed source checksum is invalid');
 }
 
 /** The committed copy of the four city districts, refused when a single byte of it or of its origin differs. */
@@ -111,16 +118,21 @@ export function parseSource(sourceBytes: Buffer, manifest: SourceManifest): Sour
     return fail('Committed source snapshot is not valid JSON');
   }
   if (
-    source.type !== 'FeatureCollection' || source.sourceCrs !== EXPECTED_SOURCE_CRS ||
+    source.type !== 'FeatureCollection' ||
+    source.sourceCrs !== EXPECTED_SOURCE_CRS ||
     !Array.isArray(source.features) ||
     JSON.stringify(source.features.map((feature) => feature.id)) !== JSON.stringify(EXPECTED_IDS)
-  ) fail('Committed source snapshot has an unexpected schema, CRS, or identifier set');
+  )
+    fail('Committed source snapshot has an unexpected schema, CRS, or identifier set');
 
   for (const feature of source.features) {
     if (
-      feature.type !== 'Feature' || feature.id !== feature.properties.IDN3 ||
-      feature.geometry?.type !== 'MultiPolygon' || !Array.isArray(feature.geometry.coordinates)
-    ) fail('Committed source feature is malformed');
+      feature.type !== 'Feature' ||
+      feature.id !== feature.properties.IDN3 ||
+      feature.geometry?.type !== 'MultiPolygon' ||
+      !Array.isArray(feature.geometry.coordinates)
+    )
+      fail('Committed source feature is malformed');
     validateRings(feature.geometry);
   }
   return source;

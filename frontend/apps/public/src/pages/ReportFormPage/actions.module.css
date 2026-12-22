@@ -37,7 +37,9 @@
   border-radius: var(--radius);
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.1s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.1s ease;
 }
 
 .button:hover:not(:disabled) {

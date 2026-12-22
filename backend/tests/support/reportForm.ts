@@ -29,8 +29,10 @@ export function reportForm(
 /** Accepts every report without a database. */
 export const acceptingHistory: FaultHistoryStore = {
   async recordSubmission(_input, authorize) {
-    if (authorize && !await authorize({} as never)) return { authorized: false };
+    if (authorize && !(await authorize({} as never))) return { authorized: false };
     return { authorized: true, automaticNotes: [] };
   },
-  async listHistory() { return { items: [], total: 0 }; },
+  async listHistory() {
+    return { items: [], total: 0 };
+  },
 };

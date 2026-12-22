@@ -40,10 +40,13 @@ export function usePendingSubmission(storedDraft: StoredReportDraft | null) {
   const awaitingCity = pending !== null && pending.retryNotBefore !== null;
   const { now, refresh } = useClock(pending === null ? null : awaitingCity ? 1000 : 60_000);
 
-  const changePending = useCallback((next: PendingSubmission | null) => {
-    refresh();
-    setPending(next);
-  }, [refresh]);
+  const changePending = useCallback(
+    (next: PendingSubmission | null) => {
+      refresh();
+      setPending(next);
+    },
+    [refresh],
+  );
 
   return {
     pending,

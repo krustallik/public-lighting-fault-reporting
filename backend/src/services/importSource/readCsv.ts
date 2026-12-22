@@ -3,7 +3,14 @@ import { parseCsvRecords } from '../csvRecords.js';
 import { detectColumns, type ColumnMapping } from './columns.js';
 import type { ImportEncoding } from './decode.js';
 import { detectDelimiter, isBlank } from './delimiter.js';
-import { assertMapping, assertRowCount, DELIMITERS, ImportColumnsError, isComplete, type ReadResult } from './readResult.js';
+import {
+  assertMapping,
+  assertRowCount,
+  DELIMITERS,
+  ImportColumnsError,
+  isComplete,
+  type ReadResult,
+} from './readResult.js';
 import { buildRow, failedRow } from './rows.js';
 
 export function readCsv(input: string, encoding: ImportEncoding, chosen?: ColumnMapping): ReadResult {
@@ -38,8 +45,11 @@ export function readCsv(input: string, encoding: ImportEncoding, chosen?: Column
   const rows = data.map((values, index) => {
     const surplusOnlyBlanks = values.length > header.length && isBlank(values.slice(header.length));
     if (values.length !== header.length && !surplusOnlyBlanks) {
-      return failedRow(index + 1, 'malformed_record',
-        `Riadok má iný počet stĺpcov než hlavička (${values.length} namiesto ${header.length})`);
+      return failedRow(
+        index + 1,
+        'malformed_record',
+        `Riadok má iný počet stĺpcov než hlavička (${values.length} namiesto ${header.length})`,
+      );
     }
     return buildRow(index + 1, values[mapping.number], values[mapping.latitude], values[mapping.longitude]);
   });

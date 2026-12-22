@@ -60,7 +60,8 @@ export function readReportDraft(body: Record<string, unknown>): ReportDraftResul
   const fields = new Map<string, string>();
   for (const [key, value] of flatten(body)) {
     // A repeated field arrives as an array.
-    if (!ALLOWED_FIELDS.has(key) || typeof value !== 'string') return invalid('The report contains an unexpected field.');
+    if (!ALLOWED_FIELDS.has(key) || typeof value !== 'string')
+      return invalid('The report contains an unexpected field.');
     fields.set(key, value);
   }
   const text = (name: string) => fields.get(name) || undefined;

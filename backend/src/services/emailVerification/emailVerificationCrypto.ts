@@ -20,9 +20,7 @@ export class EmailVerificationCrypto {
   }
 
   private digest(purpose: string, value: string): Buffer {
-    return createHmac('sha256', this.key)
-      .update(`public-lighting-email-verification:v1:${purpose}\0${value}`)
-      .digest();
+    return createHmac('sha256', this.key).update(`public-lighting-email-verification:v1:${purpose}\0${value}`).digest();
   }
 
   emailDigest(email: string): Buffer {

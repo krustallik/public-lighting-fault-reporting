@@ -19,7 +19,7 @@ export function buildReportFormData(
   locale: ReportFormLocale,
   lightPointId: number,
   submissionAttemptId: string,
-  forwardingConsent = false
+  forwardingConsent = false,
 ): FormData {
   if (!Number.isSafeInteger(lightPointId) || lightPointId <= 0) {
     throw new Error('A report needs a selected lamp.');

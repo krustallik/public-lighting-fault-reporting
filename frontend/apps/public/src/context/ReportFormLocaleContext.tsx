@@ -1,18 +1,6 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getReportFormMessages, type ReportFormMessages } from '@/i18n/reportFormMessages';
-import {
-  readStoredReportFormLocale,
-  storeReportFormLocale,
-  type ReportFormLocale,
-} from '@/i18n/reportFormLocale';
+import { readStoredReportFormLocale, storeReportFormLocale, type ReportFormLocale } from '@/i18n/reportFormLocale';
 
 interface ReportFormLocaleContextValue {
   locale: ReportFormLocale;
@@ -36,7 +24,7 @@ export function ReportFormLocaleProvider({ children }: { children: ReactNode }) 
       setLocale,
       messages: getReportFormMessages(locale),
     }),
-    [locale, setLocale]
+    [locale, setLocale],
   );
 
   useEffect(() => {
@@ -44,9 +32,7 @@ export function ReportFormLocaleProvider({ children }: { children: ReactNode }) 
     document.title = value.messages.page.title;
   }, [locale, value]);
 
-  return (
-    <ReportFormLocaleContext.Provider value={value}>{children}</ReportFormLocaleContext.Provider>
-  );
+  return <ReportFormLocaleContext.Provider value={value}>{children}</ReportFormLocaleContext.Provider>;
 }
 
 export function useReportFormLocale(): ReportFormLocaleContextValue {

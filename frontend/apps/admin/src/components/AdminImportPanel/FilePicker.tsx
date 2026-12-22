@@ -29,13 +29,18 @@ export function FilePicker({ file, busy, onChoose, onPreview }: FilePickerProps)
         disabled={busy}
         accept=".csv,.tsv,.txt,.json,.geojson,application/json,text/csv"
         // Without this, choosing the same file again (after editing it) does nothing.
-        onClick={(event) => { event.currentTarget.value = ''; }}
+        onClick={(event) => {
+          event.currentTarget.value = '';
+        }}
         onChange={(event) => onChoose(event.target.files?.[0] ?? null)}
       />
       <label
         htmlFor="file"
         className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ''}`}
-        onDragOver={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!busy) setDragging(true);
+        }}
         onDragLeave={() => setDragging(false)}
         onDrop={drop}
       >

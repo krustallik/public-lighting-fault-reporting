@@ -7,10 +7,14 @@ describe('work with stored attachments', () => {
     let finishFirst!: () => void;
     const first = inAttachmentQueue(async () => {
       steps.push('first starts');
-      await new Promise<void>((resolve) => { finishFirst = resolve; });
+      await new Promise<void>((resolve) => {
+        finishFirst = resolve;
+      });
       steps.push('first ends');
     });
-    const second = inAttachmentQueue(async () => { steps.push('second starts'); });
+    const second = inAttachmentQueue(async () => {
+      steps.push('second starts');
+    });
 
     await Promise.resolve();
     expect(steps).toEqual(['first starts']);

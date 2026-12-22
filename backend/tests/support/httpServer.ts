@@ -17,5 +17,8 @@ export async function listen(app: RequestListener): Promise<string> {
 export async function stopListening(): Promise<void> {
   const running = server;
   server = undefined;
-  if (running) await new Promise<void>((resolve) => { running.close(() => resolve()); });
+  if (running)
+    await new Promise<void>((resolve) => {
+      running.close(() => resolve());
+    });
 }

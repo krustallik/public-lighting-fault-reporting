@@ -27,21 +27,15 @@ function measureCssLength(value: string, context: HTMLElement): number {
 export function getMapMarkerSizesPx(mapContainer: HTMLElement): MapMarkerSizesPx {
   const styles = getComputedStyle(mapContainer);
 
-  const outer = measureCssLength(
-    styles.getPropertyValue('--map-marker-outer').trim() || '1.75rem',
-    mapContainer
-  );
-  const inner = measureCssLength(
-    styles.getPropertyValue('--map-marker-inner').trim() || '1.3125rem',
-    mapContainer
-  );
+  const outer = measureCssLength(styles.getPropertyValue('--map-marker-outer').trim() || '1.75rem', mapContainer);
+  const inner = measureCssLength(styles.getPropertyValue('--map-marker-inner').trim() || '1.3125rem', mapContainer);
   const clusterMedium = measureCssLength(
     styles.getPropertyValue('--map-cluster-medium-outer').trim() || '2.1875rem',
-    mapContainer
+    mapContainer,
   );
   const clusterLarge = measureCssLength(
     styles.getPropertyValue('--map-cluster-large-outer').trim() || '2.625rem',
-    mapContainer
+    mapContainer,
   );
 
   return {

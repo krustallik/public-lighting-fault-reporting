@@ -30,25 +30,30 @@ export function useReportDraft({ draftId, lightPointId, storedDraft, form, step,
   const [attachmentCount, setAttachmentCount] = useState(storedDraft?.attachmentCount ?? 0);
   const [storageFailed, setStorageFailed] = useState(false);
 
-  const save = useCallback((changes: DraftChanges = {}): boolean => {
-    const draft = { step, attachmentCount, pending, ...changes };
-    const saved = saveReportDraft(draftId, {
-      target: { kind: 'light-point', lightPointId },
-      formValues: getValues(),
-      step: draft.step,
-      attachmentCount: draft.attachmentCount,
-      submissionPending: draft.pending !== null,
-      submissionPendingSince: draft.pending?.since ?? null,
-      submissionRetryBlocked: draft.pending?.retryBlocked ?? false,
-      submissionRetryNotBefore: draft.pending?.retryNotBefore ?? null,
-      preparedSubmission: draft.pending?.prepared ?? null,
-    });
-    setStorageFailed(!saved);
-    return saved;
-  }, [draftId, lightPointId, getValues, step, attachmentCount, pending]);
+  const save = useCallback(
+    (changes: DraftChanges = {}): boolean => {
+      const draft = { step, attachmentCount, pending, ...changes };
+      const saved = saveReportDraft(draftId, {
+        target: { kind: 'light-point', lightPointId },
+        formValues: getValues(),
+        step: draft.step,
+        attachmentCount: draft.attachmentCount,
+        submissionPending: draft.pending !== null,
+        submissionPendingSince: draft.pending?.since ?? null,
+        submissionRetryBlocked: draft.pending?.retryBlocked ?? false,
+        submissionRetryNotBefore: draft.pending?.retryNotBefore ?? null,
+        preparedSubmission: draft.pending?.prepared ?? null,
+      });
+      setStorageFailed(!saved);
+      return saved;
+    },
+    [draftId, lightPointId, getValues, step, attachmentCount, pending],
+  );
 
   const currentValues = JSON.stringify(watch());
-  useEffect(() => { save(); }, [save, currentValues]);
+  useEffect(() => {
+    save();
+  }, [save, currentValues]);
 
   useEffect(() => {
     const params = new URLSearchParams(search);

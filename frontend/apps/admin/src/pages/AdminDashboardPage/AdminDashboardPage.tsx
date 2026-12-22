@@ -18,36 +18,61 @@ export function AdminDashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    adminApi.getDashboardOverview().then(setOverview).catch(() => { /* The older numbers stay. */ });
+    adminApi
+      .getDashboardOverview()
+      .then(setOverview)
+      .catch(() => {
+        /* The older numbers stay. */
+      });
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    adminApi.getDashboardOverview()
-      .then((data) => { if (!cancelled) setOverview(data); })
-      .catch((err) => { if (!cancelled) setError(errorMessage(err, 'Prehľad sa nepodarilo načítať')); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    adminApi
+      .getDashboardOverview()
+      .then((data) => {
+        if (!cancelled) setOverview(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err, 'Prehľad sa nepodarilo načítať'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
     <section className={`${styles.page} ${pageStyles.dashboard}`}>
       <header className={styles.header}>
         <h1 className={styles.heading}>Prehľad verejného osvetlenia</h1>
-        <Link to={adminPath('street-lights/new')} className={styles.button}>Nový svetelný bod</Link>
+        <Link to={adminPath('street-lights/new')} className={styles.button}>
+          Nový svetelný bod
+        </Link>
       </header>
 
       {loading && <p role="status">Načítavam prehľad…</p>}
-      {error && <div className={styles.error} role="alert"><p>{error}</p><button type="button" className={styles.buttonSecondary} onClick={() => window.location.reload()}>Skúsiť znova</button></div>}
+      {error && (
+        <div className={styles.error} role="alert">
+          <p>{error}</p>
+          <button type="button" className={styles.buttonSecondary} onClick={() => window.location.reload()}>
+            Skúsiť znova
+          </button>
+        </div>
+      )}
       {!loading && overview && (
         <>
           <div className={pageStyles.metrics} aria-label="Súhrnné údaje">
-            {([
-              ['Svetelné body', overview.inventoryTotal, 'street-lights'],
-              ['Hlásenia za 24 hodín', overview.reports24h, 'reports?period=24h'],
-              ['Hlásenia za 7 dní', overview.reports7d, 'reports?period=7d'],
-              ['Hlásenia za 30 dní', overview.reports30d, 'reports?period=30d'],
-            ] as const).map(([label, value, target]) => (
+            {(
+              [
+                ['Svetelné body', overview.inventoryTotal, 'street-lights'],
+                ['Hlásenia za 24 hodín', overview.reports24h, 'reports?period=24h'],
+                ['Hlásenia za 7 dní', overview.reports7d, 'reports?period=7d'],
+                ['Hlásenia za 30 dní', overview.reports30d, 'reports?period=30d'],
+              ] as const
+            ).map(([label, value, target]) => (
               <Link key={label} to={adminPath(target)} className={pageStyles.metric}>
                 <span className={pageStyles.metricLabel}>{label}</span>
                 <strong>{value.toLocaleString('sk-SK')}</strong>
@@ -69,7 +94,9 @@ export function AdminDashboardPage() {
                 <h2 id="recent-reports-heading">Nedávne hlásenia</h2>
                 <p className={styles.muted}>Posledných 8 hlásení.</p>
               </div>
-              <Link to={adminPath('reports')} className={styles.linkButton}>Všetky hlásenia</Link>
+              <Link to={adminPath('reports')} className={styles.linkButton}>
+                Všetky hlásenia
+              </Link>
             </div>
             {overview.recent.length === 0 ? (
               <div className={pageStyles.empty}>

@@ -29,7 +29,9 @@ export function AdminAccountsPage() {
     }
   }, [isMain]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const announce = (text: string) => {
     setMessage(text);
@@ -56,7 +58,10 @@ export function AdminAccountsPage() {
   };
 
   const columns: ReadonlyArray<Column<AdminAccount>> = [
-    { label: 'Používateľské meno', cell: ({ username, isMain: first }) => `${username}${first ? ' (prvý administrátor)' : ''}` },
+    {
+      label: 'Používateľské meno',
+      cell: ({ username, isMain: first }) => `${username}${first ? ' (prvý administrátor)' : ''}`,
+    },
     { label: 'Meno', cell: ({ fullName }) => fullName ?? '—' },
     { label: 'Vytvorený', cell: ({ createdAt }) => formatOperatorDateTime(createdAt) },
     {
@@ -65,14 +70,25 @@ export function AdminAccountsPage() {
       cell: (account) => (
         <>
           <button
-            type="button" className={styles.linkButton} aria-label={`Zmeniť heslo účtu ${account.username}`}
-            onClick={() => { setMessage(null); setChanging(account); }}
-          >Zmeniť heslo</button>
+            type="button"
+            className={styles.linkButton}
+            aria-label={`Zmeniť heslo účtu ${account.username}`}
+            onClick={() => {
+              setMessage(null);
+              setChanging(account);
+            }}
+          >
+            Zmeniť heslo
+          </button>
           {!account.isMain && (
             <button
-              type="button" className={styles.linkButton} aria-label={`Zmazať účet ${account.username}`}
+              type="button"
+              className={styles.linkButton}
+              aria-label={`Zmazať účet ${account.username}`}
               onClick={() => void remove(account)}
-            >Zmazať</button>
+            >
+              Zmazať
+            </button>
           )}
         </>
       ),
@@ -81,13 +97,23 @@ export function AdminAccountsPage() {
 
   return (
     <section className={`${styles.page} ${styles.widePage}`}>
-      <header className={styles.header}><div>
-        <h1 className={styles.heading}>Administrátori</h1>
-        {!isMain && <p className={styles.muted}>Heslá mení a účty maže prvý administrátor.</p>}
-      </div></header>
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.heading}>Administrátori</h1>
+          {!isMain && <p className={styles.muted}>Heslá mení a účty maže prvý administrátor.</p>}
+        </div>
+      </header>
       <NewAccountForm onCreated={(username) => announce(`Účet ${username} bol vytvorený.`)} />
-      {message && <p className={styles.success} role="status">{message}</p>}
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {message && (
+        <p className={styles.success} role="status">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
       {isMain && !accounts && !error && <p role="status">Načítavam účty…</p>}
       {changing && (
         <ChangePasswordForm
@@ -97,9 +123,7 @@ export function AdminAccountsPage() {
           onCancel={() => setChanging(null)}
         />
       )}
-      {accounts && (
-        <DataTable columns={columns} rows={accounts} rowKey={(account) => account.id} />
-      )}
+      {accounts && <DataTable columns={columns} rows={accounts} rowKey={(account) => account.id} />}
     </section>
   );
 }

@@ -1,7 +1,13 @@
 import { isIP } from 'node:net';
 
-export interface ParsedAddress { family: 4 | 6; bits: bigint; normalized: string }
-export interface AddressCidr extends ParsedAddress { prefix: number }
+export interface ParsedAddress {
+  family: 4 | 6;
+  bits: bigint;
+  normalized: string;
+}
+export interface AddressCidr extends ParsedAddress {
+  prefix: number;
+}
 
 function parseIpv4(value: string): ParsedAddress | undefined {
   if (isIP(value) !== 4) return undefined;
@@ -30,7 +36,7 @@ function parseIpv6(value: string): ParsedAddress | undefined {
   const words = [...left, ...Array(missing).fill('0'), ...right];
   if (words.length !== 8 || words.some((word) => !/^[\da-f]{1,4}$/.test(word))) return undefined;
   const bits = words.reduce((result, word) => (result << 16n) | BigInt(`0x${word}`), 0n);
-  if ((bits >> 32n) === 0xffffn) {
+  if (bits >> 32n === 0xffffn) {
     const mapped = bits & 0xffffffffn;
     const normalized = [24n, 16n, 8n, 0n].map((offset) => Number((mapped >> offset) & 255n)).join('.');
     return { family: 4, bits: mapped, normalized };
@@ -51,7 +57,8 @@ export function parseCidr(value: string): AddressCidr {
   const prefix = prefixText === undefined ? maxBits : /^\d+$/.test(prefixText) ? Number(prefixText) : -1;
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits) throw new Error('Invalid trusted proxy prefix.');
   const hostBits = BigInt(maxBits - prefix);
-  const mask = hostBits === 0n ? (1n << BigInt(maxBits)) - 1n : ((1n << BigInt(maxBits)) - 1n) ^ ((1n << hostBits) - 1n);
+  const mask =
+    hostBits === 0n ? (1n << BigInt(maxBits)) - 1n : ((1n << BigInt(maxBits)) - 1n) ^ ((1n << hostBits) - 1n);
   return { ...address, bits: address.bits & mask, prefix };
 }
 
@@ -68,7 +75,8 @@ export function addressMatchesCidr(addressText: string, cidr: AddressCidr): bool
   if (!address || address.family !== cidr.family) return false;
   const maxBits = address.family === 4 ? 32 : 128;
   const hostBits = BigInt(maxBits - cidr.prefix);
-  const mask = hostBits === 0n ? (1n << BigInt(maxBits)) - 1n : ((1n << BigInt(maxBits)) - 1n) ^ ((1n << hostBits) - 1n);
+  const mask =
+    hostBits === 0n ? (1n << BigInt(maxBits)) - 1n : ((1n << BigInt(maxBits)) - 1n) ^ ((1n << hostBits) - 1n);
   return (address.bits & mask) === cidr.bits;
 }
 

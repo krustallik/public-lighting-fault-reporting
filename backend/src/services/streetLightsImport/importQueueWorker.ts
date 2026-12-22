@@ -14,7 +14,8 @@ let loopPromise: Promise<void> | undefined;
 /** What the administrator reads about a row the database refused. Any other error is not the row's fault. */
 function safeFailure(error: unknown): { code: string; reason: string } {
   const code = (error as { code?: unknown } | null)?.code;
-  if (code === '23505') return { code: 'inventory_identity_conflict', reason: 'Toto číslo stožiara už v evidencii existuje' };
+  if (code === '23505')
+    return { code: 'inventory_identity_conflict', reason: 'Toto číslo stožiara už v evidencii existuje' };
   if (code === '23502' || code === '23514' || code === '22003' || code === '22P02') {
     return { code: 'invalid_row', reason: 'Riadok nespĺňa pravidlá evidencie' };
   }
@@ -25,7 +26,7 @@ function safeFailure(error: unknown): { code: string; reason: string } {
 async function applyRowsOneByOne(batch: ClaimedBatch): Promise<void> {
   for (let index = 0; index < ROWS_PER_QUERY; index += 1) {
     try {
-      if (!await applyRows(batch, 1)) return;
+      if (!(await applyRows(batch, 1))) return;
     } catch (error) {
       await failNextPendingRow(batch, safeFailure(error));
     }
@@ -35,7 +36,7 @@ async function applyRowsOneByOne(batch: ClaimedBatch): Promise<void> {
 async function processBatch(batch: ClaimedBatch): Promise<void> {
   while (!stopped) {
     try {
-      if (!await applyRows(batch, ROWS_PER_QUERY)) {
+      if (!(await applyRows(batch, ROWS_PER_QUERY))) {
         await completeBatch(batch);
         return;
       }
@@ -68,7 +69,9 @@ export async function startImportQueueWorker(): Promise<void> {
   running = true;
   stopped = false;
   lockClient = await pool.connect();
-  const { rows } = await lockClient.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [WORKER_LOCK]);
+  const { rows } = await lockClient.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [
+    WORKER_LOCK,
+  ]);
   if (!rows[0]?.locked) {
     lockClient.release();
     lockClient = undefined;
@@ -85,7 +88,11 @@ export async function stopImportQueueWorker(): Promise<void> {
   await loopPromise;
   loopPromise = undefined;
   if (lockClient) {
-    try { await lockClient.query('SELECT pg_advisory_unlock($1)', [WORKER_LOCK]); } catch { /* pool shutdown may already be underway */ }
+    try {
+      await lockClient.query('SELECT pg_advisory_unlock($1)', [WORKER_LOCK]);
+    } catch {
+      /* pool shutdown may already be underway */
+    }
     lockClient.release();
     lockClient = undefined;
   }

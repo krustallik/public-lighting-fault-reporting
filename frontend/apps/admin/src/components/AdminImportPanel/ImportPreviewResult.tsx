@@ -30,25 +30,29 @@ export function ImportPreviewResult({ state }: { state: ImportPreviewState }) {
             type="button"
             className={shared.linkButton}
             disabled={loading || !file}
-            onClick={() => state.askForColumns({
-              columns: detected.columns,
-              sample: [],
-              mapping: detected.mapping,
-              numberOnly: detected.format === 'geojson',
-            })}
+            onClick={() =>
+              state.askForColumns({
+                columns: detected.columns,
+                sample: [],
+                mapping: detected.mapping,
+                numberOnly: detected.format === 'geojson',
+              })
+            }
           >
             Zmeniť stĺpce
           </button>
         </p>
       )}
-      <ImportCounts items={[
-        { label: 'Riadkov', count: preview.totalRows },
-        { label: 'Nové', count: summary.toCreate },
-        { label: 'Na aktualizáciu', count: summary.toUpdate },
-        { label: 'Nezmenené', count: summary.unchanged },
-        { label: 'Preskočené', count: summary.skipped },
-        { label: 'Chyby', count: summary.errors, bad: true },
-      ]} />
+      <ImportCounts
+        items={[
+          { label: 'Riadkov', count: preview.totalRows },
+          { label: 'Nové', count: summary.toCreate },
+          { label: 'Na aktualizáciu', count: summary.toUpdate },
+          { label: 'Nezmenené', count: summary.unchanged },
+          { label: 'Preskočené', count: summary.skipped },
+          { label: 'Chyby', count: summary.errors, bad: true },
+        ]}
+      />
       <ImportConfirmation state={state} summary={summary} />
       <div className={styles.previewRows}>
         <DataTable

@@ -41,7 +41,14 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
 
   const resolver = useMemo(() => zodResolver(createReportFormSchema(messages)), [messages]);
   const form = useForm<ReportFormValues>({ resolver, defaultValues: storedDraft?.formValues ?? EMPTY_REPORT_FORM });
-  const { handleSubmit, watch, setValue, clearErrors, trigger, formState: { errors, isSubmitting } } = form;
+  const {
+    handleSubmit,
+    watch,
+    setValue,
+    clearErrors,
+    trigger,
+    formState: { errors, isSubmitting },
+  } = form;
   const values = watch();
 
   const lamp = useSelectedLamp(lightPointId);
@@ -58,11 +65,26 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
     onLost: useCallback(() => setStep(2), []),
   });
   const lastStep = verification.enabled ? 3 : 2;
-  const { submit, finishConfirmed, error: submitError, clearError } = useSubmitReport({
-    lightPointId, step, lastStep, setStep, draft, attachments, verification, forwarding, submission,
+  const {
+    submit,
+    finishConfirmed,
+    error: submitError,
+    clearError,
+  } = useSubmitReport({
+    lightPointId,
+    step,
+    lastStep,
+    setStep,
+    draft,
+    attachments,
+    verification,
+    forwarding,
+    submission,
   });
 
-  useEffect(() => { clearErrors(); }, [locale, clearErrors]);
+  useEffect(() => {
+    clearErrors();
+  }, [locale, clearErrors]);
 
   const consentIsOutdated = forwarding.forwarding && values.consent && !forwarding.agreed && !pending;
   useEffect(() => {
@@ -125,8 +147,14 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
         <h1 className={styles.heading}>{t.title}</h1>
         <p className={styles.stepIndicator}>{t.step(step, lastStep)}</p>
         <p className={styles.headerHint}>{t.destinationHint}</p>
-        <p className={fields.hint} role="note">{t.draftStorageNotice}</p>
-        {draft.storageFailed && <p className={fields.error} role="alert">{t.draftStorageFailed}</p>}
+        <p className={fields.hint} role="note">
+          {t.draftStorageNotice}
+        </p>
+        {draft.storageFailed && (
+          <p className={fields.error} role="alert">
+            {t.draftStorageFailed}
+          </p>
+        )}
         <p className={styles.headerHint}>{t.languageFieldLabel}</p>
       </header>
 
@@ -137,9 +165,15 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
               {t.errorSummary}
             </p>
           )}
-          {pending
-            ? <p className={styles.backToMapLink} aria-disabled="true">← {t.backToMap}</p>
-            : <Link to="/map" className={styles.backToMapLink}>← {t.backToMap}</Link>}
+          {pending ? (
+            <p className={styles.backToMapLink} aria-disabled="true">
+              ← {t.backToMap}
+            </p>
+          ) : (
+            <Link to="/map" className={styles.backToMapLink}>
+              ← {t.backToMap}
+            </Link>
+          )}
 
           {step === 1 && <FaultStep form={form} messages={messages} lamp={lamp} />}
           {step === 2 && (
@@ -151,19 +185,31 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
         {!isSubmitting && <PendingNotice submission={submission} messages={messages} email={values.email} />}
 
         {step === 2 && verification.enabled === null && !verification.statusFailed && (
-          <p className={fields.status} role="status" aria-live="polite">{t.emailVerificationChecking}</p>
+          <p className={fields.status} role="status" aria-live="polite">
+            {t.emailVerificationChecking}
+          </p>
         )}
         {step === 3 && verification.enabled && (
           <fieldset className={fields.fieldset}>
             <legend>{t.reviewTitle}</legend>
             <ReportSummary {...summary} emailLabel={t.reviewEmail} />
-            {verification.expired && <p className={fields.error} role="alert">{t.emailVerificationExpired}</p>}
+            {verification.expired && (
+              <p className={fields.error} role="alert">
+                {t.emailVerificationExpired}
+              </p>
+            )}
           </fieldset>
         )}
         {verification.statusFailed && (
-          <p className={fields.error} role="alert">{t.emailVerificationStatusUnavailable}</p>
+          <p className={fields.error} role="alert">
+            {t.emailVerificationStatusUnavailable}
+          </p>
         )}
-        {submitError && <p className={fields.error} role="alert">{submitError}</p>}
+        {submitError && (
+          <p className={fields.error} role="alert">
+            {submitError}
+          </p>
+        )}
 
         <FormActions
           messages={messages}

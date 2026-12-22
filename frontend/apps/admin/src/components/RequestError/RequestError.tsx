@@ -5,8 +5,12 @@ export function RequestError({ message, onRetry }: { message: string | null; onR
   if (!message) return null;
   return (
     <>
-      <p className={styles.error} role="alert">{message}</p>
-      <button type="button" className={styles.buttonSecondary} onClick={onRetry}>Skúsiť znova</button>
+      <p className={styles.error} role="alert">
+        {message}
+      </p>
+      <button type="button" className={styles.buttonSecondary} onClick={onRetry}>
+        Skúsiť znova
+      </button>
     </>
   );
 }

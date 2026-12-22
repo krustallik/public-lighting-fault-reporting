@@ -40,11 +40,19 @@ export function ChangePasswordForm({ account, onChanged, onCancel }: ChangePassw
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
         <PasswordFields value={password} repeated={repeated} onChange={setPassword} onRepeatedChange={setRepeated} />
         <div className={styles.formActions}>
-          <button type="submit" className={shared.button} disabled={saving}>{saving ? 'Ukladám…' : 'Zmeniť heslo'}</button>
-          <button type="button" className={shared.buttonSecondary} onClick={onCancel}>Zrušiť</button>
+          <button type="submit" className={shared.button} disabled={saving}>
+            {saving ? 'Ukladám…' : 'Zmeniť heslo'}
+          </button>
+          <button type="button" className={shared.buttonSecondary} onClick={onCancel}>
+            Zrušiť
+          </button>
         </div>
       </form>
-      {error && <p className={shared.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

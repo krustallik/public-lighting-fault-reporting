@@ -20,11 +20,7 @@ export function createReportFormSchema({ validation }: ReportFormMessages) {
       .min(1, validation.faultTypeRequired)
       .refine((value) => value === '' || validFaultCodes.has(value), validation.invalidOption),
     otherFaultText: z.string().trim().optional(),
-    phone: z
-      .string()
-      .trim()
-      .min(1, validation.invalidPhone)
-      .refine(isValidInternationalPhone, validation.invalidPhone),
+    phone: z.string().trim().min(1, validation.invalidPhone).refine(isValidInternationalPhone, validation.invalidPhone),
     email: z.string().trim().email(validation.invalidEmail),
     consent: z.boolean().refine((value) => value, { message: validation.consentRequired }),
   });
@@ -32,7 +28,9 @@ export function createReportFormSchema({ validation }: ReportFormMessages) {
 
 export function createReportFilesSchema(messages: ReportFormMessages) {
   return z
-    .array(z.custom<File>((value) => typeof File !== 'undefined' && value instanceof File, messages.validation.invalidFile))
+    .array(
+      z.custom<File>((value) => typeof File !== 'undefined' && value instanceof File, messages.validation.invalidFile),
+    )
     .superRefine((files, context) => {
       if (files.length > REPORT_FILE_MAX_COUNT) {
         context.addIssue({

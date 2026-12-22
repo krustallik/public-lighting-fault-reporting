@@ -3,11 +3,12 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const getAll = asyncHandler(async (_req, res) => {
   const rawBbox = _req.query.bbox;
-  const data = rawBbox === undefined
-    ? await lightPointsService.getAllLightPoints()
-    : typeof rawBbox === 'string'
-      ? await lightPointsService.getLightPointsInViewport(rawBbox.split(',').map(Number))
-      : await lightPointsService.getLightPointsInViewport([]);
+  const data =
+    rawBbox === undefined
+      ? await lightPointsService.getAllLightPoints()
+      : typeof rawBbox === 'string'
+        ? await lightPointsService.getLightPointsInViewport(rawBbox.split(',').map(Number))
+        : await lightPointsService.getLightPointsInViewport([]);
   res.json({ success: true, data });
 });
 

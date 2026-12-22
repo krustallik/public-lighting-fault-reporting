@@ -38,17 +38,12 @@ export interface AppOptions {
 }
 
 /** Builds the API without starting the database connection or the background work. */
-export function createApp(
-  env: Record<string, string | undefined> = process.env,
-  options: AppOptions = {}
-): Express {
+export function createApp(env: Record<string, string | undefined> = process.env, options: AppOptions = {}): Express {
   const runtimeConfig = createRuntimeConfig(env);
   const app = express();
   app.disable('x-powered-by');
   const trustedProxyCidrs = parseTrustedProxyCidrs(runtimeConfig.trustProxyCidrs.join(','));
-  app.set('trust proxy', trustedProxyCidrs.length > 0
-    ? createProxyTrustPredicate(trustedProxyCidrs)
-    : false);
+  app.set('trust proxy', trustedProxyCidrs.length > 0 ? createProxyTrustPredicate(trustedProxyCidrs) : false);
 
   app.use(cookieParser());
   app.use(express.json());
@@ -61,44 +56,54 @@ export function createApp(
   app.use('/api', healthRoutes);
   const publicHost = createHostBoundary(runtimeConfig, 'public');
   const adminHost = createHostBoundary(runtimeConfig, 'admin');
-  const faultHistoryStore = options.faultHistoryStore ?? new PostgresFaultHistoryStore(
-    pool,
-    options.serviceAreaClassifier ?? kosiceServiceAreaClassifier
-  );
+  const faultHistoryStore =
+    options.faultHistoryStore ??
+    new PostgresFaultHistoryStore(pool, options.serviceAreaClassifier ?? kosiceServiceAreaClassifier);
   // The environment flag is only the initial default; the admin switch (app_settings) decides at runtime.
-  const appSettings = options.appSettings ?? createAppSettingsService({
-    query: pool.query.bind(pool) as typeof pool.query,
-    defaultEmailVerificationEnabled: runtimeConfig.emailVerification.enabled,
-  });
+  const appSettings =
+    options.appSettings ??
+    createAppSettingsService({
+      query: pool.query.bind(pool) as typeof pool.query,
+      defaultEmailVerificationEnabled: runtimeConfig.emailVerification.enabled,
+    });
   const { smtp } = runtimeConfig.emailVerification;
   const emailProvider = options.emailVerificationProvider ?? (smtp && new SmtpEmailVerificationProvider(smtp));
-  const emailVerificationService = emailProvider && new EmailVerificationService(
-    options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
-    emailProvider,
-    new EmailVerificationCrypto(runtimeConfig.jwtSecret)
-  );
+  const emailVerificationService =
+    emailProvider &&
+    new EmailVerificationService(
+      options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
+      emailProvider,
+      new EmailVerificationCrypto(runtimeConfig.jwtSecret),
+    );
   // Without a mail server no code can arrive, so none is asked for.
   const isEmailVerificationEnabled = async () =>
-    emailVerificationService !== undefined && await appSettings.getEmailVerificationEnabled();
+    emailVerificationService !== undefined && (await appSettings.getEmailVerificationEnabled());
   app.use(
     '/api/reports',
     publicHost,
-    createEmailVerificationRouter(isEmailVerificationEnabled, emailVerificationService)
+    createEmailVerificationRouter(isEmailVerificationEnabled, emailVerificationService),
   );
   app.use('/api/light-points', publicHost, lightPointsRoutes);
   const { submitUrl, allowed: forwardingAllowed } = runtimeConfig.ausemio;
-  app.use('/api/reports', publicHost, createReportsRouter({
-    faultHistory: faultHistoryStore,
-    emailVerification: emailVerificationService && {
-      isEnabled: isEmailVerificationEnabled,
-      consumeSubmissionVerification: emailVerificationService.consumeSubmissionVerification.bind(emailVerificationService),
-    },
-    forwarding: forwardingAllowed ? {
-      isEnabled: () => appSettings.getAusemioForwardingEnabled(),
-      submit: options.ausemioSubmitter ?? createAusemioSubmitter(submitUrl, createPostgresDeliveryLog(pool)),
-    } : undefined,
-    upload: createReportUpload(forwardingAllowed, options.reportUploadLimits),
-  }));
+  app.use(
+    '/api/reports',
+    publicHost,
+    createReportsRouter({
+      faultHistory: faultHistoryStore,
+      emailVerification: emailVerificationService && {
+        isEnabled: isEmailVerificationEnabled,
+        consumeSubmissionVerification:
+          emailVerificationService.consumeSubmissionVerification.bind(emailVerificationService),
+      },
+      forwarding: forwardingAllowed
+        ? {
+            isEnabled: () => appSettings.getAusemioForwardingEnabled(),
+            submit: options.ausemioSubmitter ?? createAusemioSubmitter(submitUrl, createPostgresDeliveryLog(pool)),
+          }
+        : undefined,
+      upload: createReportUpload(forwardingAllowed, options.reportUploadLimits),
+    }),
+  );
   app.use(
     '/api/admin/settings',
     adminHost,
@@ -107,7 +112,7 @@ export function createApp(
     createAdminSettingsRouter(appSettings, emailVerificationService !== undefined, {
       allowed: forwardingAllowed,
       target: submitUrl,
-    })
+    }),
   );
   app.use('/api/admin', adminHost, createAdminCsrfGuard(runtimeConfig), adminRoutes);
 

@@ -121,14 +121,16 @@ describe('map-first lamp selection', () => {
 
   it('keeps the map usable when some tiles fail', () => {
     render(<MapTestRouter />);
-    answerTiles((index) => index === 0 ? 'load' : 'error');
+    answerTiles((index) => (index === 0 ? 'load' : 'error'));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByTestId('map-controls-bottom')).not.toBeNull();
   });
 
   it('shows every lamp from the list with no status filtering and only one action per lamp', async () => {
     mocks.getLightPoints.mockResolvedValue([
-      syntheticPoint(1, '20557'), syntheticPoint(2, 'SOL 001, Aténska'), syntheticPoint(3, '3'),
+      syntheticPoint(1, '20557'),
+      syntheticPoint(2, 'SOL 001, Aténska'),
+      syntheticPoint(3, '3'),
     ]);
     render(<MapTestRouter />);
 
@@ -185,12 +187,17 @@ describe('map-first lamp selection', () => {
   it('does not ask or complain on entry when location was not allowed yet, and only asks after a tap', async () => {
     setPermission('prompt');
     let calls = 0;
-    setGeolocation((success) => { calls += 1; geoSuccess = success; });
+    setGeolocation((success) => {
+      calls += 1;
+      geoSuccess = success;
+    });
     const user = userEvent.setup();
     render(<MapTestRouter />);
 
-    const recenter = await screen.findByRole('button', { name: skMap.recenterLabel }) as HTMLButtonElement;
-    await act(async () => { await Promise.resolve(); });
+    const recenter = (await screen.findByRole('button', { name: skMap.recenterLabel })) as HTMLButtonElement;
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(calls).toBe(0);
     expect(recenter.disabled).toBe(false);
     expect(recenter.title).toBe(skMap.recenterLabel);
@@ -275,7 +282,9 @@ describe('map-first lamp selection', () => {
     });
 
     it('lets the resident find a lamp by its number and continue to the report when rendering fails', async () => {
-      vi.spyOn(L, 'map').mockImplementationOnce(() => { throw new Error('Synthetic map failure'); });
+      vi.spyOn(L, 'map').mockImplementationOnce(() => {
+        throw new Error('Synthetic map failure');
+      });
       mocks.getLightPoints.mockResolvedValue([syntheticPoint(7, '20557'), syntheticPoint(8, 'SOL 001, Aténska')]);
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
       const user = userEvent.setup();

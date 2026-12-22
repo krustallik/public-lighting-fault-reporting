@@ -41,7 +41,9 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   line-height: 1.4;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .field input:not([type='checkbox']):not([type='radio']):focus,
@@ -70,7 +72,8 @@
 .field select {
   cursor: pointer;
   appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--color-select-chevron) 50%),
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-select-chevron) 50%),
     linear-gradient(135deg, var(--color-select-chevron) 50%, transparent 50%);
   background-position:
     calc(100% - 1.125rem) calc(50% + 0.125rem),

@@ -24,7 +24,7 @@ async function isExpired(client: PoolClient, { intentId, emailDigest }: Challeng
   const { rows } = await client.query<{ is_expired: boolean }>(
     `SELECT expires_at <= clock_timestamp() AS is_expired
        FROM email_verification_challenges WHERE intent_id = $1 AND email_digest = $2`,
-    [intentId, emailDigest]
+    [intentId, emailDigest],
   );
   return rows[0]?.is_expired ?? false;
 }
@@ -32,9 +32,11 @@ async function isExpired(client: PoolClient, { intentId, emailDigest }: Challeng
 /** Why a code cannot be checked any more. */
 async function explainUnusable(
   client: PoolClient,
-  { intentId, emailDigest }: ChallengeKey
+  { intentId, emailDigest }: ChallengeKey,
 ): Promise<'not_found' | 'expired' | 'already_verified' | 'attempts_exhausted'> {
-  const { rows: [state] } = await client.query<{
+  const {
+    rows: [state],
+  } = await client.query<{
     is_expired: boolean;
     verified_at: Date | null;
     consumed_at: Date | null;
@@ -42,7 +44,7 @@ async function explainUnusable(
   }>(
     `SELECT expires_at <= clock_timestamp() AS is_expired, verified_at, consumed_at, attempt_count
        FROM email_verification_challenges WHERE intent_id = $1 AND email_digest = $2`,
-    [intentId, emailDigest]
+    [intentId, emailDigest],
   );
   if (!state) return 'not_found';
   if (state.is_expired) return 'expired';
@@ -64,7 +66,7 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
         `INSERT INTO email_verification_challenges
            (intent_id, email_digest, otp_digest, expires_at, send_count)
          VALUES ($1, $2, $3, clock_timestamp() + ($4 * interval '1 second'), 1)`,
-        [challenge.intentId, challenge.emailDigest, challenge.otpDigest, EMAIL_OTP_TTL_SECONDS]
+        [challenge.intentId, challenge.emailDigest, challenge.otpDigest, EMAIL_OTP_TTL_SECONDS],
       );
       await cleanupTemporaryState(client);
       return 'created';
@@ -87,7 +89,7 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
          FROM email_verification_challenges
          WHERE intent_id = $1 AND email_digest = $2
          FOR UPDATE`,
-        [challenge.intentId, challenge.emailDigest, EMAIL_OTP_RESEND_COOLDOWN_SECONDS]
+        [challenge.intentId, challenge.emailDigest, EMAIL_OTP_RESEND_COOLDOWN_SECONDS],
       );
       const existing = current.rows[0];
       if (!existing) return { status: 'not_found' };
@@ -123,11 +125,11 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
           EMAIL_OTP_TTL_SECONDS,
           EMAIL_OTP_MAX_SENDS,
           EMAIL_OTP_RESEND_COOLDOWN_SECONDS,
-        ]
+        ],
       );
       await cleanupTemporaryState(client);
       if (rowCount === 1) return { status: 'sent' };
-      return { status: await isExpired(client, challenge) ? 'expired' : 'not_found' };
+      return { status: (await isExpired(client, challenge)) ? 'expired' : 'not_found' };
     });
   }
 
@@ -145,7 +147,7 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
            AND verified_at IS NULL AND consumed_at IS NULL
            AND expires_at > clock_timestamp() AND attempt_count < $3
          RETURNING otp_digest, attempt_count`,
-        [input.intentId, input.emailDigest, EMAIL_OTP_MAX_ATTEMPTS]
+        [input.intentId, input.emailDigest, EMAIL_OTP_MAX_ATTEMPTS],
       );
       const row = candidate.rows[0];
       if (!row) {
@@ -168,13 +170,13 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
            AND verified_at IS NULL AND consumed_at IS NULL
            AND expires_at > clock_timestamp()
          RETURNING GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - clock_timestamp())))::integer) AS expires_in_seconds`,
-        [input.intentId, input.emailDigest, input.verificationTokenDigest]
+        [input.intentId, input.emailDigest, input.verificationTokenDigest],
       );
       await cleanupTemporaryState(client);
       if (verified.rowCount === 1) {
         return { status: 'verified', expiresInSeconds: verified.rows[0].expires_in_seconds };
       }
-      return { status: await isExpired(client, input) ? 'expired' : 'already_verified' };
+      return { status: (await isExpired(client, input)) ? 'expired' : 'already_verified' };
     });
   }
 
@@ -182,7 +184,7 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
     await this.pool.query(
       `DELETE FROM email_verification_challenges
        WHERE intent_id = $1 AND otp_digest = $2 AND verified_at IS NULL AND consumed_at IS NULL`,
-      [intentId, otpDigest]
+      [intentId, otpDigest],
     );
   }
 
@@ -190,7 +192,7 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
     intentId: string,
     emailDigest: Buffer,
     tokenDigest: Buffer,
-    client?: PoolClient
+    client?: PoolClient,
   ): Promise<boolean> {
     const queryable = client ?? this.pool;
     const result = await queryable.query(
@@ -199,7 +201,7 @@ export class PostgresEmailVerificationStore implements EmailVerificationStore {
          AND verified_at IS NOT NULL AND consumed_at IS NULL
          AND expires_at > clock_timestamp()
        RETURNING intent_id`,
-      [intentId, emailDigest, tokenDigest]
+      [intentId, emailDigest, tokenDigest],
     );
     return result.rowCount === 1;
   }

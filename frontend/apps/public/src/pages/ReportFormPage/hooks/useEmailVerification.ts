@@ -26,7 +26,14 @@ interface EmailVerificationOptions {
 }
 
 /** Proof that the e-mail belongs to the resident: a code sent to it, exchanged for a token for the report. */
-export function useEmailVerification({ draftId, form, locale, messages, onVerified, onLost }: EmailVerificationOptions) {
+export function useEmailVerification({
+  draftId,
+  form,
+  locale,
+  messages,
+  onVerified,
+  onLost,
+}: EmailVerificationOptions) {
   const { getValues, trigger, watch } = form;
   const currentEmail = normalize(watch('email'));
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -51,20 +58,30 @@ export function useEmailVerification({ draftId, form, locale, messages, onVerifi
 
   useEffect(() => {
     let cancelled = false;
-    api.getEmailVerificationStatus()
-      .then((status) => { if (!cancelled) setEnabled(status.enabled); })
-      .catch(() => { if (!cancelled) setStatusFailed(true); });
-    return () => { cancelled = true; };
+    api
+      .getEmailVerificationStatus()
+      .then((status) => {
+        if (!cancelled) setEnabled(status.enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setStatusFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    saveReportVerification(draftId, verification && {
-      intentId: verification.intentId,
-      email: verification.email,
-      expiresAt: verification.expiresAt,
-      retryAt,
-      verificationToken: verification.verificationToken,
-    });
+    saveReportVerification(
+      draftId,
+      verification && {
+        intentId: verification.intentId,
+        email: verification.email,
+        expiresAt: verification.expiresAt,
+        retryAt,
+        verificationToken: verification.verificationToken,
+      },
+    );
   }, [draftId, verification, retryAt]);
 
   const reset = () => {
@@ -90,10 +107,7 @@ export function useEmailVerification({ draftId, form, locale, messages, onVerifi
   }, [expired, token, expiredMessage, onLost]);
 
   /** Runs one request to the server; whatever arrives after a newer request or another e-mail is dropped. */
-  const run = async (
-    kind: 'requesting' | 'verifying',
-    request: (email: string) => Promise<() => void>
-  ) => {
+  const run = async (kind: 'requesting' | 'verifying', request: (email: string) => Promise<() => void>) => {
     const email = normalize(getValues('email'));
     const sequence = latestRequest.current + 1;
     latestRequest.current = sequence;
@@ -120,7 +134,7 @@ export function useEmailVerification({ draftId, form, locale, messages, onVerifi
   };
 
   const requestCode = async () => {
-    if (enabled !== true || busy !== 'idle' || retryAfter > 0 || !await trigger('email')) return;
+    if (enabled !== true || busy !== 'idle' || retryAfter > 0 || !(await trigger('email'))) return;
     const intentId = verification && !expired ? verification.intentId : undefined;
     await run('requesting', async (email) => {
       const result = await api.requestEmailVerificationCode(email, locale, intentId);

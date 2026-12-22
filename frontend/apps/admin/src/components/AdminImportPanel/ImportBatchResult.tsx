@@ -14,20 +14,26 @@ export function ImportBatchResult({ state, onClose }: { state: ImportBatchState;
   return (
     <div className={styles.result}>
       <div className={`${shared.cardHeader} ${styles.resultHeader}`}>
-        <h3 aria-live="polite">Dávka #{batch.id}: {importStatusLabel(batch.status)}</h3>
-        <button type="button" className={shared.buttonSecondary} onClick={onClose}>Zavrieť výsledok</button>
+        <h3 aria-live="polite">
+          Dávka #{batch.id}: {importStatusLabel(batch.status)}
+        </h3>
+        <button type="button" className={shared.buttonSecondary} onClick={onClose}>
+          Zavrieť výsledok
+        </button>
       </div>
       <ImportCounts items={counts} />
-      {rows.length > 0 && <div className={styles.rows}>
-        <ImportRowsTable rows={rows} />
-        <AdminPagination
-          page={page}
-          totalPages={totalPages}
-          totalRecords={totalRows}
-          label="Stránkovanie výsledku importu"
-          onPageChange={choosePage}
-        />
-      </div>}
+      {rows.length > 0 && (
+        <div className={styles.rows}>
+          <ImportRowsTable rows={rows} />
+          <AdminPagination
+            page={page}
+            totalPages={totalPages}
+            totalRecords={totalRows}
+            label="Stránkovanie výsledku importu"
+            onPageChange={choosePage}
+          />
+        </div>
+      )}
       <Link to={`${adminPath('logs')}?tab=imports`}>Otvoriť históriu importov</Link>
     </div>
   );

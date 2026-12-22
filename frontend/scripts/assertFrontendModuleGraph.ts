@@ -13,8 +13,10 @@ export function assertFrontendModuleGraph(app: FrontendApplication): Plugin {
     generateBundle() {
       const modules = [...this.getModuleIds()].map((id) => id.replace(/\\/g, '/'));
       const unexpected = modules.filter((id) => FORBIDDEN[app].some((fragment) => id.includes(fragment)));
-      if (!modules.some((id) => id.includes(`/apps/${app}/src/`))) this.error(`The ${app} build does not contain its own source.`);
-      if (unexpected.length > 0) this.error(`The ${app} build contains code of the other app:\n${unexpected.join('\n')}`);
+      if (!modules.some((id) => id.includes(`/apps/${app}/src/`)))
+        this.error(`The ${app} build does not contain its own source.`);
+      if (unexpected.length > 0)
+        this.error(`The ${app} build contains code of the other app:\n${unexpected.join('\n')}`);
     },
   };
 }

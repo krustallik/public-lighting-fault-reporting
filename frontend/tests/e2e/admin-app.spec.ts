@@ -4,7 +4,9 @@ import { expect, test } from './fixtures';
 
 const ADMIN_ORIGIN = 'http://127.0.0.1:5174';
 
-test('real admin auth protects inventory and executes import history and export against disposable PostGIS', async ({ page }) => {
+test('real admin auth protects inventory and executes import history and export against disposable PostGIS', async ({
+  page,
+}) => {
   await page.goto(`${ADMIN_ORIGIN}/street-lights/1`);
   await expect(page.getByRole('heading', { name: 'Admin prihlásenie' })).toBeVisible();
 
@@ -16,8 +18,8 @@ test('real admin auth protects inventory and executes import history and export 
 
   await page.getByLabel('Používateľské meno').fill('e2e-synthetic-admin');
   await page.getByLabel('Heslo').fill('e2e-synthetic-password');
-  const loginResponse = page.waitForResponse((response) =>
-    response.url() === `${ADMIN_ORIGIN}/api/admin/auth/login` && response.request().method() === 'POST'
+  const loginResponse = page.waitForResponse(
+    (response) => response.url() === `${ADMIN_ORIGIN}/api/admin/auth/login` && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Prihlásiť sa' }).click();
   expect((await loginResponse).status()).toBe(200);
@@ -28,7 +30,7 @@ test('real admin auth protects inventory and executes import history and export 
     expect.arrayContaining([
       expect.objectContaining({ name: 'access_token', httpOnly: true }),
       expect.objectContaining({ name: 'refresh_token', httpOnly: true }),
-    ])
+    ]),
   );
   const meStatus = await page.evaluate(async () => (await fetch('/api/admin/auth/me')).status);
   expect(meStatus).toBe(200);
@@ -65,7 +67,7 @@ test('real admin auth protects inventory and executes import history and export 
 
   await page.getByRole('navigation').getByRole('link', { name: 'Svetelné body' }).click();
   const exportResponse = page.waitForResponse((response) =>
-    response.url().includes('/api/admin/street-lights/export?format=csv')
+    response.url().includes('/api/admin/street-lights/export?format=csv'),
   );
   const exportDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: /^Export/ }).click();
@@ -80,15 +82,17 @@ test('real admin auth protects inventory and executes import history and export 
   expect(exportCsv).toContain('E2E-SEED-1');
   expect(exportCsv).toContain('E2E-IMPORTED-1');
 
-  const logoutResponse = page.waitForResponse((response) =>
-    response.url() === ADMIN_ORIGIN + '/api/admin/auth/logout' && response.request().method() === 'POST'
+  const logoutResponse = page.waitForResponse(
+    (response) => response.url() === ADMIN_ORIGIN + '/api/admin/auth/logout' && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Odhlásiť sa' }).click();
   await logoutResponse;
   await expect(page.getByRole('heading', { name: 'Admin prihlásenie' })).toBeVisible();
   const verificationPage = await page.context().newPage();
   await verificationPage.goto(ADMIN_ORIGIN + '/login');
-  const protectedAfterLogout = await verificationPage.evaluate(async () => (await fetch('/api/admin/street-lights')).status);
+  const protectedAfterLogout = await verificationPage.evaluate(
+    async () => (await fetch('/api/admin/street-lights')).status,
+  );
   expect(protectedAfterLogout).toBe(401);
 
   await verificationPage.goto(ADMIN_ORIGIN + '/street-lights');
@@ -97,7 +101,10 @@ test('real admin auth protects inventory and executes import history and export 
   await verificationPage.close();
 });
 
-test('an administrator stays signed in when the pages are opened after the short token has expired', async ({ page, context }) => {
+test('an administrator stays signed in when the pages are opened after the short token has expired', async ({
+  page,
+  context,
+}) => {
   await page.goto(`${ADMIN_ORIGIN}/street-lights/1`);
   await page.getByLabel('Používateľské meno').fill('e2e-synthetic-admin');
   await page.getByLabel('Heslo').fill('e2e-synthetic-password');
@@ -182,7 +189,12 @@ test('admin inventory pages and searches on the server with 50,000 lamps', async
   await page.route('**/api/admin/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/admin/auth/me') {
-      await route.fulfill({ json: { success: true, data: { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin', isMain: true } } });
+      await route.fulfill({
+        json: {
+          success: true,
+          data: { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin', isMain: true },
+        },
+      });
       return;
     }
     if (url.pathname === '/api/admin/street-lights') {
@@ -190,10 +202,15 @@ test('admin inventory pages and searches on the server with 50,000 lamps', async
       const pageNumber = Number(url.searchParams.get('page') ?? 1);
       const search = url.searchParams.get('search') ?? '';
       const total = search ? 1 : 50_000;
-      await route.fulfill({ json: { success: true, data: {
-        items: makeRows(pageNumber, search),
-        pagination: { page: pageNumber, limit: 20, total, totalPages: Math.ceil(total / 20) },
-      } } });
+      await route.fulfill({
+        json: {
+          success: true,
+          data: {
+            items: makeRows(pageNumber, search),
+            pagination: { page: pageNumber, limit: 20, total, totalPages: Math.ceil(total / 20) },
+          },
+        },
+      });
       return;
     }
     await route.fulfill({ status: 404, json: { success: false, error: 'Unexpected synthetic browser request' } });
@@ -219,12 +236,21 @@ test('the longest allowed lamp number does not widen the lamp page on a phone', 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.route('**/api/admin/**', (route) => {
     const isAccount = new URL(route.request().url()).pathname === '/api/admin/auth/me';
-    return route.fulfill({ json: { success: true, data: isAccount
-      ? { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin', isMain: true }
-      : {
-          id: 7, inventory_number: 'x'.repeat(200), latitude: '48.7164', longitude: '21.2611',
-          created_at: '2026-10-30T10:00:00.000Z', updated_at: '2026-10-30T10:00:00.000Z',
-        } } });
+    return route.fulfill({
+      json: {
+        success: true,
+        data: isAccount
+          ? { id: 1, username: 'synthetic-admin', fullName: 'Synthetic Admin', isMain: true }
+          : {
+              id: 7,
+              inventory_number: 'x'.repeat(200),
+              latitude: '48.7164',
+              longitude: '21.2611',
+              created_at: '2026-10-30T10:00:00.000Z',
+              updated_at: '2026-10-30T10:00:00.000Z',
+            },
+      },
+    });
   });
   await page.goto(`${ADMIN_ORIGIN}/street-lights/7`);
   await expect(page.getByRole('heading', { name: /^Svetelný bod x{200}$/ })).toBeVisible();

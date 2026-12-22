@@ -29,23 +29,26 @@ async function startServer(env: Record<string, string | undefined> = { NODE_ENV:
 async function stopServer(): Promise<void> {
   if (!server?.listening) return;
   await new Promise<void>((resolve, reject) => {
-    server?.close((error) => error ? reject(error) : resolve());
+    server?.close((error) => (error ? reject(error) : resolve()));
   });
 }
 
 function postWithHost(path: string, host: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const address = server?.address() as AddressInfo;
-    const request = nodeHttpRequest({
-      hostname: '127.0.0.1',
-      port: address.port,
-      path,
-      method: 'POST',
-      headers: { host },
-    }, (response: IncomingMessage) => {
-      response.resume();
-      response.once('end', () => resolve(response.statusCode ?? 0));
-    });
+    const request = nodeHttpRequest(
+      {
+        hostname: '127.0.0.1',
+        port: address.port,
+        path,
+        method: 'POST',
+        headers: { host },
+      },
+      (response: IncomingMessage) => {
+        response.resume();
+        response.once('end', () => resolve(response.statusCode ?? 0));
+      },
+    );
     request.once('error', reject);
     request.end();
   });

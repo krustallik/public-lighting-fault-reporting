@@ -20,9 +20,9 @@ export function ImportBatchRows({ batchId }: { batchId: number }) {
   const { data, loading, error, reload } = useAdminRequest(
     useCallback(
       () => adminApi.getImportRows(batchId, { limit: PAGE_SIZE, cursor, ...(outcome ? { outcome } : {}) }),
-      [batchId, cursor, outcome]
+      [batchId, cursor, outcome],
     ),
-    { failure: 'Detail importu sa nepodarilo načítať' }
+    { failure: 'Detail importu sa nepodarilo načítať' },
   );
   const show = (updates: Record<string, string | number | null>) => updateAdminQuery(setParams, updates);
   const nextCursor = data?.nextCursor ?? null;
@@ -41,9 +41,16 @@ export function ImportBatchRows({ batchId }: { batchId: number }) {
       </header>
       <label className={`${shared.selectField} ${styles.rowFilter}`}>
         Zobraziť
-        <select value={outcome} onChange={(event) => show({ batchOutcome: event.target.value || null, batchCursor: null })}>
+        <select
+          value={outcome}
+          onChange={(event) => show({ batchOutcome: event.target.value || null, batchCursor: null })}
+        >
           <option value="">Všetky riadky</option>
-          {OUTCOMES.map((value) => <option key={value} value={value}>{importOutcomeLabel(value)}</option>)}
+          {OUTCOMES.map((value) => (
+            <option key={value} value={value}>
+              {importOutcomeLabel(value)}
+            </option>
+          ))}
         </select>
       </label>
       <RequestError message={error} onRetry={reload} />

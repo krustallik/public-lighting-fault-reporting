@@ -20,7 +20,13 @@ interface FormActionsProps {
 }
 
 export function FormActions(props: FormActionsProps) {
-  const { messages: { form: t }, step, submitting, submission, onBack } = props;
+  const {
+    messages: { form: t },
+    step,
+    submitting,
+    submission,
+    onBack,
+  } = props;
   const locked = submission.pending !== null;
   return (
     <div className={styles.footer} data-testid="report-form-footer">
@@ -32,7 +38,9 @@ export function FormActions(props: FormActionsProps) {
           </button>
         )}
         {step === 1 && (
-          <button type="button" className={styles.button} onClick={props.onNext}>{t.next}</button>
+          <button type="button" className={styles.button} onClick={props.onNext}>
+            {t.next}
+          </button>
         )}
         {locked ? <RepeatButtons {...props} /> : <ForwardButton {...props} />}
       </div>
@@ -45,7 +53,14 @@ export function FormActions(props: FormActionsProps) {
  * The keys keep the two buttons apart. With one DOM button for both, its type would change to `submit`
  * during the click that opens the summary, and the browser would send the report without showing it.
  */
-function ForwardButton({ messages: { form: t }, step, submitting, complete, verification, onReview }: FormActionsProps) {
+function ForwardButton({
+  messages: { form: t },
+  step,
+  submitting,
+  complete,
+  verification,
+  onReview,
+}: FormActionsProps) {
   if (step === 2 && verification.enabled && verification.verified) {
     return (
       <button
@@ -87,9 +102,12 @@ function formatWait(seconds: number): string {
 
 function RepeatButtons({ messages: { form: t }, submitting, complete, submission, onConfirmed }: FormActionsProps) {
   const { awaitingCity, waitSeconds, repeatUnavailable } = submission;
-  const label = waitSeconds > 0
-    ? t.unconfirmedRetryIn(formatWait(waitSeconds))
-    : awaitingCity ? t.unconfirmedRetry : t.retrySubmission;
+  const label =
+    waitSeconds > 0
+      ? t.unconfirmedRetryIn(formatWait(waitSeconds))
+      : awaitingCity
+        ? t.unconfirmedRetry
+        : t.retrySubmission;
   return (
     <>
       {awaitingCity && (

@@ -16,14 +16,24 @@ interface FaultStepProps {
 
 /** Step 1: the lamp, what is wrong with it and a phone number. */
 export function FaultStep({ form, messages, lamp }: FaultStepProps) {
-  const { register, setValue, trigger, watch, formState: { errors } } = form;
+  const {
+    register,
+    setValue,
+    trigger,
+    watch,
+    formState: { errors },
+  } = form;
   const { form: t, faultTypes } = messages;
   const faultType = register('faultType', {
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
       if (event.target.value !== AUSEMIO_FAULT_TYPE_OTHER) setValue('otherFaultText', '', { shouldDirty: true });
     },
   });
-  const phone = register('phone', { onChange: () => { if (errors.phone) void trigger('phone'); } });
+  const phone = register('phone', {
+    onChange: () => {
+      if (errors.phone) void trigger('phone');
+    },
+  });
 
   return (
     <>
@@ -86,7 +96,9 @@ export function FaultStep({ form, messages, lamp }: FaultStepProps) {
           {...errorAttributes('phone', errors.phone, 'phone-hint')}
           {...phone}
         />
-        <p className={styles.hint} id="phone-hint">{t.phoneHint}</p>
+        <p className={styles.hint} id="phone-hint">
+          {t.phoneHint}
+        </p>
         <FieldError field="phone" message={errors.phone?.message} />
       </div>
     </>

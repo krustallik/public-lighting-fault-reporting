@@ -72,13 +72,22 @@ export function AdminStreetLightsPage() {
   const search = useSearchField();
 
   const { data, loading, error, reload } = useAdminRequest(
-    useCallback((signal: AbortSignal) => adminApi.listStreetLights({
-      page, limit: PAGE_SIZE, search: search.applied, sortBy, sortOrder, signal,
-    }), [page, search.applied, sortBy, sortOrder]),
+    useCallback(
+      (signal: AbortSignal) =>
+        adminApi.listStreetLights({
+          page,
+          limit: PAGE_SIZE,
+          search: search.applied,
+          sortBy,
+          sortOrder,
+          signal,
+        }),
+      [page, search.applied, sortBy, sortOrder],
+    ),
     {
       failure: 'Načítanie zlyhalo',
       onLoaded: ({ pagination }) => normalizePageParam(params, setParams, pagination.totalPages),
-    }
+    },
   );
   const total = data?.pagination.total ?? 0;
   const lamps = data?.items.map(mapAdminStreetLight) ?? [];
@@ -94,7 +103,9 @@ export function AdminStreetLightsPage() {
             Svetelný bod tvorí číslo stožiara a súradnice. Hlásenia porúch sú na stránke Hlásenia porúch.
           </p>
         </div>
-        <Link to={adminPath('street-lights/new')} className={shared.button}>Nový svetelný bod</Link>
+        <Link to={adminPath('street-lights/new')} className={shared.button}>
+          Nový svetelný bod
+        </Link>
       </header>
 
       <div className={styles.toolbar} aria-label="Vyhľadávanie a filtre svetelných bodov">
@@ -116,7 +127,11 @@ export function AdminStreetLightsPage() {
               sort(column, order as SortOrder);
             }}
           >
-            {MOBILE_SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            {MOBILE_SORTS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <div className={styles.toolbarActions}>
@@ -127,28 +142,32 @@ export function AdminStreetLightsPage() {
         </div>
       </div>
 
-      <p className={styles.statusLine} role="status">{loading ? 'Načítavam svetelné body…' : ''}</p>
+      <p className={styles.statusLine} role="status">
+        {loading ? 'Načítavam svetelné body…' : ''}
+      </p>
       <RequestError message={error} onRetry={reload} />
-      {!error && <>
-        <DataTable
-          columns={COLUMNS}
-          rows={lamps}
-          rowKey={(lamp) => lamp.id}
-          sort={{ by: sortBy, order: sortOrder, onSort: sort }}
-          busy={loading}
-        />
-        {!loading && lamps.length === 0 && (
-          <p className={shared.emptyState}>
-            Pre zadaný výber sa nenašli žiadne svetelné body. Skúste upraviť alebo vymazať filtre.
-          </p>
-        )}
-        <AdminPagination
-          page={page}
-          totalPages={data?.pagination.totalPages ?? 1}
-          totalRecords={total}
-          onPageChange={(next) => updateAdminQuery(setParams, { page: next === 1 ? null : next })}
-        />
-      </>}
+      {!error && (
+        <>
+          <DataTable
+            columns={COLUMNS}
+            rows={lamps}
+            rowKey={(lamp) => lamp.id}
+            sort={{ by: sortBy, order: sortOrder, onSort: sort }}
+            busy={loading}
+          />
+          {!loading && lamps.length === 0 && (
+            <p className={shared.emptyState}>
+              Pre zadaný výber sa nenašli žiadne svetelné body. Skúste upraviť alebo vymazať filtre.
+            </p>
+          )}
+          <AdminPagination
+            page={page}
+            totalPages={data?.pagination.totalPages ?? 1}
+            totalRecords={total}
+            onPageChange={(next) => updateAdminQuery(setParams, { page: next === 1 ? null : next })}
+          />
+        </>
+      )}
     </section>
   );
 }

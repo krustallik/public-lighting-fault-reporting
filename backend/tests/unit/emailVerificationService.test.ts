@@ -18,7 +18,7 @@ describe('email verification service input and delivery boundaries', () => {
   };
   const provider: EmailVerificationProvider = { sendVerificationCode: vi.fn() };
   const crypto = new EmailVerificationCrypto(
-    Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url')
+    Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url'),
   );
   const service = new EmailVerificationService(store, provider, crypto);
 
@@ -27,15 +27,29 @@ describe('email verification service input and delivery boundaries', () => {
   });
 
   it('rejects invalid addresses and malformed codes before persistence or delivery', async () => {
-    await expect(service.requestCode({
-      email: 'not-an-address', ipAddress: '127.0.0.1', locale: 'en',
-    })).resolves.toEqual({ status: 'invalid_email' });
-    await expect(service.verifyCode({
-      intentId, email: 'not-an-address', code: '123456', ipAddress: '127.0.0.1',
-    })).resolves.toEqual({ status: 'invalid_email' });
-    await expect(service.verifyCode({
-      intentId, email: 'resident@example.test', code: '12345', ipAddress: '127.0.0.1',
-    })).resolves.toEqual({ status: 'invalid', attemptsRemaining: undefined });
+    await expect(
+      service.requestCode({
+        email: 'not-an-address',
+        ipAddress: '127.0.0.1',
+        locale: 'en',
+      }),
+    ).resolves.toEqual({ status: 'invalid_email' });
+    await expect(
+      service.verifyCode({
+        intentId,
+        email: 'not-an-address',
+        code: '123456',
+        ipAddress: '127.0.0.1',
+      }),
+    ).resolves.toEqual({ status: 'invalid_email' });
+    await expect(
+      service.verifyCode({
+        intentId,
+        email: 'resident@example.test',
+        code: '12345',
+        ipAddress: '127.0.0.1',
+      }),
+    ).resolves.toEqual({ status: 'invalid', attemptsRemaining: undefined });
 
     expect(store.createChallenge).not.toHaveBeenCalled();
     expect(store.verifyChallenge).not.toHaveBeenCalled();
@@ -47,9 +61,13 @@ describe('email verification service input and delivery boundaries', () => {
     vi.mocked(provider.sendVerificationCode).mockRejectedValue(new Error('synthetic transport failure'));
     vi.mocked(store.deleteUndeliveredChallenge).mockRejectedValue(new Error('synthetic database failure'));
 
-    await expect(service.requestCode({
-      email: 'resident@example.test', ipAddress: '127.0.0.1', locale: 'sk',
-    })).resolves.toEqual({ status: 'delivery_failed' });
+    await expect(
+      service.requestCode({
+        email: 'resident@example.test',
+        ipAddress: '127.0.0.1',
+        locale: 'sk',
+      }),
+    ).resolves.toEqual({ status: 'delivery_failed' });
 
     expect(store.deleteUndeliveredChallenge).toHaveBeenCalledTimes(1);
   });
@@ -57,9 +75,14 @@ describe('email verification service input and delivery boundaries', () => {
   it('preserves resend cooldown and rate-limit outcomes without attempting delivery', async () => {
     vi.mocked(store.resendChallenge).mockResolvedValue({ status: 'cooldown', retryAfterSeconds: 37 });
 
-    await expect(service.requestCode({
-      email: 'resident@example.test', intentId, ipAddress: '127.0.0.1', locale: 'sk',
-    })).resolves.toEqual({ status: 'cooldown', retryAfterSeconds: 37 });
+    await expect(
+      service.requestCode({
+        email: 'resident@example.test',
+        intentId,
+        ipAddress: '127.0.0.1',
+        locale: 'sk',
+      }),
+    ).resolves.toEqual({ status: 'cooldown', retryAfterSeconds: 37 });
 
     expect(store.resendChallenge).toHaveBeenCalledTimes(1);
     expect(provider.sendVerificationCode).not.toHaveBeenCalled();
@@ -82,9 +105,13 @@ describe('email verification service input and delivery boundaries', () => {
   it('passes a well-shaped capability to one store check and preserves a rejected result', async () => {
     vi.mocked(store.consumeVerification).mockResolvedValue(false);
 
-    await expect(service.consumeSubmissionVerification({
-      email: 'resident@example.test', intentId, verificationToken,
-    })).resolves.toBe(false);
+    await expect(
+      service.consumeSubmissionVerification({
+        email: 'resident@example.test',
+        intentId,
+        verificationToken,
+      }),
+    ).resolves.toBe(false);
 
     expect(store.consumeVerification).toHaveBeenCalledTimes(1);
   });

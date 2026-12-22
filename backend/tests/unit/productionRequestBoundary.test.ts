@@ -17,9 +17,15 @@ const PUBLIC_HOST = new URL(PUBLIC_ORIGIN).host;
 describe('production admin request provenance', () => {
   it('accepts exact admin Origin and an exact-origin Referer fallback', () => {
     expect(hasValidAdminRequestProvenance({ origin: ADMIN_ORIGIN, fetchSite: 'same-origin' }, ADMIN_ORIGIN)).toBe(true);
-    expect(hasValidAdminRequestProvenance({
-      referer: `${ADMIN_ORIGIN}/login`, fetchSite: 'same-origin',
-    }, ADMIN_ORIGIN)).toBe(true);
+    expect(
+      hasValidAdminRequestProvenance(
+        {
+          referer: `${ADMIN_ORIGIN}/login`,
+          fetchSite: 'same-origin',
+        },
+        ADMIN_ORIGIN,
+      ),
+    ).toBe(true);
   });
 
   it.each([
@@ -38,9 +44,15 @@ describe('production admin request provenance', () => {
   });
 
   it('rejects invalid Origin even if a valid Referer is also supplied', () => {
-    expect(hasValidAdminRequestProvenance({
-      origin: 'null', referer: `${ADMIN_ORIGIN}/login`,
-    }, ADMIN_ORIGIN)).toBe(false);
+    expect(
+      hasValidAdminRequestProvenance(
+        {
+          origin: 'null',
+          referer: `${ADMIN_ORIGIN}/login`,
+        },
+        ADMIN_ORIGIN,
+      ),
+    ).toBe(false);
   });
 });
 
@@ -49,8 +61,11 @@ const productionEnv: Record<string, string> = {
   PUBLIC_ORIGIN,
   ADMIN_ORIGIN,
   TRUST_PROXY_CIDRS: '172.30.0.2/32',
-  DB_HOST: 'db', DB_PORT: '5432', DB_NAME: 'synthetic_test',
-  DB_USER: 'lighting_runtime', DB_PASSWORD: 'synthetic-runtime-password',
+  DB_HOST: 'db',
+  DB_PORT: '5432',
+  DB_NAME: 'synthetic_test',
+  DB_USER: 'lighting_runtime',
+  DB_PASSWORD: 'synthetic-runtime-password',
   JWT_SECRET: Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url'),
 };
 
@@ -75,18 +90,25 @@ describe('production admin host and CSRF middleware boundary', () => {
 
   async function stop(): Promise<void> {
     if (!server?.listening) return;
-    await new Promise<void>((resolve, reject) => server?.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
     server = undefined;
   }
 
   function post(headers: Record<string, string>): Promise<number> {
     return new Promise((resolve, reject) => {
-      const request = nodeHttpRequest({
-        hostname: '127.0.0.1', port, path: '/api/admin/action', method: 'POST', headers,
-      }, (response) => {
-        response.resume();
-        response.once('end', () => resolve(response.statusCode ?? 0));
-      });
+      const request = nodeHttpRequest(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/api/admin/action',
+          method: 'POST',
+          headers,
+        },
+        (response) => {
+          response.resume();
+          response.once('end', () => resolve(response.statusCode ?? 0));
+        },
+      );
       request.once('error', reject);
       request.end();
     });
@@ -94,13 +116,19 @@ describe('production admin host and CSRF middleware boundary', () => {
 
   function getHealth(host?: string): Promise<number> {
     return new Promise((resolve, reject) => {
-      const request = nodeHttpRequest({
-        hostname: '127.0.0.1', port, path: '/api/health', method: 'GET',
-        headers: host ? { host } : undefined,
-      }, (response) => {
-        response.resume();
-        response.once('end', () => resolve(response.statusCode ?? 0));
-      });
+      const request = nodeHttpRequest(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/api/health',
+          method: 'GET',
+          headers: host ? { host } : undefined,
+        },
+        (response) => {
+          response.resume();
+          response.once('end', () => resolve(response.statusCode ?? 0));
+        },
+      );
       request.once('error', reject);
       request.end();
     });
@@ -112,40 +140,54 @@ describe('production admin host and CSRF middleware boundary', () => {
       expect(await getHealth()).toBe(403);
       expect(await getHealth(PUBLIC_HOST)).toBe(204);
       expect(await getHealth(ADMIN_HOST)).toBe(204);
-    } finally { await stop(); }
+    } finally {
+      await stop();
+    }
   });
 
   it('allows exact admin origin or exact admin referer fallback, including forged forwarded-host input', async () => {
     await start();
     try {
-      expect(await post({
-        host: ADMIN_HOST,
-        origin: ADMIN_ORIGIN,
-        'sec-fetch-site': 'same-origin',
-        'x-forwarded-host': 'attacker.example',
-      })).toBe(204);
-      expect(await post({
-        host: ADMIN_HOST,
-        referer: `${ADMIN_ORIGIN}/login`,
-        'sec-fetch-site': 'same-origin',
-      })).toBe(204);
-    } finally { await stop(); }
+      expect(
+        await post({
+          host: ADMIN_HOST,
+          origin: ADMIN_ORIGIN,
+          'sec-fetch-site': 'same-origin',
+          'x-forwarded-host': 'attacker.example',
+        }),
+      ).toBe(204);
+      expect(
+        await post({
+          host: ADMIN_HOST,
+          referer: `${ADMIN_ORIGIN}/login`,
+          'sec-fetch-site': 'same-origin',
+        }),
+      ).toBe(204);
+    } finally {
+      await stop();
+    }
   });
 
   it('rejects sibling public origin, missing provenance, and a public-host request', async () => {
     await start();
     try {
-      expect(await post({
-        host: ADMIN_HOST,
-        origin: PUBLIC_ORIGIN,
-        'sec-fetch-site': 'same-site',
-      })).toBe(403);
+      expect(
+        await post({
+          host: ADMIN_HOST,
+          origin: PUBLIC_ORIGIN,
+          'sec-fetch-site': 'same-site',
+        }),
+      ).toBe(403);
       expect(await post({ host: ADMIN_HOST })).toBe(403);
-      expect(await post({
-        host: PUBLIC_HOST,
-        origin: ADMIN_ORIGIN,
-        'sec-fetch-site': 'same-origin',
-      })).toBe(403);
-    } finally { await stop(); }
+      expect(
+        await post({
+          host: PUBLIC_HOST,
+          origin: ADMIN_ORIGIN,
+          'sec-fetch-site': 'same-origin',
+        }),
+      ).toBe(403);
+    } finally {
+      await stop();
+    }
   });
 });

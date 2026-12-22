@@ -19,7 +19,10 @@ export function getReportFormMessages(locale: ReportFormLocale, forwarding = fal
   };
 }
 
-export function getForwardedResultMessages(locale: ReportFormLocale, outcome: 'sent' | 'repeat'): ReportFormMessages['result'] {
+export function getForwardedResultMessages(
+  locale: ReportFormLocale,
+  outcome: 'sent' | 'repeat',
+): ReportFormMessages['result'] {
   const { result } = getReportFormMessages(locale, true);
   return outcome === 'repeat' ? { ...result, ...REPEATED[locale] } : result;
 }

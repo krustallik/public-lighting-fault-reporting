@@ -14,9 +14,10 @@ function getHoleCount(geometry: Polygon): number {
   const count = getPolygonCount(geometry);
   let holes = 0;
   for (let index = 0; index < count; index += 1) {
-    holes += geometry.getGeometryType() === 'Polygon'
-      ? geometry.getNumInteriorRing()
-      : geometry.getGeometryN(index).getNumInteriorRing();
+    holes +=
+      geometry.getGeometryType() === 'Polygon'
+        ? geometry.getNumInteriorRing()
+        : geometry.getGeometryN(index).getNumInteriorRing();
   }
   return holes;
 }
@@ -45,9 +46,12 @@ export function createDissolvedGeometry(source: SourceCollection): { geometry: P
   if (!dissolved) return fail('No source geometries were selected');
   const unionValidation = new IsValidOp(dissolved);
   if (
-    dissolved.isEmpty() || dissolved.getArea() <= 0 || !unionValidation.isValid() ||
+    dissolved.isEmpty() ||
+    dissolved.getArea() <= 0 ||
+    !unionValidation.isValid() ||
     !['Polygon', 'MultiPolygon'].includes(dissolved.getGeometryType())
-  ) fail('Dissolved boundary failed topological validation');
+  )
+    fail('Dissolved boundary failed topological validation');
   return { geometry: dissolved, projectedArea: dissolved.getArea() };
 }
 
@@ -62,15 +66,23 @@ export function validateOutputGeometry(geometryJson: GeometryJson): {
   const geometry = reader.read(geometryJson) as Polygon;
   const validation = new IsValidOp(geometry);
   if (
-    geometry.isEmpty() || geometry.getArea() <= 0 || !validation.isValid() ||
+    geometry.isEmpty() ||
+    geometry.getArea() <= 0 ||
+    !validation.isValid() ||
     !['Polygon', 'MultiPolygon'].includes(geometry.getGeometryType())
-  ) fail('Transformed WGS84 boundary failed topological validation');
+  )
+    fail('Transformed WGS84 boundary failed topological validation');
   const coordinates = geometry.getCoordinates();
   for (const coordinate of coordinates) {
     if (
-      !Number.isFinite(coordinate.x) || !Number.isFinite(coordinate.y) ||
-      coordinate.x < -180 || coordinate.x > 180 || coordinate.y < -90 || coordinate.y > 90
-    ) fail('Transformed boundary contains coordinates outside CRS84');
+      !Number.isFinite(coordinate.x) ||
+      !Number.isFinite(coordinate.y) ||
+      coordinate.x < -180 ||
+      coordinate.x > 180 ||
+      coordinate.y < -90 ||
+      coordinate.y > 90
+    )
+      fail('Transformed boundary contains coordinates outside CRS84');
   }
   const bounds = getBounds(geometry);
   if (!(bounds[0] > 21 && bounds[2] < 21.5 && bounds[1] > 48.4 && bounds[3] < 49)) {

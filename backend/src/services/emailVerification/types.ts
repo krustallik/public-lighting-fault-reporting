@@ -43,7 +43,7 @@ export interface EmailVerificationStore {
     intentId: string,
     emailDigest: Buffer,
     tokenDigest: Buffer,
-    client?: PoolClient
+    client?: PoolClient,
   ): Promise<boolean>;
   cleanupExpired(): Promise<void>;
 }

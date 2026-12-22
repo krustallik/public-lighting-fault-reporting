@@ -5,10 +5,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const backendRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const runtimeDirectory = join(backendRoot, 'dist', 'data', 'service-area');
-const runtimeAssets = [
-  'kosice-city.geojson',
-  'kosice-city.manifest.json',
-];
+const runtimeAssets = ['kosice-city.geojson', 'kosice-city.manifest.json'];
 
 for (const assetName of runtimeAssets) {
   await access(join(runtimeDirectory, assetName), constants.R_OK);
@@ -31,10 +28,16 @@ if (outsideResult !== 'outside') {
   throw new Error(`The deterministic outside point should be outside, received: ${outsideResult}`);
 }
 
-console.log(JSON.stringify({
-  runtimeAssets,
-  representativePoint: { longitude, latitude },
-  representativeClassification: representativeResult,
-  outsidePoint: { longitude: 0, latitude: 0 },
-  outsideClassification: outsideResult,
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      runtimeAssets,
+      representativePoint: { longitude, latitude },
+      representativeClassification: representativeResult,
+      outsidePoint: { longitude: 0, latitude: 0 },
+      outsideClassification: outsideResult,
+    },
+    null,
+    2,
+  ),
+);

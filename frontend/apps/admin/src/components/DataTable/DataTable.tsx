@@ -28,7 +28,11 @@ export function DataTable<Row>({ columns, rows, rowKey, sort, busy = false }: Da
     <div className={`${styles.wrap} ${busy ? styles.busy : ''}`} aria-busy={busy}>
       <table className={styles.table}>
         <thead>
-          <tr>{columns.map((column, index) => <HeaderCell key={index} column={column} sort={sort} />)}</tr>
+          <tr>
+            {columns.map((column, index) => (
+              <HeaderCell key={index} column={column} sort={sort} />
+            ))}
+          </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
@@ -53,7 +57,11 @@ export function DataTable<Row>({ columns, rows, rowKey, sort, busy = false }: Da
 function HeaderCell<Row>({ column, sort }: { column: Column<Row>; sort: DataTableProps<Row>['sort'] }) {
   const { label, sortKey, noWrap } = column;
   if (!sort || !sortKey) {
-    return <th scope="col" className={noWrap === 'header' ? styles.noWrap : undefined}>{label}</th>;
+    return (
+      <th scope="col" className={noWrap === 'header' ? styles.noWrap : undefined}>
+        {label}
+      </th>
+    );
   }
   const direction = sort.order === 'asc' ? 'ascending' : 'descending';
   return (

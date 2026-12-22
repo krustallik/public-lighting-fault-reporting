@@ -44,7 +44,8 @@ function readHidden(prompt: string): Promise<string> {
 
 async function readNewPassword(): Promise<string> {
   const password = await readHidden('New password (hidden, at least 12 characters): ');
-  if (password !== await readHidden('The same password again: ')) throw new Error('The passwords do not match. Nothing was changed.');
+  if (password !== (await readHidden('The same password again: ')))
+    throw new Error('The passwords do not match. Nothing was changed.');
   return password;
 }
 

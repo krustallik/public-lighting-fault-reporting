@@ -64,19 +64,33 @@ export function LeafletMap({ tiles, points, labels, devicePosition, onReady, onT
     if (!map) return;
     let arrived = false;
     const layer = L.tileLayer(url, { attribution, maxZoom })
-      .on('loading', () => { arrived = false; })
-      .on('tileload', () => { arrived = true; })
+      .on('loading', () => {
+        arrived = false;
+      })
+      .on('tileload', () => {
+        arrived = true;
+      })
       .on('load', () => onTiles(arrived))
       .addTo(map);
-    return () => { layer.remove(); };
+    return () => {
+      layer.remove();
+    };
   }, [map, url, attribution, maxZoom, onTiles]);
 
   useEffect(() => {
     if (!map) return;
-    const control = L.control.zoom({
-      position: 'topleft', zoomInText: '+', zoomOutText: '−', zoomInTitle: zoomIn, zoomOutTitle: zoomOut,
-    }).addTo(map);
-    return () => { control.remove(); };
+    const control = L.control
+      .zoom({
+        position: 'topleft',
+        zoomInText: '+',
+        zoomOutText: '−',
+        zoomInTitle: zoomIn,
+        zoomOutTitle: zoomOut,
+      })
+      .addTo(map);
+    return () => {
+      control.remove();
+    };
   }, [map, zoomIn, zoomOut]);
 
   // Where the device is. Only a hint: it is never what gets reported.
@@ -86,15 +100,27 @@ export function LeafletMap({ tiles, points, labels, devicePosition, onReady, onT
     const drawn = L.layerGroup().addTo(map);
     if (accuracy !== null && accuracy >= SHOWN_ACCURACY.min && accuracy <= SHOWN_ACCURACY.max) {
       L.circle([latitude, longitude], {
-        radius: accuracy, interactive: false, className: 'device-accuracy',
-        color: DEVICE_COLOR, weight: 1, opacity: 0.4, fillOpacity: 0.1,
+        radius: accuracy,
+        interactive: false,
+        className: 'device-accuracy',
+        color: DEVICE_COLOR,
+        weight: 1,
+        opacity: 0.4,
+        fillOpacity: 0.1,
       }).addTo(drawn);
     }
     L.circleMarker([latitude, longitude], {
-      radius: 8, interactive: false, className: 'device-location-marker',
-      color: '#ffffff', weight: 3, fillColor: DEVICE_COLOR, fillOpacity: 1,
+      radius: 8,
+      interactive: false,
+      className: 'device-location-marker',
+      color: '#ffffff',
+      weight: 3,
+      fillColor: DEVICE_COLOR,
+      fillOpacity: 1,
     }).addTo(drawn);
-    return () => { drawn.remove(); };
+    return () => {
+      drawn.remove();
+    };
   }, [map, devicePosition]);
 
   useLampMarkers(map, points, labels, onSelect);

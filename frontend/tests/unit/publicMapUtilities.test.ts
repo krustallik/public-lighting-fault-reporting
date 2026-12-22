@@ -10,7 +10,12 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('public map and report-detail helpers', () => {
   it('shows only the lamp number, never as HTML, and the one action', () => {
-    const point: LightPoint = { id: 32, inventory_number: '<img src=x onerror=alert(1)>', latitude: 48.7, longitude: 21.2 };
+    const point: LightPoint = {
+      id: 32,
+      inventory_number: '<img src=x onerror=alert(1)>',
+      latitude: 48.7,
+      longitude: 21.2,
+    };
     const onSelect = vi.fn();
 
     const popup = createLightPointPopup(point, labels, onSelect);
@@ -28,7 +33,9 @@ describe('public map and report-detail helpers', () => {
     container.style.setProperty('--map-marker-outer', '36px');
     container.style.setProperty('--map-marker-inner', '24px');
     container.style.setProperty('--map-cluster-medium-outer', '44px');
-    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
       const width = this.style.width;
       if (width.endsWith('rem')) return Number.parseFloat(width) * 16;
       return Number.parseFloat(width);
@@ -36,7 +43,10 @@ describe('public map and report-detail helpers', () => {
 
     try {
       expect(getMapMarkerSizesPx(container)).toEqual({
-        outer: 36, inner: 24, anchor: 18, cluster: { small: 36, medium: 44, large: 42 },
+        outer: 36,
+        inner: 24,
+        anchor: 18,
+        cluster: { small: 36, medium: 44, large: 42 },
       });
       expect(container.childElementCount).toBe(0);
       expect(offsetWidth).toHaveBeenCalled();
@@ -54,7 +64,10 @@ describe('public map and report-detail helpers', () => {
 
     try {
       expect(getMapMarkerSizesPx(container)).toEqual({
-        outer: 28, inner: 21, anchor: 14, cluster: { small: 28, medium: 35, large: 42 },
+        outer: 28,
+        inner: 21,
+        anchor: 14,
+        cluster: { small: 28, medium: 35, large: 42 },
       });
       expect(container.childElementCount).toBe(0);
     } finally {

@@ -2,7 +2,10 @@ import { createServer } from 'node:http';
 import { createApp } from '../../src/app.js';
 import { assertMigrationsCurrent } from '../../src/db/migrate.js';
 import { pool } from '../../src/db/pool.js';
-import { startImportQueueWorker, stopImportQueueWorker } from '../../src/services/streetLightsImport/importQueueWorker.js';
+import {
+  startImportQueueWorker,
+  stopImportQueueWorker,
+} from '../../src/services/streetLightsImport/importQueueWorker.js';
 import type { VerificationEmail } from '../../src/services/emailVerification/emailVerificationProvider.js';
 import { assertDisposableDatabase } from './disposableDatabase.js';
 
@@ -11,25 +14,30 @@ assertDisposableDatabase(process.env);
 const port = Number(process.env.PORT ?? 5000);
 const emailPort = Number(process.env.EMAIL_E2E_PORT ?? 5001);
 const emailTestJwtSecret = Buffer.from([
-  19, 203, 44, 91, 7, 166, 230, 51, 116, 9, 189, 64, 233, 18, 143, 78,
-  91, 4, 172, 225, 36, 105, 252, 11, 147, 55, 204, 63, 18, 171, 99, 240,
+  19, 203, 44, 91, 7, 166, 230, 51, 116, 9, 189, 64, 233, 18, 143, 78, 91, 4, 172, 225, 36, 105, 252, 11, 147, 55, 204,
+  63, 18, 171, 99, 240,
 ]).toString('base64url');
 let latestVerification: VerificationEmail | undefined;
 /** Small enough for a test to exceed. */
 const reportUploadLimits = { maxFileBytes: 64, maxFiles: 2, maxTotalBytes: 96 };
 const publicApp = createApp(process.env, { reportUploadLimits });
-const emailVerificationApp = createApp({
-  ...process.env,
-  EMAIL_VERIFICATION_ENABLED: 'true',
-  SMTP_HOST: 'never-used.invalid',
-  MAIL_FROM: 'lighting@example.test',
-  JWT_SECRET: emailTestJwtSecret,
-}, {
-  reportUploadLimits,
-  emailVerificationProvider: {
-    async sendVerificationCode(message) { latestVerification = message; },
+const emailVerificationApp = createApp(
+  {
+    ...process.env,
+    EMAIL_VERIFICATION_ENABLED: 'true',
+    SMTP_HOST: 'never-used.invalid',
+    MAIL_FROM: 'lighting@example.test',
+    JWT_SECRET: emailTestJwtSecret,
   },
-});
+  {
+    reportUploadLimits,
+    emailVerificationProvider: {
+      async sendVerificationCode(message) {
+        latestVerification = message;
+      },
+    },
+  },
+);
 const server = createServer(publicApp);
 const emailVerificationServer = createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/__test/email-verification/latest-code') {
@@ -67,12 +75,16 @@ void start().catch(async () => {
 const shutdown = () => {
   void stopImportQueueWorker().finally(() => {
     const closePublic = new Promise<void>((resolve) => {
-      if (server.listening) server.close(() => resolve()); else resolve();
+      if (server.listening) server.close(() => resolve());
+      else resolve();
     });
     const closeEmail = new Promise<void>((resolve) => {
-      if (emailVerificationServer.listening) emailVerificationServer.close(() => resolve()); else resolve();
+      if (emailVerificationServer.listening) emailVerificationServer.close(() => resolve());
+      else resolve();
     });
-    void Promise.all([closePublic, closeEmail]).finally(() => { void pool.end(); });
+    void Promise.all([closePublic, closeEmail]).finally(() => {
+      void pool.end();
+    });
   });
 };
 

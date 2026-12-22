@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/services/api';
 
-const receipt = { success: true, duplicate: false, filesReceived: 0, receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf' };
+const receipt = {
+  success: true,
+  duplicate: false,
+  filesReceived: 0,
+  receiptId: '4ddc41c3-ce9f-4dd4-9ec0-6c7f7b7f43cf',
+};
 
 function answer(body: unknown, status = 200): Response {
   return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
@@ -35,7 +40,11 @@ describe('sending a report', () => {
   ])('keeps the status %i and the reason the server gave', async (status, code) => {
     const fetchMock = stubFetch(answer({ success: false, error: { code, message: 'Synthetic refusal.' } }, status));
 
-    await expect(api.submitReport(new FormData())).rejects.toMatchObject({ name: 'ReportSubmissionError', status, code });
+    await expect(api.submitReport(new FormData())).rejects.toMatchObject({
+      name: 'ReportSubmissionError',
+      status,
+      code,
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -45,7 +54,10 @@ describe('sending a report', () => {
   ])('reports a failed connection without a second attempt when %s', async (_case, result) => {
     const fetchMock = stubFetch(result);
 
-    await expect(api.submitReport(new FormData())).rejects.toMatchObject({ status: 0, code: 'REPORT_CONNECTION_FAILED' });
+    await expect(api.submitReport(new FormData())).rejects.toMatchObject({
+      status: 0,
+      code: 'REPORT_CONNECTION_FAILED',
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -61,6 +73,9 @@ describe('sending a report', () => {
     ['an unconfirmed report without a waiting time', { ...receipt, unconfirmed: true }, 200],
   ])('does not take an answer with %s for an accepted or refused report', async (_case, body, status) => {
     stubFetch(answer(body, status));
-    await expect(api.submitReport(new FormData())).rejects.toMatchObject({ status: 0, code: 'REPORT_RESPONSE_INVALID' });
+    await expect(api.submitReport(new FormData())).rejects.toMatchObject({
+      status: 0,
+      code: 'REPORT_RESPONSE_INVALID',
+    });
   });
 });

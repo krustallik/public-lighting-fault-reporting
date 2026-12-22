@@ -11,13 +11,17 @@ export function useForwarding() {
 
   useEffect(() => {
     let cancelled = false;
-    void api.getSubmissionForwarding().then((enabled) => { if (!cancelled) setForwarding(enabled); });
-    return () => { cancelled = true; };
+    void api.getSubmissionForwarding().then((enabled) => {
+      if (!cancelled) setForwarding(enabled);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const messages = useMemo(
-    () => forwarding ? getReportFormMessages(locale, true) : storedOnlyMessages,
-    [forwarding, locale, storedOnlyMessages]
+    () => (forwarding ? getReportFormMessages(locale, true) : storedOnlyMessages),
+    [forwarding, locale, storedOnlyMessages],
   );
   /** Only a consent ticked under the forwarding notice counts, not one restored with the draft. */
   const agree = useCallback((checked: boolean) => setAgreed(forwarding && checked), [forwarding]);

@@ -17,7 +17,11 @@ export default function AdminApp() {
     <Routes>
       <Route
         path="login"
-        element={<div className={styles.loginFrame}><AdminLoginPage /></div>}
+        element={
+          <div className={styles.loginFrame}>
+            <AdminLoginPage />
+          </div>
+        }
       />
       <Route path="/" element={<AdminProtectedRoute />}>
         <Route element={<AdminLayout />}>
@@ -33,7 +37,17 @@ export default function AdminApp() {
           <Route path="settings" element={<Navigate to={adminPath()} replace />} />
           <Route path="logs" element={<AdminLogsPage />} />
           <Route path="accounts" element={<AdminAccountsPage />} />
-          <Route path="*" element={<section><h1>Stránka neexistuje</h1><p><Link to={adminPath()}>Späť na prehľad</Link></p></section>} />
+          <Route
+            path="*"
+            element={
+              <section>
+                <h1>Stránka neexistuje</h1>
+                <p>
+                  <Link to={adminPath()}>Späť na prehľad</Link>
+                </p>
+              </section>
+            }
+          />
         </Route>
       </Route>
     </Routes>

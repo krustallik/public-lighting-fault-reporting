@@ -3,7 +3,11 @@ import styles from '../fields.module.css';
 /** Message under a field; the field points to it by `aria-describedby`. */
 export function FieldError({ field, message }: { field: string; message?: string | null }) {
   if (!message) return null;
-  return <span className={styles.error} id={`${field}-error`}>{message}</span>;
+  return (
+    <span className={styles.error} id={`${field}-error`}>
+      {message}
+    </span>
+  );
 }
 
 /** Attributes that tell a screen reader about a wrong field. */

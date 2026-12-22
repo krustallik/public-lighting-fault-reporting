@@ -8,7 +8,11 @@ import { assertProductionBuildConfig, type FrontendApplication } from './scripts
 const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
 
 /** The public site and the admin are two separate apps built the same way. */
-export function viteAppConfig(app: FrontendApplication, options: { port: number; alias: string }, mode: string): UserConfig {
+export function viteAppConfig(
+  app: FrontendApplication,
+  options: { port: number; alias: string },
+  mode: string,
+): UserConfig {
   const root = path.resolve(frontendRoot, 'apps', app);
   const env = { ...loadEnv(mode, frontendRoot, 'VITE_'), ...process.env };
   if (mode === 'production') assertProductionBuildConfig(env);

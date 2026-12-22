@@ -13,13 +13,13 @@ import type {
 export class PostgresFaultHistoryStore implements FaultHistoryStore {
   constructor(
     private readonly pool: Pick<Pool, 'connect' | 'query'>,
-    private readonly classifyArea: (point: unknown) => ServiceAreaClassification = kosiceServiceAreaClassifier
+    private readonly classifyArea: (point: unknown) => ServiceAreaClassification = kosiceServiceAreaClassifier,
   ) {}
 
   recordSubmission(
     input: FaultHistorySubmissionInput,
     authorize?: AuthorizeSubmission,
-    deliver?: DeliverReport
+    deliver?: DeliverReport,
   ): Promise<FaultHistoryRecordResult> {
     return recordSubmission(input, { pool: this.pool, classifyArea: this.classifyArea, authorize, deliver });
   }
@@ -41,7 +41,7 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
         WHERE attempt.attempt_id = expired.attempt_id
           AND attempt.expires_at = expired.expires_at
           AND attempt.expires_at <= clock_timestamp()`,
-      [limit]
+      [limit],
     );
     return result.rowCount ?? 0;
   }
@@ -67,11 +67,14 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
        UPDATE report_deliveries delivery SET history_id = recorded.id
          FROM interrupted JOIN recorded
            ON recorded.submitted_at = interrupted.attempted_at AND recorded.light_point_id = interrupted.light_point_id
-        WHERE delivery.attempt_id = interrupted.attempt_id`
+        WHERE delivery.attempt_id = interrupted.attempt_id`,
     );
   }
 
-  async listHistory(input: { limit: number; offset: number }): Promise<{ items: FaultHistoryAdminRow[]; total: number }> {
+  async listHistory(input: {
+    limit: number;
+    offset: number;
+  }): Promise<{ items: FaultHistoryAdminRow[]; total: number }> {
     const client = await this.pool.connect();
     try {
       const count = await client.query<{ total: string }>('SELECT COUNT(*)::text AS total FROM fault_report_history');
@@ -84,7 +87,8 @@ export class PostgresFaultHistoryStore implements FaultHistoryStore {
            LEFT JOIN light_points lamp ON lamp.id = history.light_point_id
            LEFT JOIN report_deliveries delivery ON delivery.history_id = history.id
           ORDER BY history.submitted_at DESC, history.id DESC
-          LIMIT $1 OFFSET $2`, [input.limit, input.offset]
+          LIMIT $1 OFFSET $2`,
+        [input.limit, input.offset],
       );
       return { items: rows.rows, total: Number(count.rows[0]?.total ?? 0) };
     } finally {

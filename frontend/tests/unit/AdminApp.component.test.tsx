@@ -9,15 +9,32 @@ import AdminApp from '@admin/App';
 
 const { api } = vi.hoisted(() => ({
   api: {
-    me: vi.fn(), login: vi.fn(), logout: vi.fn(),
-    listStreetLights: vi.fn(), getStreetLight: vi.fn(), createStreetLight: vi.fn(),
-    updateStreetLight: vi.fn(), deleteStreetLight: vi.fn(), exportStreetLights: vi.fn(), createAdminAccount: vi.fn(), listAdminAccounts: vi.fn(),
-    importPreview: vi.fn(), getImportPreviewRows: vi.fn(), importConfirm: vi.fn(),
-    getImportStatus: vi.fn(), getImportRows: vi.fn(),
-    getEmailVerificationSetting: vi.fn(), setEmailVerificationSetting: vi.fn(),
-    getAusemioForwardingSetting: vi.fn(async () => ({ enabled: false, allowed: false, target: '' })), setAusemioForwardingSetting: vi.fn(),
+    me: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+    listStreetLights: vi.fn(),
+    getStreetLight: vi.fn(),
+    createStreetLight: vi.fn(),
+    updateStreetLight: vi.fn(),
+    deleteStreetLight: vi.fn(),
+    exportStreetLights: vi.fn(),
+    createAdminAccount: vi.fn(),
+    listAdminAccounts: vi.fn(),
+    importPreview: vi.fn(),
+    getImportPreviewRows: vi.fn(),
+    importConfirm: vi.fn(),
+    getImportStatus: vi.fn(),
+    getImportRows: vi.fn(),
+    getEmailVerificationSetting: vi.fn(),
+    setEmailVerificationSetting: vi.fn(),
+    getAusemioForwardingSetting: vi.fn(async () => ({ enabled: false, allowed: false, target: '' })),
+    setAusemioForwardingSetting: vi.fn(),
     getInventoryAuditLogs: vi.fn(),
-    getActivityLogs: vi.fn(), getImportBatches: vi.fn(), getIntegrationLogs: vi.fn(), getFaultReportHistory: vi.fn(), getDashboardOverview: vi.fn(),
+    getActivityLogs: vi.fn(),
+    getImportBatches: vi.fn(),
+    getIntegrationLogs: vi.fn(),
+    getFaultReportHistory: vi.fn(),
+    getDashboardOverview: vi.fn(),
   },
 }));
 
@@ -41,8 +58,10 @@ const lightPointRow = {
 function renderAdmin(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AdminAuthProvider><AdminApp /></AdminAuthProvider>
-    </MemoryRouter>
+      <AdminAuthProvider>
+        <AdminApp />
+      </AdminAuthProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -70,30 +89,49 @@ beforeEach(() => {
   api.me.mockResolvedValue(admin);
   api.login.mockResolvedValue(admin);
   api.logout.mockResolvedValue({ message: 'ok' });
-  api.listStreetLights.mockResolvedValue({ items: [lightPointRow], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } });
+  api.listStreetLights.mockResolvedValue({
+    items: [lightPointRow],
+    pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+  });
   api.getStreetLight.mockResolvedValue(lightPointRow);
   api.createStreetLight.mockResolvedValue(lightPointRow);
   api.updateStreetLight.mockResolvedValue(lightPointRow);
   api.deleteStreetLight.mockResolvedValue({ message: 'ok' });
   api.exportStreetLights.mockResolvedValue(undefined);
   api.importPreview.mockResolvedValue({
-    previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
+    previewId: 'synthetic-preview',
+    filename: 'synthetic.csv',
+    totalRows: 1,
     results: [{ rowIndex: 1, inventoryNumber: 'IMPORT-1', action: 'create' }],
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
   });
   api.importConfirm.mockResolvedValue({ batchId: 81, status: 'queued', totalRows: 1 });
   api.getImportStatus.mockResolvedValue({
-    id: 81, filename: 'synthetic.csv', uploaded_by_admin_id: 7, uploaded_by_username: 'synthetic-admin',
-    total_rows: 1, created_rows: 1, updated_rows: 0, skipped_rows: 0, failed_rows: 0,
-    successful_rows: 1, applied_rows: 1, unchanged_rows: 0, status: 'completed',
-    created_at: '2026-10-01T10:00:00.000Z', queued_at: '2026-10-01T10:00:00.000Z',
-    started_at: '2026-10-01T10:00:01.000Z', completed_at: '2026-10-01T10:00:02.000Z',
+    id: 81,
+    filename: 'synthetic.csv',
+    uploaded_by_admin_id: 7,
+    uploaded_by_username: 'synthetic-admin',
+    total_rows: 1,
+    created_rows: 1,
+    updated_rows: 0,
+    skipped_rows: 0,
+    failed_rows: 0,
+    successful_rows: 1,
+    applied_rows: 1,
+    unchanged_rows: 0,
+    status: 'completed',
+    created_at: '2026-10-01T10:00:00.000Z',
+    queued_at: '2026-10-01T10:00:00.000Z',
+    started_at: '2026-10-01T10:00:01.000Z',
+    completed_at: '2026-10-01T10:00:02.000Z',
   });
   api.getImportRows.mockResolvedValue({ items: [], nextCursor: null });
   api.getInventoryAuditLogs.mockResolvedValue([]);
   api.getImportPreviewRows.mockResolvedValue({
-    previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
+    previewId: 'synthetic-preview',
+    filename: 'synthetic.csv',
+    totalRows: 1,
     results: [{ rowIndex: 1, inventoryNumber: 'IMPORT-1', action: 'create' }],
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
@@ -106,7 +144,13 @@ beforeEach(() => {
   api.getIntegrationLogs.mockResolvedValue([]);
   api.listAdminAccounts.mockResolvedValue([{ ...admin, createdAt: '2026-10-01T10:00:00.000Z' }]);
   api.getFaultReportHistory.mockResolvedValue({ items: [], total: 0 });
-  api.getDashboardOverview.mockResolvedValue({ inventoryTotal: 1, reports24h: 0, reports7d: 0, reports30d: 0, recent: [] });
+  api.getDashboardOverview.mockResolvedValue({
+    inventoryTotal: 1,
+    reports24h: 0,
+    reports7d: 0,
+    reports30d: 0,
+    recent: [],
+  });
 });
 
 describe('separated admin application', () => {
@@ -116,7 +160,9 @@ describe('separated admin application', () => {
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Prehľad' }).getAttribute('aria-current')).toBe('page');
-    expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'Svetelné body' }).getAttribute('aria-current')).toBeNull();
+    expect(
+      within(screen.getByRole('navigation')).getByRole('link', { name: 'Svetelné body' }).getAttribute('aria-current'),
+    ).toBeNull();
     expect(api.me).toHaveBeenCalledTimes(1);
   });
 
@@ -142,8 +188,10 @@ describe('separated admin application', () => {
     render(
       <MemoryRouter initialEntries={['/login']}>
         <CurrentPath onChange={onPathChange} />
-        <AdminAuthProvider><AdminApp /></AdminAuthProvider>
-      </MemoryRouter>
+        <AdminAuthProvider>
+          <AdminApp />
+        </AdminAuthProvider>
+      </MemoryRouter>,
     );
 
     expect(await screen.findByRole('heading', { name: 'Prehľad verejného osvetlenia' })).toBeTruthy();
@@ -154,7 +202,9 @@ describe('separated admin application', () => {
     const user = userEvent.setup();
     renderAdmin('/street-lights/new');
     expect(await screen.findByRole('heading', { name: 'Nový svetelný bod' })).toBeTruthy();
-    expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'Svetelné body' }).getAttribute('aria-current')).toBe('page');
+    expect(
+      within(screen.getByRole('navigation')).getByRole('link', { name: 'Svetelné body' }).getAttribute('aria-current'),
+    ).toBe('page');
     await user.type(screen.getByLabelText('Číslo stožiara *'), 'NEW-1');
     await user.clear(screen.getByLabelText('Zemepisná šírka *'));
     await user.type(screen.getByLabelText('Zemepisná šírka *'), '48.71');
@@ -163,9 +213,13 @@ describe('separated admin application', () => {
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
     expect(await screen.findByRole('heading', { name: 'Svetelný bod SYNTHETIC-31' })).toBeTruthy();
-    expect(api.createStreetLight).toHaveBeenCalledWith(expect.objectContaining({
-      inventoryNumber: 'NEW-1', latitude: 48.71, longitude: 21.25,
-    }));
+    expect(api.createStreetLight).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inventoryNumber: 'NEW-1',
+        latitude: 48.71,
+        longitude: 21.25,
+      }),
+    );
     expect(api.getStreetLight).toHaveBeenCalledWith(31);
   });
 
@@ -173,14 +227,23 @@ describe('separated admin application', () => {
     const user = userEvent.setup();
     renderAdmin('/');
     expect(await screen.findByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
+    await user.upload(
+      screen.getByLabelText('Súbor'),
+      new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }),
+    );
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     expect(await screen.findByRole('heading', { name: 'Náhľad: synthetic.csv' })).toBeTruthy();
     expect(screen.getByText('IMPORT-1')).toBeTruthy();
     await screen.findByRole('button', { name: 'Náhľad importu' });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
-    await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledWith('synthetic-preview', 1, 25, 'action', 'asc'));
+    await waitFor(() =>
+      expect(api.getImportPreviewRows).toHaveBeenCalledWith('synthetic-preview', 1, 25, 'action', 'asc'),
+    );
     await user.click(screen.getByRole('button', { name: 'Potvrdiť import' }));
     expect(await screen.findByText(/Dávka #81: dokončená/)).toBeTruthy();
     await user.click(screen.getByRole('link', { name: 'Otvoriť históriu importov' }));
@@ -193,50 +256,95 @@ describe('separated admin application', () => {
   it('announces import sort state and ignores out-of-order preview responses', async () => {
     const user = userEvent.setup();
     let navigate: NavigateFunction = () => {};
-    const onNavigate = (next: NavigateFunction) => { navigate = next; };
-    let resolveOlder!: (value: { previewId: string; filename: string; totalRows: number; results: Array<{ rowIndex: number; inventoryNumber: string; action: string; message: string }>; pagination: { page: number; limit: number; totalPages: number }; summary: { toCreate: number; toUpdate: number; unchanged: number; skipped: number; errors: number } }) => void;
+    const onNavigate = (next: NavigateFunction) => {
+      navigate = next;
+    };
+    let resolveOlder!: (value: {
+      previewId: string;
+      filename: string;
+      totalRows: number;
+      results: Array<{ rowIndex: number; inventoryNumber: string; action: string; message: string }>;
+      pagination: { page: number; limit: number; totalPages: number };
+      summary: { toCreate: number; toUpdate: number; unchanged: number; skipped: number; errors: number };
+    }) => void;
     let resolveLatest!: typeof resolveOlder;
-    const olderResponse = new Promise<Parameters<typeof resolveOlder>[0]>((resolve) => { resolveOlder = resolve; });
-    const latestResponse = new Promise<Parameters<typeof resolveOlder>[0]>((resolve) => { resolveLatest = resolve; });
+    const olderResponse = new Promise<Parameters<typeof resolveOlder>[0]>((resolve) => {
+      resolveOlder = resolve;
+    });
+    const latestResponse = new Promise<Parameters<typeof resolveOlder>[0]>((resolve) => {
+      resolveLatest = resolve;
+    });
 
     render(
       <MemoryRouter initialEntries={['/']}>
         <CurrentNavigate onReady={onNavigate} />
-        <AdminAuthProvider><AdminApp /></AdminAuthProvider>
-      </MemoryRouter>
+        <AdminAuthProvider>
+          <AdminApp />
+        </AdminAuthProvider>
+      </MemoryRouter>,
     );
     await screen.findByRole('heading', { name: 'Import svetelných bodov' });
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
+    await user.upload(
+      screen.getByLabelText('Súbor'),
+      new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }),
+    );
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     await screen.findByRole('heading', { name: 'Náhľad: synthetic.csv' });
     await screen.findByRole('button', { name: 'Náhľad importu' });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
 
-    api.getImportPreviewRows
-      .mockImplementationOnce(() => olderResponse)
-      .mockImplementationOnce(() => latestResponse);
+    api.getImportPreviewRows.mockImplementationOnce(() => olderResponse).mockImplementationOnce(() => latestResponse);
     await act(async () => navigate('/?preview=synthetic-preview&sortBy=action&sortOrder=asc'));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledTimes(1));
     await act(async () => navigate('/?preview=synthetic-preview&sortBy=message&sortOrder=asc'));
     await waitFor(() => expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2));
 
     expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Riadok'))?.getAttribute('aria-sort')).toBe('none');
-    expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Správa'))?.getAttribute('aria-sort')).toBe('ascending');
-    expect(screen.getByRole('button', { name: 'Zoradiť podľa Riadok, vzostupne' }).getAttribute('aria-pressed')).toBe('false');
+    expect(
+      screen
+        .getAllByRole('columnheader')
+        .find((header) => header.textContent?.includes('Riadok'))
+        ?.getAttribute('aria-sort'),
+    ).toBe('none');
+    expect(
+      screen
+        .getAllByRole('columnheader')
+        .find((header) => header.textContent?.includes('Správa'))
+        ?.getAttribute('aria-sort'),
+    ).toBe('ascending');
+    expect(screen.getByRole('button', { name: 'Zoradiť podľa Riadok, vzostupne' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
     expect(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }).hasAttribute('disabled')).toBe(true);
 
     const response = (message: string) => ({
-      previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
+      previewId: 'synthetic-preview',
+      filename: 'synthetic.csv',
+      totalRows: 1,
       results: [{ rowIndex: 1, inventoryNumber: 'IMPORT-1', action: 'create', message }],
       pagination: { page: 1, limit: 25, totalPages: 1 },
       summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
     });
 
-    await act(async () => { resolveLatest(response('latest requested sort')); await latestResponse; });
+    await act(async () => {
+      resolveLatest(response('latest requested sort'));
+      await latestResponse;
+    });
     expect(await screen.findByText('latest requested sort')).toBeTruthy();
-    expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Správa'))?.getAttribute('aria-sort')).toBe('ascending');
-    await act(async () => { resolveOlder(response('stale earlier sort')); await olderResponse; });
+    expect(
+      screen
+        .getAllByRole('columnheader')
+        .find((header) => header.textContent?.includes('Správa'))
+        ?.getAttribute('aria-sort'),
+    ).toBe('ascending');
+    await act(async () => {
+      resolveOlder(response('stale earlier sort'));
+      await olderResponse;
+    });
     expect(screen.getByText('latest requested sort')).toBeTruthy();
     expect(screen.queryByText('stale earlier sort')).toBeNull();
   });
@@ -245,19 +353,36 @@ describe('separated admin application', () => {
     const user = userEvent.setup();
     renderAdmin('/');
     await screen.findByRole('heading', { name: 'Import svetelných bodov' });
-    await user.upload(screen.getByLabelText('Súbor'), new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }));
+    await user.upload(
+      screen.getByLabelText('Súbor'),
+      new File(['inventory_number,latitude,longitude\nIMPORT-1,48.7,21.2'], 'synthetic.csv', { type: 'text/csv' }),
+    );
     await user.click(screen.getByRole('button', { name: 'Náhľad importu' }));
     await screen.findByRole('heading', { name: 'Náhľad: synthetic.csv' });
     await screen.findByRole('button', { name: 'Náhľad importu' });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
 
     api.getImportPreviewRows.mockRejectedValueOnce(new Error('sort request failed'));
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }));
 
     expect(await screen.findByText('sort request failed')).toBeTruthy();
     expect(screen.getByText('IMPORT-1')).toBeTruthy();
-    expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Riadok'))?.getAttribute('aria-sort')).toBe('ascending');
-    expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Akcia'))?.getAttribute('aria-sort')).toBe('none');
+    expect(
+      screen
+        .getAllByRole('columnheader')
+        .find((header) => header.textContent?.includes('Riadok'))
+        ?.getAttribute('aria-sort'),
+    ).toBe('ascending');
+    expect(
+      screen
+        .getAllByRole('columnheader')
+        .find((header) => header.textContent?.includes('Akcia'))
+        ?.getAttribute('aria-sort'),
+    ).toBe('none');
   });
 
   it('triggers export, redirects the legacy settings route, and loads logs through the admin client', async () => {
@@ -283,13 +408,17 @@ describe('separated admin application', () => {
 
   it('clamps an out-of-range generic page in an import-log deep link and reloads that page', async () => {
     let currentUrl = '';
-    const recordUrl = (url: string) => { currentUrl = url; };
+    const recordUrl = (url: string) => {
+      currentUrl = url;
+    };
     api.getImportBatches.mockResolvedValue({ items: [], total: 51, limit: 25, offset: 0, page: 1, totalPages: 3 });
     render(
       <MemoryRouter initialEntries={['/logs?tab=imports&page=99']}>
         <CurrentUrl onChange={recordUrl} />
-        <AdminAuthProvider><AdminApp /></AdminAuthProvider>
-      </MemoryRouter>
+        <AdminAuthProvider>
+          <AdminApp />
+        </AdminAuthProvider>
+      </MemoryRouter>,
     );
 
     await waitFor(() => expect(api.getImportBatches).toHaveBeenLastCalledWith({ page: 3, limit: 25 }));
@@ -303,12 +432,16 @@ describe('separated admin application', () => {
       load.mockResolvedValue({ items: [], total: 75, limit: 25, offset: 0, page: 1, totalPages: 3 });
     }
     let currentUrl = '';
-    const recordUrl = (url: string) => { currentUrl = url; };
+    const recordUrl = (url: string) => {
+      currentUrl = url;
+    };
     render(
       <MemoryRouter initialEntries={['/logs']}>
         <CurrentUrl onChange={recordUrl} />
-        <AdminAuthProvider><AdminApp /></AdminAuthProvider>
-      </MemoryRouter>
+        <AdminAuthProvider>
+          <AdminApp />
+        </AdminAuthProvider>
+      </MemoryRouter>,
     );
 
     await screen.findByRole('heading', { name: 'Záznamy' });
@@ -367,7 +500,11 @@ describe('separated admin application', () => {
     await screen.findByText('SYNTHETIC-31');
     expect(screen.getAllByRole('combobox')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Zoradiť podľa Číslo stožiara, vzostupne' }));
-    await waitFor(() => expect(api.listStreetLights).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'inventory_number', sortOrder: 'asc', page: 1 })));
+    await waitFor(() =>
+      expect(api.listStreetLights).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: 'inventory_number', sortOrder: 'asc', page: 1 }),
+      ),
+    );
   });
 
   it('keeps old import, statistics and settings links working by sending them to the merged pages', async () => {
@@ -386,7 +523,7 @@ describe('separated admin application', () => {
   it('lets the admin switch e-mail verification on from the dashboard', async () => {
     const user = userEvent.setup();
     renderAdmin('/');
-    const toggle = await screen.findByRole('checkbox', { name: /Overovať e-mail/ }) as HTMLInputElement;
+    const toggle = (await screen.findByRole('checkbox', { name: /Overovať e-mail/ })) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     await user.click(toggle);
     await waitFor(() => expect(api.setEmailVerificationSetting).toHaveBeenCalledWith(true));
@@ -394,20 +531,31 @@ describe('separated admin application', () => {
 
   it('shows operator metadata and automatic notes without citizen text or contact data', async () => {
     api.getFaultReportHistory.mockResolvedValue({
-      items: [{
-        id: 'history-1', submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
-        fault_type_code: 'Q1',
-        light_point_id: 31, inventory_number: 'SYNTHETIC-31', latitude: 48.7164, longitude: 21.2611,
-        // A server that leaked them must still not get them on the screen.
-        description: 'private user description', email: 'resident@example.test', phone: 'synthetic-phone',
-        automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'],
-      }],
+      items: [
+        {
+          id: 'history-1',
+          submitted_at: '2026-10-25T10:00:00.000Z',
+          service_code: 2,
+          fault_type_code: 'Q1',
+          light_point_id: 31,
+          inventory_number: 'SYNTHETIC-31',
+          latitude: 48.7164,
+          longitude: 21.2611,
+          // A server that leaked them must still not get them on the screen.
+          description: 'private user description',
+          email: 'resident@example.test',
+          phone: 'synthetic-phone',
+          automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'],
+        },
+      ],
       total: 1,
     });
     renderAdmin('/reports');
 
     expect(await screen.findByRole('heading', { name: 'Hlásenia porúch' })).toBeTruthy();
-    expect(await screen.findByText('2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.')).toBeTruthy();
+    expect(
+      await screen.findByText('2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'),
+    ).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Čas' })).toBeTruthy();
     expect(screen.getByText('25. 10. 2026, 11:00:00')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'SYNTHETIC-31' })).toHaveLength(2);
@@ -417,27 +565,42 @@ describe('separated admin application', () => {
 
   it('ignores stale report-history responses after navigating to another page', async () => {
     let navigate: NavigateFunction = () => {};
-    const onNavigate = (next: NavigateFunction) => { navigate = next; };
+    const onNavigate = (next: NavigateFunction) => {
+      navigate = next;
+    };
     let resolveFirst!: (value: { items: Array<Record<string, unknown>>; total: number }) => void;
     let resolveSecond!: (value: { items: Array<Record<string, unknown>>; total: number }) => void;
-    const firstResponse = new Promise<{ items: Array<Record<string, unknown>>; total: number }>((resolve) => { resolveFirst = resolve; });
-    const secondResponse = new Promise<{ items: Array<Record<string, unknown>>; total: number }>((resolve) => { resolveSecond = resolve; });
-    api.getFaultReportHistory.mockImplementation(({ page }: { page: number }) => page === 1 ? firstResponse : secondResponse);
+    const firstResponse = new Promise<{ items: Array<Record<string, unknown>>; total: number }>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondResponse = new Promise<{ items: Array<Record<string, unknown>>; total: number }>((resolve) => {
+      resolveSecond = resolve;
+    });
+    api.getFaultReportHistory.mockImplementation(({ page }: { page: number }) =>
+      page === 1 ? firstResponse : secondResponse,
+    );
 
     render(
       <MemoryRouter initialEntries={['/reports']}>
         <CurrentNavigate onReady={onNavigate} />
-        <AdminAuthProvider><AdminApp /></AdminAuthProvider>
-      </MemoryRouter>
+        <AdminAuthProvider>
+          <AdminApp />
+        </AdminAuthProvider>
+      </MemoryRouter>,
     );
     await waitFor(() => expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 1 }));
     await act(async () => navigate('/reports?page=2'));
     await waitFor(() => expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 2 }));
 
     const report = (id: string, faultType: string) => ({
-      id, submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
+      id,
+      submitted_at: '2026-10-25T10:00:00.000Z',
+      service_code: 2,
       fault_type_code: faultType,
-      light_point_id: null, latitude: null, longitude: null, automatic_notes: [],
+      light_point_id: null,
+      latitude: null,
+      longitude: null,
+      automatic_notes: [],
     });
     await act(async () => resolveFirst({ items: [report('old', 'Q-STALE')], total: 0 }));
     expect(screen.getByRole('status').textContent).toContain('Načítavam hlásenia');

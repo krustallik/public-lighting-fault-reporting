@@ -9,7 +9,11 @@ export function parseCsvRecords(text: string, delimiter = ',', maxRecords = Infi
   let closedQuote = false;
   let line = 1;
   let quotedSince = 1;
-  const finishCell = () => { record.push(cell); cell = ''; closedQuote = false; };
+  const finishCell = () => {
+    record.push(cell);
+    cell = '';
+    closedQuote = false;
+  };
   const finishRecord = () => {
     finishCell();
     if (!(record.length === 1 && record[0].trim() === '')) records.push(record);
@@ -19,16 +23,27 @@ export function parseCsvRecords(text: string, delimiter = ',', maxRecords = Infi
     const ch = text[i];
     if (ch === '\n' || (ch === '\r' && text[i + 1] !== '\n')) line += 1;
     if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i += 1; }
-      else if (ch === '"') { quoted = false; closedQuote = true; }
-      else cell += ch;
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        quoted = false;
+        closedQuote = true;
+      } else cell += ch;
       continue;
     }
     if (closedQuote && ch !== delimiter && ch !== '\r' && ch !== '\n' && ch !== ' ' && ch !== '\t') {
       throw new AppError(400, `Chybné úvodzovky v CSV (riadok ${line})`);
     }
-    if (ch === '"' && cell.length === 0) { quoted = true; quotedSince = line; continue; }
-    if (ch === delimiter) { finishCell(); continue; }
+    if (ch === '"' && cell.length === 0) {
+      quoted = true;
+      quotedSince = line;
+      continue;
+    }
+    if (ch === delimiter) {
+      finishCell();
+      continue;
+    }
     if (ch === '\r' || ch === '\n') {
       if (ch === '\r' && text[i + 1] === '\n') i += 1;
       finishRecord();

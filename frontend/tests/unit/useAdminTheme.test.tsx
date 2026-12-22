@@ -15,15 +15,28 @@ afterEach(() => {
 
 function ThemeProbe() {
   const [theme, chooseTheme] = useAdminTheme();
-  return <button aria-label="Theme" onClick={() => chooseTheme(theme === 'dark' ? 'light' : 'dark')}>{theme}</button>;
+  return (
+    <button aria-label="Theme" onClick={() => chooseTheme(theme === 'dark' ? 'light' : 'dark')}>
+      {theme}
+    </button>
+  );
 }
 
 function mediaQuery(matches: boolean) {
   let handler: ((event: MediaQueryListEvent) => void) | undefined;
-  const addEventListener = vi.fn((_type: string, next: (event: MediaQueryListEvent) => void) => { handler = next; });
-  const removeEventListener = vi.fn((_type: string, next: (event: MediaQueryListEvent) => void) => { if (handler === next) handler = undefined; });
+  const addEventListener = vi.fn((_type: string, next: (event: MediaQueryListEvent) => void) => {
+    handler = next;
+  });
+  const removeEventListener = vi.fn((_type: string, next: (event: MediaQueryListEvent) => void) => {
+    if (handler === next) handler = undefined;
+  });
   const list = { matches, addEventListener, removeEventListener } as unknown as MediaQueryList;
-  return { list, addEventListener, removeEventListener, change: (next: boolean) => handler?.({ matches: next } as MediaQueryListEvent) };
+  return {
+    list,
+    addEventListener,
+    removeEventListener,
+    change: (next: boolean) => handler?.({ matches: next } as MediaQueryListEvent),
+  };
 }
 
 function installMediaQuery(media: ReturnType<typeof mediaQuery>) {
@@ -65,8 +78,12 @@ describe('admin theme persistence and system preference', () => {
 
   it('falls back to light when browser preference and storage are unavailable', () => {
     Reflect.deleteProperty(window, 'matchMedia');
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage disabled'); });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage disabled'); });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage disabled');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage disabled');
+    });
     initializeAdminTheme();
     render(<ThemeProbe />);
     expect(screen.getByRole('button', { name: 'Theme' }).textContent).toBe('light');

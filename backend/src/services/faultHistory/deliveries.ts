@@ -34,7 +34,7 @@ export async function findEarlierDelivery(client: PoolClient, attemptId: string)
     `SELECT code, status, history_id::text, light_point_id, attempted_at::text,
             GREATEST(0, CEIL($2 - EXTRACT(EPOCH FROM clock_timestamp() - attempted_at)))::int AS wait_seconds
        FROM report_deliveries WHERE attempt_id = $1`,
-    [attemptId, DELIVERY_RETRY_SECONDS]
+    [attemptId, DELIVERY_RETRY_SECONDS],
   );
   return rows[0];
 }
@@ -44,7 +44,7 @@ export async function noteDeliveryStarted(pool: Pick<Pool, 'query'>, delivery: S
   await pool.query(
     `INSERT INTO report_deliveries (attempt_id, code, light_point_id, fault_type_code) VALUES ($1, $2, $3, $4)
      ON CONFLICT (attempt_id) DO UPDATE SET attempted_at = clock_timestamp()`,
-    [delivery.id, delivery.code, delivery.lightPointId, delivery.faultTypeCode ?? null]
+    [delivery.id, delivery.code, delivery.lightPointId, delivery.faultTypeCode ?? null],
   );
 }
 
@@ -52,10 +52,13 @@ export async function noteDeliveryStarted(pool: Pick<Pool, 'query'>, delivery: S
 export async function noteDeliveryRefused(
   pool: Pick<Pool, 'query'>,
   deliveryId: string,
-  earlier: EarlierDelivery | undefined
+  earlier: EarlierDelivery | undefined,
 ): Promise<void> {
   if (earlier) {
-    await pool.query('UPDATE report_deliveries SET attempted_at = $2 WHERE attempt_id = $1', [deliveryId, earlier.attempted_at]);
+    await pool.query('UPDATE report_deliveries SET attempted_at = $2 WHERE attempt_id = $1', [
+      deliveryId,
+      earlier.attempted_at,
+    ]);
   } else {
     await pool.query('DELETE FROM report_deliveries WHERE attempt_id = $1', [deliveryId]);
   }
@@ -65,10 +68,11 @@ export async function noteDeliveryResult(
   client: PoolClient,
   deliveryId: string,
   historyId: string,
-  status: EarlierDelivery['status']
+  status: EarlierDelivery['status'],
 ): Promise<void> {
-  await client.query(
-    'UPDATE report_deliveries SET history_id = $2, status = $3 WHERE attempt_id = $1',
-    [deliveryId, historyId, status]
-  );
+  await client.query('UPDATE report_deliveries SET history_id = $2, status = $3 WHERE attempt_id = $1', [
+    deliveryId,
+    historyId,
+    status,
+  ]);
 }

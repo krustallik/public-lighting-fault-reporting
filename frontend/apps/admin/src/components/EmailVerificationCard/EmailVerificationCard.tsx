@@ -16,13 +16,17 @@ export function EmailVerificationCard() {
     let cancelled = false;
     adminApi
       .getEmailVerificationSetting()
-      .then((setting) => { if (!cancelled) setVerification(setting); })
+      .then((setting) => {
+        if (!cancelled) setVerification(setting);
+      })
       .catch(() => {
         if (cancelled) return;
         setLoadFailed(true);
         setError('Nastavenie overenia e-mailu sa nepodarilo načítať');
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const toggle = async (enabled: boolean) => {
@@ -57,7 +61,11 @@ export function EmailVerificationCard() {
       {verification && !verification.enabled && !verification.mailConfigured && (
         <p className={shared.muted}>Zapnúť sa dá až po nastavení odosielania e-mailov na serveri.</p>
       )}
-      {error && <p className={shared.error} role="alert">{error}</p>}
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
       {!verification && !loadFailed && <p>Načítavam…</p>}
     </section>
   );

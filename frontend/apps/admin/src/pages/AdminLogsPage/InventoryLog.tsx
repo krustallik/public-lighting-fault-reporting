@@ -19,7 +19,9 @@ const COLUMNS: ReadonlyArray<Column<InventoryAuditLog>> = [
   {
     label: 'Objekt zmeny',
     cell: (log) => (
-      <Link to={adminPath('street-lights', log.entity_id)}>Bod #{log.entity_id} · {log.inventory_number}</Link>
+      <Link to={adminPath('street-lights', log.entity_id)}>
+        Bod #{log.entity_id} · {log.inventory_number}
+      </Link>
     ),
   },
 ];

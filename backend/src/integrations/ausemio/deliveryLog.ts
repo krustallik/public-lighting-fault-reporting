@@ -44,7 +44,7 @@ export function createPostgresDeliveryLog(pool: Pick<Pool, 'query'>): DeliveryLo
     await pool.query(
       `INSERT INTO integration_logs (integration_type, request_payload, response_payload, status, error_message)
        VALUES ('ausemio', $1::jsonb, $2::jsonb, $3, $4)`,
-      [JSON.stringify(requestPayload), JSON.stringify(responsePayload), status, errorMessage ?? null]
+      [JSON.stringify(requestPayload), JSON.stringify(responsePayload), status, errorMessage ?? null],
     );
   };
 }
