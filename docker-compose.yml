@@ -1,5 +1,5 @@
 # DEVELOPMENT ONLY: publishes PostgreSQL, the API, and Vite dev servers on localhost.
-# Production uses docker-compose.production.yml and publishes only Nginx 80/443.
+# Production uses docker-compose.production.yml and sits behind the reverse proxy of the server.
 services:
   db:
     image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07

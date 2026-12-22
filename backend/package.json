@@ -20,7 +20,6 @@
     "seed:dev": "tsx src/scripts/seedDevelopment.ts",
     "lights:backup-legacy": "tsx src/scripts/backupLegacyLights.ts",
     "import:gisplan": "tsx src/scripts/importGisplan.ts",
-    "smoke:compiled-migrations": "node dist/scripts/smokeCompiledMigrations.js",
     "smoke:compiled-service-area": "node scripts/smoke-compiled-service-area.mjs",
     "dev": "tsx watch src/index.ts",
     "uat:server": "tsx tests/local-uat/server.ts",

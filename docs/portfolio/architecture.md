@@ -25,7 +25,7 @@ flowchart TB
   AdminUI -->|HTTPS + HTTP-only auth cookies| Proxy
   PublicUI -. map tile requests .-> Tiles[OpenStreetMap or CARTO]
   API -. optional OTP, when enabled .-> Resend[Resend email API]
-  API -. ausemio-live only, explicitly confirmed .-> AUSEMIO[AUSEMIO public form]
+  API -. off until an administrator switches it on .-> AUSEMIO[AUSEMIO public form]
 ```
 
 Production has one Nginx image with both built sites; it picks the site by host name and passes `/api` to the backend. PostgreSQL, Express and Nginx are not published on the host in `docker-compose.production.yml`: the server's reverse proxy reaches Nginx through a Docker network. An optional public CARTO key is part of the map build and must be restricted at the provider.
@@ -54,7 +54,7 @@ The admin application authenticates through HTTP-only access/refresh cookies. Pr
 
 - **CARTO:** map tiles are requested directly by the browser. The local screenshots use the development OpenStreetMap tile mode, not CARTO.
 - **Resend:** email OTP only while the admin switch is on (initial default from `EMAIL_VERIFICATION_ENABLED`, off by default); needs a verified sender/domain and `RESEND_API_KEY`.
-- **AUSEMIO:** reachable only through the guarded submitter in `REPORT_SUBMISSION_MODE=ausemio-live` with `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`; never exercised against the real form to date.
+- **AUSEMIO:** reachable only through the guarded submitter, after an administrator switches sending on in the admin settings of a server that has `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`; never exercised against the real form to date.
 
 ## Data boundary
 

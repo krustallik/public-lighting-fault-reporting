@@ -52,7 +52,7 @@ flowchart LR
   API -. optional email OTP .-> Mail[Resend]
   DB --> Inventory[Lamps, admin sessions, settings, import and audit data]
   DB --> History[Anonymous service-2 fault metadata]
-  API -. ausemio-live only, explicitly confirmed .-> Ausemio[AUSEMIO public form]
+  API -. off until an administrator switches it on .-> Ausemio[AUSEMIO public form]
 ```
 
 Production and development topologies differ: the root Compose file is a loopback-bound Vite/API/database developer stack; `docker-compose.production.yml` serves both built sites from one Nginx and keeps the API and the database in a private network. The diagram and network boundaries are described in [architecture.md](docs/portfolio/architecture.md).
@@ -72,9 +72,9 @@ Copy `.env.example` only when you need a new local development config. Do not ov
 | Setting | Default / purpose |
 | --- | --- |
 | `EMAIL_VERIFICATION_ENABLED` | `false`; only the **initial** value. After the first start an administrator switches verification in the admin *Nastavenia* page (stored in `app_settings`). Switching on needs `RESEND_API_KEY`. |
-| `REPORT_SUBMISSION_MODE` | `disabled`, `local-persistence` (metadata only), `ausemio-dry-run` (builds the real payload, logs a masked copy, sends nothing) or `ausemio-live`. |
+| `REPORT_SUBMISSION_MODE` | `disabled`, `local-persistence` (stored on the server; an administrator can switch real sending on, see below) or `ausemio-dry-run` (builds the real payload, logs a masked copy, sends nothing). |
 | `AUSEMIO_SUBMIT_URL` | Defaults to `https://kosice.ausem.io/public_issues`; https only. |
-| `AUSEMIO_LIVE_CONFIRM` | Must equal `SEND_REAL_REPORTS` for `ausemio-live`, otherwise the configuration does not load. Never set it in tests, CI or demos. |
+| `AUSEMIO_LIVE_CONFIRM` | Only with the value `SEND_REAL_REPORTS` can an administrator switch sending to AUSEMIO on in the admin settings; it is off by default. Never set it in tests, CI or demos. |
 | `VITE_MAP_TILE_PROVIDER` | `disabled` in the template. `osm` uses OpenStreetMap; `carto` needs an approved CARTO public key. |
 
 Provider credentials belong only in the appropriate local secret store or server-side secret files. Never put secrets in Git or `VITE_*` variables (except the deliberately public, domain-restricted CARTO tile key).
