@@ -7,10 +7,10 @@ const database = vi.hoisted(() => ({
   release: vi.fn(),
 }));
 
-vi.mock('../../src/db/pool.js', () => ({ pool: { connect: database.connect } }));
+vi.mock('../../src/db/pool.js', () => ({ pool: { connect: database.connect, query: database.query } }));
 vi.mock('bcrypt', () => ({ default: { hash: database.hash } }));
 
-import { provisionAdmin } from '../../src/services/adminAccount.service.js';
+import { changeAdminPassword, provisionAdmin } from '../../src/services/adminAccount.service.js';
 
 beforeEach(() => {
   Object.values(database).forEach((mock) => mock.mockReset());
@@ -46,18 +46,12 @@ describe('provisionAdmin', () => {
     expect(database.query.mock.calls.map(([sql]) => String(sql).trim().split(/\s+/).slice(0, 2).join(' ')))
       .toEqual(['BEGIN', 'INSERT INTO', 'INSERT INTO', 'COMMIT']);
     expect(database.query.mock.calls[1]?.[1]).toEqual(['new-admin', 'synthetic-password-hash', null]);
-    expect(database.query.mock.calls[2]?.[1]).toEqual([actor.id, 42, actor.username]);
+    expect(database.query.mock.calls[2]?.[1]).toEqual([actor.id, 'admin_created', 42, 'new-admin', actor.username]);
     expect(database.release).toHaveBeenCalledOnce();
   });
 
-  it('trims the supplied full name and translates duplicate usernames after rolling back', async () => {
-    database.query.mockImplementation(async (sql: string) => {
-      if (sql === 'BEGIN') return { rows: [] };
-      if (sql.includes('INSERT INTO admins')) return { rows: [{ id: 42 }] };
-      if (sql.includes('INSERT INTO admin_activity_logs')) throw Object.assign(new Error('duplicate'), { code: '23505' });
-      return { rows: [] };
-    });
-
+  it('trims the full name and refuses a name that is taken', async () => {
+    database.query.mockResolvedValue({ rows: [] });
     await expect(provisionAdmin({ username: 'new-admin', password: 'correct-horse-battery-staple', fullName: '  New Admin  ' }, actor))
       .rejects.toMatchObject({ status: 409, message: 'Administrátor s týmto menom už existuje' });
     expect(database.query.mock.calls[1]?.[1]).toEqual(['new-admin', 'synthetic-password-hash', 'New Admin']);
@@ -79,13 +73,11 @@ describe('provisionAdmin', () => {
     expect(database.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
     expect(database.release).toHaveBeenCalledOnce();
   });
+});
 
-  it('rejects an insert without a returned identity and releases the transaction client', async () => {
-    database.query.mockImplementation(async (sql: string) => sql === 'BEGIN' ? { rows: [] } : { rows: [] });
-
-    await expect(provisionAdmin({ username: 'new-admin', password: 'correct-horse-battery-staple' }, actor))
-      .rejects.toThrow('Admin insert returned no row');
-    expect(database.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
-    expect(database.release).toHaveBeenCalledOnce();
+describe('changeAdminPassword', () => {
+  it.each(['short', 'x'.repeat(73), 'ž'.repeat(37)])('refuses a password that is too short or too long for bcrypt', async (password) => {
+    await expect(changeAdminPassword(2, password, { id: 1, username: 'first' })).rejects.toMatchObject({ status: 400 });
+    expect(database.connect).not.toHaveBeenCalled();
   });
 });

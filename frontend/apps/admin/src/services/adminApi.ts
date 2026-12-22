@@ -3,6 +3,7 @@ import type {
   PaginatedAdminActivityLogs,
   PaginatedInventoryAuditLogs,
   ImportBatchHistoryPage,
+  AdminAccount,
   AdminUser,
   ImportConfirmResult,
   ImportPreview,
@@ -181,9 +182,16 @@ export const adminApi = {
   me: () => adminRequest<AdminUser | null>('/admin/auth/me', {}, false, true),
 
   createAdminAccount: (payload: { username: string; password: string; fullName?: string }) =>
-    adminRequest<{ id: number; username: string }>('/admin/auth/admins', {
+    adminRequest<{ id: number; username: string }>('/admin/accounts', {
       method: 'POST', body: JSON.stringify(payload),
     }),
+
+  listAdminAccounts: () => adminRequest<AdminAccount[]>('/admin/accounts'),
+
+  changeAdminPassword: (id: number, password: string) =>
+    adminRequest<null>(`/admin/accounts/${id}/password`, { method: 'PUT', body: JSON.stringify({ password }) }),
+
+  deleteAdminAccount: (id: number) => adminRequest<null>(`/admin/accounts/${id}`, { method: 'DELETE' }),
 
   listStreetLights: (params: StreetLightsListParams = {}) =>
     adminRequest<PaginatedStreetLights>(

@@ -17,6 +17,7 @@ const tabs: Array<{ key: LogTab; label: string }> = [
 const PAGE_SIZE = 25;
 const activityLabels: Record<string, string> = {
   login: 'Prihlásenie', logout: 'Odhlásenie', admin_created: 'Vytvorenie administrátorského účtu',
+  admin_password_changed: 'Zmena hesla účtu', admin_deleted: 'Zmazanie účtu', first_admin_password_reset: 'Obnovenie hesla na serveri',
   bootstrap_admin_created: 'Vytvorenie prvého administrátora',
   ausemio_forwarding_enabled: 'Zapnutie odosielania do AUSEMIO', ausemio_forwarding_disabled: 'Vypnutie odosielania do AUSEMIO',
 };
@@ -41,6 +42,7 @@ const importOutcomes = ['failed', 'skipped', 'created', 'updated', 'unchanged'];
 function readTab(value: string | null): LogTab { return tabs.some((tab) => tab.key === value) ? value as LogTab : 'activity'; }
 function targetLabel(log: AdminActivityLog): string {
   if (log.entity_type === 'light_point' && log.entity_id !== null) return `Svetelný bod #${log.entity_id}`;
+  if (log.entity_name) return `Účet ${log.entity_name}`;
   if (log.entity_type === 'admin' && log.entity_id !== null) return `Účet #${log.entity_id}`;
   return '—';
 }
@@ -61,14 +63,6 @@ export function AdminLogsPage() {
   const [nextRowCursor, setNextRowCursor] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [accountFormOpen, setAccountFormOpen] = useState(false);
-  const [accountUsername, setAccountUsername] = useState('');
-  const [accountFullName, setAccountFullName] = useState('');
-  const [accountPassword, setAccountPassword] = useState('');
-  const [accountPasswordConfirm, setAccountPasswordConfirm] = useState('');
-  const [accountSaving, setAccountSaving] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
-  const [accountSuccess, setAccountSuccess] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
   const batchId = Number(params.get('batch')) || null;
   const batchCursor = Number(params.get('batchCursor')) || 0;
@@ -138,18 +132,6 @@ export function AdminLogsPage() {
     tabRefs.current[nextTab]?.focus();
   };
   const openBatch = (id: number) => updateAdminQuery(setParams, { batch: id, batchCursor: null, batchOutcome: null });
-  const createAccount = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setAccountError(null); setAccountSuccess(null);
-    if (accountPassword !== accountPasswordConfirm) { setAccountError('Heslá sa nezhodujú.'); return; }
-    setAccountSaving(true);
-    try {
-      const account = await adminApi.createAdminAccount({ username: accountUsername, password: accountPassword, ...(accountFullName.trim() ? { fullName: accountFullName } : {}) });
-      setAccountSuccess(`Účet ${account.username} bol vytvorený.`);
-      setAccountUsername(''); setAccountFullName(''); setAccountPassword(''); setAccountPasswordConfirm('');
-      setAccountFormOpen(false);
-    } catch (cause) { setAccountError(cause instanceof Error ? cause.message : 'Účet sa nepodarilo vytvoriť.'); }
-    finally { setAccountSaving(false); }
-  };
 
   return (
     <section className={`${styles.page} ${styles.widePage}`}>
@@ -157,19 +139,6 @@ export function AdminLogsPage() {
         <h1 className={styles.heading}>Záznamy</h1>
         <p className={styles.muted}>Čas je slovenský. Kontaktné údaje ani texty hlásení sa tu nezobrazujú.</p>
       </div></header>
-      <details className={styles.provisionPanel} open={accountFormOpen} onToggle={(event) => setAccountFormOpen(event.currentTarget.open)}>
-        <summary>Pridať administrátorský účet</summary>
-        <p className={styles.muted}>Meno: aspoň 3 znaky bez diakritiky a medzier. Heslo: aspoň 12 znakov.</p>
-        <form className={styles.accountForm} onSubmit={(event) => void createAccount(event)}>
-          <label>Používateľské meno<input autoComplete="off" required minLength={3} maxLength={80} pattern="[A-Za-z0-9._\-]{3,80}" value={accountUsername} onChange={(event) => setAccountUsername(event.target.value)} /></label>
-          <label>Meno administrátora (voliteľné)<input autoComplete="name" maxLength={200} value={accountFullName} onChange={(event) => setAccountFullName(event.target.value)} /></label>
-          <label>Nové heslo<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} /></label>
-          <label>Zopakujte heslo<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={accountPasswordConfirm} onChange={(event) => setAccountPasswordConfirm(event.target.value)} /></label>
-          <button type="submit" className={styles.button} disabled={accountSaving}>{accountSaving ? 'Vytváram…' : 'Vytvoriť účet'}</button>
-        </form>
-      </details>
-      {accountError && <p className={styles.error} role="alert">{accountError}</p>}
-      {accountSuccess && <p className={styles.success} role="status">{accountSuccess}</p>}
       <div className={styles.logTabs} role="tablist" aria-label="Typ prevádzkových záznamov">
         {tabs.map(({ key, label }) => <button
           key={key}
@@ -192,7 +161,7 @@ export function AdminLogsPage() {
         {!loading && !error && tab === 'activity' && <>
           {activity.length === 0 ? <p className={styles.emptyState}>Zatiaľ nie sú zaznamenané žiadne admin aktivity.</p> : <div className={styles.tableWrap}><table className={`${styles.table} ${styles.stackTable}`}>
             <thead><tr><th>Čas</th><th>Administrátor</th><th>Akcia</th><th>Objekt zmeny</th></tr></thead>
-            <tbody>{activity.map((log) => <tr key={log.id}><td data-label="Čas">{formatOperatorDateTime(log.created_at)}</td><td data-label="Administrátor">{log.admin_username ?? (log.action === 'bootstrap_admin_created' ? 'Inštalácia systému' : 'Neznámy účet')}</td><td data-label="Akcia">{activityLabels[log.action] ?? log.action}</td><td data-label="Objekt zmeny">{targetLabel(log)}</td></tr>)}</tbody>
+            <tbody>{activity.map((log) => <tr key={log.id}><td data-label="Čas">{formatOperatorDateTime(log.created_at)}</td><td data-label="Administrátor">{log.admin_username ?? (['bootstrap_admin_created', 'first_admin_password_reset'].includes(log.action) ? 'Správca servera' : 'Neznámy účet')}</td><td data-label="Akcia">{activityLabels[log.action] ?? log.action}</td><td data-label="Objekt zmeny">{targetLabel(log)}</td></tr>)}</tbody>
           </table></div>}
         </>}
         {!loading && !error && tab === 'inventory' && <>

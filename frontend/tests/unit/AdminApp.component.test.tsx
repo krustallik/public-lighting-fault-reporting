@@ -11,7 +11,7 @@ const { api } = vi.hoisted(() => ({
   api: {
     me: vi.fn(), login: vi.fn(), logout: vi.fn(),
     listStreetLights: vi.fn(), getStreetLight: vi.fn(), createStreetLight: vi.fn(),
-    updateStreetLight: vi.fn(), deleteStreetLight: vi.fn(), exportStreetLights: vi.fn(), createAdminAccount: vi.fn(),
+    updateStreetLight: vi.fn(), deleteStreetLight: vi.fn(), exportStreetLights: vi.fn(), createAdminAccount: vi.fn(), listAdminAccounts: vi.fn(),
     importPreview: vi.fn(), getImportPreviewRows: vi.fn(), importConfirm: vi.fn(),
     getImportStatus: vi.fn(), getImportRows: vi.fn(),
     getEmailVerificationSetting: vi.fn(), setEmailVerificationSetting: vi.fn(),
@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const admin = { id: 7, username: 'synthetic-admin', fullName: 'Synthetic Admin' };
+const admin = { id: 7, username: 'synthetic-admin', fullName: 'Synthetic Admin', isMain: true };
 const lightPointRow = {
   id: 31,
   inventory_number: 'SYNTHETIC-31',
@@ -104,6 +104,7 @@ beforeEach(() => {
   api.getInventoryAuditLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getImportBatches.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0, page: 1, totalPages: 1 });
   api.getIntegrationLogs.mockResolvedValue([]);
+  api.listAdminAccounts.mockResolvedValue([{ ...admin, createdAt: '2026-10-01T10:00:00.000Z' }]);
   api.getFaultReportHistory.mockResolvedValue({ items: [], total: 0 });
   api.getDashboardOverview.mockResolvedValue({ inventoryTotal: 1, reports24h: 0, reports7d: 0, reports30d: 0, recent: [] });
 });

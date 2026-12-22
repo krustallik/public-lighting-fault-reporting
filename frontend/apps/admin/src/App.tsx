@@ -2,6 +2,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@admin/components/AdminLayout/AdminLayout';
 import { AdminProtectedRoute } from '@admin/components/AdminProtectedRoute/AdminProtectedRoute';
 import { adminPath } from '@admin/config/adminRoutes';
+import { AdminAccountsPage } from '@admin/pages/AdminAccountsPage/AdminAccountsPage';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 import { AdminLoginPage } from '@admin/pages/AdminLoginPage/AdminLoginPage';
 import { AdminLogsPage } from '@admin/pages/AdminLogsPage/AdminLogsPage';
@@ -31,6 +32,7 @@ export default function AdminApp() {
           <Route path="import" element={<Navigate to={adminPath()} replace />} />
           <Route path="settings" element={<Navigate to={adminPath()} replace />} />
           <Route path="logs" element={<AdminLogsPage />} />
+          <Route path="accounts" element={<AdminAccountsPage />} />
           <Route path="*" element={<section><h1>Stránka neexistuje</h1><p><Link to={adminPath()}>Späť na prehľad</Link></p></section>} />
         </Route>
       </Route>

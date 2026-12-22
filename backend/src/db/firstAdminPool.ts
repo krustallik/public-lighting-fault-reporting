@@ -2,7 +2,7 @@ import pg from 'pg';
 import { port, required, requiredSecret, type Env } from '../config/env.js';
 
 /** The connection of the server command for the first administrator; the web process never opens it. */
-export function createBootstrapPool(env: Env = process.env): pg.Pool {
+export function createFirstAdminPool(env: Env = process.env): pg.Pool {
   if (env.BOOTSTRAP_DB_USER !== 'lighting_bootstrap') {
     throw new Error('BOOTSTRAP_DB_USER must be the lighting_bootstrap role.');
   }
@@ -14,6 +14,6 @@ export function createBootstrapPool(env: Env = process.env): pg.Pool {
     password: requiredSecret(env, 'BOOTSTRAP_DB_PASSWORD'),
     max: 1,
     connectionTimeoutMillis: 10000,
-    application_name: 'lighting-bootstrap-admin',
+    application_name: 'lighting-first-admin',
   });
 }

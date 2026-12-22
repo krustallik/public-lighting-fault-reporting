@@ -88,6 +88,57 @@ afterEach(async () => {
 });
 
 describe.skipIf(!databaseTestsEnabled)('public and admin HTTP API with disposable PostgreSQL', () => {
+  it('lets only the first administrator manage the accounts, and what they do works at once', async () => {
+    const [main, second, third] = [await createAdmin(), await createAdmin(), await createAdmin()];
+    const { rows: [lowest] } = await pool.query<{ id: number }>('SELECT min(id) AS id FROM admins');
+    expect(lowest.id, 'another test left its administrator behind').toBe(main.id);
+    await startApi();
+    const signIn = async ({ username, password }: { username: string; password: string }) => {
+      const response = await fetch(`${baseUrl}/api/admin/auth/login`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
+      });
+      return { status: response.status, cookie: cookieHeader(response), body: await response.json() as { data?: { isMain: boolean } } };
+    };
+    const call = (cookie: string, method: string, path: string, body?: unknown) => fetch(`${baseUrl}/api/admin${path}`, {
+      method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const [asMain, asSecond, asThird] = [await signIn(main), await signIn(second), await signIn(third)];
+    expect([asMain, asSecond].map(({ body }) => body.data?.isMain)).toEqual([true, false]);
+
+    for (const [method, path, body] of [
+      ['GET', '/accounts', undefined], ['DELETE', `/accounts/${third.id}`, undefined],
+      ['PUT', `/accounts/${main.id}/password`, { password: 'synthetic-taken-over' }],
+    ] as const) {
+      expect((await call(asSecond.cookie, method, path, body)).status, `${method} ${path}`).toBe(403);
+      expect((await call('', method, path, body)).status, `${method} ${path}`).toBe(401);
+    }
+
+    const { data } = await (await call(asMain.cookie, 'GET', '/accounts')).json() as { data: Array<Record<string, unknown>> };
+    expect(data.map(({ id, isMain }) => [id, isMain])).toEqual([[main.id, true], [second.id, false], [third.id, false]]);
+    expect(Object.keys(data[0]).sort()).toEqual(['createdAt', 'fullName', 'id', 'isMain', 'username']);
+
+    expect((await call(asMain.cookie, 'PUT', `/accounts/${second.id}/password`, { password: 'short' })).status).toBe(400);
+    expect((await call(asSecond.cookie, 'GET', '/logs/activity')).status).toBe(200);
+    expect((await call(asMain.cookie, 'PUT', `/accounts/${second.id}/password`, { password: 'synthetic-new-password' })).status).toBe(200);
+    expect((await call(asSecond.cookie, 'GET', '/logs/activity')).status).toBe(401);
+    expect((await call(asSecond.cookie, 'POST', '/auth/refresh')).status).toBe(401);
+    expect((await signIn(second)).status).toBe(401);
+    expect((await signIn({ ...second, password: 'synthetic-new-password' })).status).toBe(200);
+
+    expect((await call(asMain.cookie, 'DELETE', `/accounts/${third.id}`)).status).toBe(200);
+    expect((await call(asThird.cookie, 'GET', '/logs/activity')).status).toBe(401);
+    expect((await signIn(third)).status).toBe(401);
+    expect((await call(asMain.cookie, 'DELETE', `/accounts/${main.id}`)).status).toBe(409);
+    for (const id of [third.id, '0', '99999999999', 'x']) {
+      expect((await call(asMain.cookie, 'DELETE', `/accounts/${id}`)).status, String(id)).toBe(404);
+    }
+    const log = await (await call(asMain.cookie, 'GET', '/logs/activity?limit=100')).json() as { data: { items: Array<Record<string, unknown>> } };
+    expect(log.data.items.filter(({ action }) => /^admin_/.test(String(action))).slice(0, 2)).toMatchObject([
+      { action: 'admin_deleted', entity_name: third.username, admin_username: main.username },
+      { action: 'admin_password_changed', entity_name: second.username, admin_username: main.username },
+    ]);
+  });
+
   it('serves public inventory, validates IDs, and requires an admin session for inventory mutation', async () => {
     await startApi();
     expect(await (await fetch(`${baseUrl}/api/health`)).json()).toEqual({ status: 'ok' });
@@ -347,13 +398,13 @@ describe.skipIf(!databaseTestsEnabled)('public and admin HTTP API with disposabl
       headers: { Cookie: `${AUTH_COOKIE.access}=expired; ${renewalOnly}` },
     })).status).toBe(401);
 
-    expect((await fetch(`${baseUrl}/api/admin/auth/admins`, {
+    expect((await fetch(`${baseUrl}/api/admin/accounts`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: 'unauthorized-test', password: 'synthetic-strong-password' }),
     })).status).toBe(401);
     const secondUsername = `coverage-admin-${randomUUID()}`;
     const secondPassword = 'synthetic-second-admin-password';
-    const provisionedResponse = await fetch(`${baseUrl}/api/admin/auth/admins`, {
+    const provisionedResponse = await fetch(`${baseUrl}/api/admin/accounts`, {
       method: 'POST', headers,
       body: JSON.stringify({ username: secondUsername, password: secondPassword, fullName: 'Synthetic Second Admin' }),
     });

@@ -8,7 +8,7 @@ vi.mock('@admin/services/adminApi', () => ({ adminApi: api }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const admin = { id: 3, username: 'operator', fullName: 'Light Operator' };
+const admin = { id: 3, username: 'operator', fullName: 'Light Operator', isMain: true };
 
 function AuthProbe() {
   const auth = useAdminAuth();

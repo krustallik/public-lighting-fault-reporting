@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
 import { COORDINATE_TOLERANCE_DEGREES } from '../domain/inventoryIdentity.js';
-import { withTransaction } from '../db/transaction.js';
+import { inTransaction } from '../db/transaction.js';
 
 const WORKER_LOCK = 812_771_039;
 const LEASE_SECONDS = 30;
@@ -161,7 +161,7 @@ async function completeBatch(batch: { id: number; worker_token: string }): Promi
 }
 
 async function claimBatch() {
-  return withTransaction(async (client) => {
+  return inTransaction(pool, async (client) => {
     await client.query("DELETE FROM import_batches WHERE status = 'preview' AND preview_expires_at <= NOW()");
     await client.query(`UPDATE import_batches SET status = 'queued', worker_token = NULL, lease_until = NULL
       WHERE status = 'processing' AND lease_until < NOW()`);

@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createBootstrapPool } from '../../src/db/bootstrapPool.js';
+import { createFirstAdminPool } from '../../src/db/firstAdminPool.js';
 import { createMigrationPool } from '../../src/db/migrationPool.js';
 
 const roots: string[] = [];
@@ -62,22 +62,22 @@ describe('dedicated bootstrap and migration pool configuration', () => {
       BOOTSTRAP_DB_HOST: '127.0.0.1', BOOTSTRAP_DB_PORT: '5432',
       BOOTSTRAP_DB_NAME: 'lighting_test', BOOTSTRAP_DB_USER: 'lighting_bootstrap',
     };
-    const direct = createBootstrapPool({ ...base, BOOTSTRAP_DB_PASSWORD: 'synthetic-bootstrap' });
-    expect(direct.options.application_name).toBe('lighting-bootstrap-admin');
+    const direct = createFirstAdminPool({ ...base, BOOTSTRAP_DB_PASSWORD: 'synthetic-bootstrap' });
+    expect(direct.options.application_name).toBe('lighting-first-admin');
     await direct.end();
 
     const passwordFile = await tempSecret('synthetic-bootstrap-file\n');
-    const file = createBootstrapPool({ ...base, BOOTSTRAP_DB_PASSWORD_FILE: passwordFile });
+    const file = createFirstAdminPool({ ...base, BOOTSTRAP_DB_PASSWORD_FILE: passwordFile });
     expect(file.options.password).toBe('synthetic-bootstrap-file');
     await file.end();
-    expect(() => createBootstrapPool({ ...base, BOOTSTRAP_DB_USER: 'lighting_runtime', BOOTSTRAP_DB_PASSWORD: 'synthetic' }))
+    expect(() => createFirstAdminPool({ ...base, BOOTSTRAP_DB_USER: 'lighting_runtime', BOOTSTRAP_DB_PASSWORD: 'synthetic' }))
       .toThrow('BOOTSTRAP_DB_USER must be the lighting_bootstrap role.');
-    expect(() => createBootstrapPool({ ...base, BOOTSTRAP_DB_PORT: '0', BOOTSTRAP_DB_PASSWORD: 'synthetic' }))
+    expect(() => createFirstAdminPool({ ...base, BOOTSTRAP_DB_PORT: '0', BOOTSTRAP_DB_PASSWORD: 'synthetic' }))
       .toThrow('BOOTSTRAP_DB_PORT is outside its allowed range.');
-    expect(() => createBootstrapPool({ ...base, BOOTSTRAP_DB_PASSWORD_FILE: path.join(os.tmpdir(), 'missing-bootstrap-secret') }))
+    expect(() => createFirstAdminPool({ ...base, BOOTSTRAP_DB_PASSWORD_FILE: path.join(os.tmpdir(), 'missing-bootstrap-secret') }))
       .toThrow('BOOTSTRAP_DB_PASSWORD_FILE could not be read.');
     const emptyPasswordFile = await tempSecret('');
-    expect(() => createBootstrapPool({ ...base, BOOTSTRAP_DB_PASSWORD_FILE: emptyPasswordFile }))
+    expect(() => createFirstAdminPool({ ...base, BOOTSTRAP_DB_PASSWORD_FILE: emptyPasswordFile }))
       .toThrow('BOOTSTRAP_DB_PASSWORD is required.');
   });
 });

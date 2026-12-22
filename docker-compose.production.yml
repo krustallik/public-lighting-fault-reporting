@@ -147,12 +147,12 @@ services:
       MIGRATION_DB_PASSWORD: ${DB_MIGRATOR_PASSWORD:?}
     networks: [internal]
 
-  # Creates the first administrator; asks for the name and password in the terminal.
+  # Creates the first administrator or gives them a new password; asks for it in the terminal.
   first-admin:
     <<: *restricted
     profiles: [tools]
     image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
-    command: ["node", "dist/scripts/bootstrapAdmin.js"]
+    command: ["node", "dist/scripts/firstAdmin.js"]
     environment:
       NODE_ENV: production
       BOOTSTRAP_DB_HOST: db

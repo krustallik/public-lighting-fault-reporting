@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { config } from '../config/index.js';
 import { pool } from '../db/pool.js';
-import { withTransaction } from '../db/transaction.js';
+import { inTransaction } from '../db/transaction.js';
 
 const LAMPS = 48;
 
@@ -10,7 +10,7 @@ const LAMPS = 48;
 async function seedDemo(): Promise<string> {
   if (config.nodeEnv === 'production') throw new Error('Demo data must not be loaded in production.');
   const password = randomBytes(12).toString('base64url');
-  await withTransaction(async (client) => {
+  await inTransaction(pool, async (client) => {
     const { rows } = await client.query<{ used: boolean }>(
       'SELECT EXISTS (SELECT 1 FROM light_points) OR EXISTS (SELECT 1 FROM admins) AS used'
     );

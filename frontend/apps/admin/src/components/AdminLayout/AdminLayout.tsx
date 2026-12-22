@@ -11,6 +11,7 @@ const links = [
   { to: adminPath('street-lights'), label: 'Svetelné body' },
   { to: adminPath('reports'), label: 'Hlásenia porúch', end: true },
   { to: adminPath('logs'), label: 'Záznamy', end: true },
+  { to: adminPath('accounts'), label: 'Administrátori', end: true },
 ];
 
 export function AdminLayout() {

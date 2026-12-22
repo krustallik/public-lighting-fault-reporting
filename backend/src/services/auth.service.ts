@@ -16,11 +16,17 @@ function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function signAccessToken(admin: AdminUser): string {
+/** Ties a token to the password it was given for: after a change of the password it stops working at once. */
+function passwordMark(passwordHash: string): string {
+  return hashToken(passwordHash).slice(0, 16);
+}
+
+function signAccessToken({ admin, passwordHash }: StoredAdmin): string {
   const payload: AdminJwtPayload = {
     sub: admin.id,
     username: admin.username,
     type: 'access',
+    pwd: passwordMark(passwordHash),
   };
   return jwt.sign(payload, authConfig.jwtSecret, { expiresIn: 3600 });
 }
@@ -59,45 +65,30 @@ async function revokeSession(jti: string): Promise<boolean> {
   return rowCount === 1;
 }
 
-async function findAdminByUsername(username: string) {
-  const { rows } = await pool.query<{
-    id: number;
-    username: string;
-    password_hash: string;
-    full_name: string | null;
-    is_active: boolean;
-  }>(
-    `SELECT id, username, password_hash, full_name, is_active FROM admins WHERE username = $1`,
-    [username]
-  );
-  return rows[0] ?? null;
+interface StoredAdmin {
+  admin: AdminUser;
+  passwordHash: string;
 }
 
-async function findAdminById(id: number): Promise<AdminUser | null> {
-  const { rows } = await pool.query<{ id: number; username: string; full_name: string | null }>(
-    `SELECT id, username, full_name FROM admins WHERE id = $1 AND is_active = TRUE`,
-    [id]
+async function findActiveAdmin(column: 'id' | 'username', value: number | string): Promise<StoredAdmin | null> {
+  const { rows } = await pool.query<AdminUser & { passwordHash: string }>(
+    `SELECT id, username, full_name AS "fullName", id = (SELECT min(id) FROM admins) AS "isMain", password_hash AS "passwordHash"
+       FROM admins WHERE ${column} = $1 AND is_active`,
+    [value]
   );
-  const row = rows[0];
-  if (!row) return null;
-  return { id: row.id, username: row.username, fullName: row.full_name };
+  if (!rows[0]) return null;
+  const { passwordHash, ...admin } = rows[0];
+  return { admin, passwordHash };
 }
 
 export async function login(input: LoginInput, res: Response): Promise<AdminUser> {
-  const row = await findAdminByUsername(input.username);
+  const stored = await findActiveAdmin('username', input.username);
   // An unknown name costs the same time as a wrong password.
-  const valid = await bcrypt.compare(input.password, row?.password_hash ?? HASH_OF_NOTHING);
-  if (!row?.is_active || !valid) {
-    throw new AppError(401, 'Nesprávne používateľské meno alebo heslo');
-  }
+  const valid = await bcrypt.compare(input.password, stored?.passwordHash ?? HASH_OF_NOTHING);
+  if (!stored || !valid) throw new AppError(401, 'Nesprávne používateľské meno alebo heslo');
+  const { admin } = stored;
 
-  const admin: AdminUser = {
-    id: row.id,
-    username: row.username,
-    fullName: row.full_name,
-  };
-
-  const accessToken = signAccessToken(admin);
+  const accessToken = signAccessToken(stored);
   const jti = crypto.randomUUID();
   const refreshToken = signRefreshToken(admin, jti);
   await storeRefreshSession(admin.id, jti, refreshToken);
@@ -133,14 +124,13 @@ export async function refreshTokens(
     throw new AppError(401, 'Relácia vypršala alebo bola zrušená');
   }
 
-  const admin = await findAdminById(session.admin_id);
-  if (!admin) {
-    throw new AppError(401, 'Administrátor sa nenašiel');
-  }
+  const stored = await findActiveAdmin('id', session.admin_id);
+  if (!stored) throw new AppError(401, 'Administrátor sa nenašiel');
+  const { admin } = stored;
 
   await revokeSession(payload.jti);
 
-  const accessToken = signAccessToken(admin);
+  const accessToken = signAccessToken(stored);
   const newJti = crypto.randomUUID();
   const newRefresh = signRefreshToken(admin, newJti);
   await storeRefreshSession(admin.id, newJti, newRefresh);
@@ -178,11 +168,9 @@ export function verifyAccessToken(token: string): AdminJwtPayload {
 
 export async function getAdminFromAccessToken(token: string): Promise<AdminUser> {
   const payload = verifyAccessToken(token);
-  const admin = await findAdminById(payload.sub);
-  if (!admin) {
-    throw new AppError(401, 'Administrátor sa nenašiel');
-  }
-  return admin;
+  const stored = await findActiveAdmin('id', payload.sub);
+  if (!stored || payload.pwd !== passwordMark(stored.passwordHash)) throw new AppError(401, 'Prihlásenie už neplatí');
+  return stored.admin;
 }
 
 export { AUTH_COOKIE };

@@ -21,6 +21,7 @@ export async function listAdminActivityLogs(limit = 25, offset = 0) {
   const [{ rows }, count] = await Promise.all([
     pool.query(
     `SELECT l.id, l.action, l.entity_type, l.entity_id, l.created_at,
+            CASE WHEN l.entity_type = 'admin' THEN l.details->>'username' END AS entity_name,
             COALESCE(l.actor_username_snapshot, a.username) AS admin_username
      FROM admin_activity_logs l
      LEFT JOIN admins a ON a.id = l.admin_id

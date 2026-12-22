@@ -161,7 +161,7 @@ describe.skipIf(!databaseTestsEnabled)('PostgreSQL admin authentication service'
     await pool.query('UPDATE admins SET is_active = FALSE WHERE id = $1', [admin.id]);
 
     await expect(authService.getAdminFromAccessToken(recorder.cookies.get(AUTH_COOKIE.access)!))
-      .rejects.toMatchObject({ status: 401, message: 'Administrátor sa nenašiel' });
+      .rejects.toMatchObject({ status: 401, message: 'Prihlásenie už neplatí' });
     await expect(authService.refreshTokens(recorder.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
       .rejects.toMatchObject({ status: 401, message: 'Administrátor sa nenašiel' });
   });

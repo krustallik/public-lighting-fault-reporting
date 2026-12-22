@@ -1,5 +1,5 @@
 import { pool } from '../db/pool.js';
-import { withTransaction } from '../db/transaction.js';
+import { inTransaction } from '../db/transaction.js';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
 import { inventoryNumberProblem, positionProblem } from '../domain/lampRules.js';
 import type {
@@ -110,7 +110,7 @@ export async function createLightPoint(
 ): Promise<LightPointRow> {
   const inventoryNumber = normalizeIdentity(input.inventory_number);
   assertPosition(input.latitude, input.longitude);
-  const point = await withTransaction(async (client) => {
+  const point = await inTransaction(pool, async (client) => {
     const { rows } = await client.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
        VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326))
@@ -145,7 +145,7 @@ export async function updateLightPoint(
 ): Promise<LightPointRow> {
   const numericId = parseRecordId(id);
   if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
-  const point = await withTransaction(async (client) => {
+  const point = await inTransaction(pool, async (client) => {
     const { rows: found } = await client.query<LightPointRow>(
       `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]
     );
@@ -190,7 +190,7 @@ export async function deleteLightPoint(
 ): Promise<{ id: number; deleted: true }> {
   const numericId = parseRecordId(id);
   if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
-  return withTransaction(async (client) => {
+  return inTransaction(pool, async (client) => {
     const { rows } = await client.query<{ id: number; inventory_number: string; geom: string }>(
       `SELECT id, inventory_number, ST_AsText(geom) AS geom
          FROM light_points WHERE id = $1 FOR UPDATE`, [numericId]

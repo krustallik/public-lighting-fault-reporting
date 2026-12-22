@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { query, withTransaction } = vi.hoisted(() => ({ query: vi.fn(), withTransaction: vi.fn() }));
+const { query, inTransaction } = vi.hoisted(() => ({ query: vi.fn(), inTransaction: vi.fn() }));
 vi.mock('../../src/db/pool.js', () => ({ pool: { query, connect: vi.fn(async () => { throw new Error('the database was asked'); }) } }));
-vi.mock('../../src/db/transaction.js', () => ({ withTransaction }));
+vi.mock('../../src/db/transaction.js', () => ({ inTransaction }));
 
 import * as controller from '../../src/controllers/adminStreetLights.controller.js';
 import { getStreetLightDetail, listStreetLights } from '../../src/services/adminStreetLights.service.js';
@@ -15,7 +15,7 @@ const good = { inventory_number: 'L-1', latitude: 48.7, longitude: 21.2 };
 
 beforeEach(() => {
   query.mockReset().mockResolvedValue({ rows: [] });
-  withTransaction.mockReset().mockRejectedValue(new Error('the database was asked'));
+  inTransaction.mockReset().mockRejectedValue(new Error('the database was asked'));
 });
 
 async function send(handler: typeof controller.create, request: object) {
@@ -28,7 +28,7 @@ async function send(handler: typeof controller.create, request: object) {
 /** The only query that may run is the one that reads the lamp. */
 function storedLamp(latitude: string, longitude: string) {
   const client = { query: vi.fn().mockResolvedValue({ rows: [{ id: 5, inventory_number: 'L-1', latitude, longitude }] }) };
-  withTransaction.mockImplementation(async (work: (c: unknown) => unknown) => work(client));
+  inTransaction.mockImplementation(async (_pool: unknown, work: (c: unknown) => unknown) => work(client));
   return client;
 }
 
@@ -40,7 +40,7 @@ describe('a lamp entered by hand', () => {
   ])('is refused when the coordinates are %s', async (_name, coordinates) => {
     expect(await send(controller.create, { body: { inventory_number: 'L-1', ...coordinates } }))
       .toMatchObject({ status: 400, message: 'Zadajte platnú zemepisnú šírku a dĺžku' });
-    expect(withTransaction).not.toHaveBeenCalled();
+    expect(inTransaction).not.toHaveBeenCalled();
   });
 
   it('accepts coordinates sent as numeric text', async () => {

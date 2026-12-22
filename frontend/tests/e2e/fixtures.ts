@@ -22,6 +22,7 @@ const ADMIN_WRITE_PATHS = new Set([
   '/api/admin/auth/login',
   '/api/admin/auth/logout',
   '/api/admin/auth/refresh',
+  '/api/admin/accounts',
   '/api/admin/street-lights/import/preview',
   '/api/admin/street-lights/import/confirm',
 ]);
@@ -30,7 +31,8 @@ function isPermittedLocalRequest(url: URL, method: string): boolean {
   if (isSyntheticMapTileRequest(url, method)) return true;
   if (url.origin === ADMIN_FRONTEND_ORIGIN) {
     if (method === 'GET' || method === 'HEAD') return true;
-    return ADMIN_WRITE_PATHS.has(url.pathname) && method === 'POST';
+    return (ADMIN_WRITE_PATHS.has(url.pathname) && method === 'POST') ||
+      (/^\/api\/admin\/accounts\/\d+(\/password)?$/.test(url.pathname) && ['PUT', 'DELETE'].includes(method));
   }
   if (url.origin !== FRONTEND_ORIGIN && url.origin !== EMAIL_E2E_BACKEND_ORIGIN) return false;
   if (method === 'GET' || method === 'HEAD') return true;

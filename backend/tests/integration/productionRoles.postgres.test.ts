@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
+import bcrypt from 'bcrypt';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createBootstrapPool } from '../../src/db/bootstrapPool.js';
+import { createFirstAdminPool } from '../../src/db/firstAdminPool.js';
 import { createMigrationPool } from '../../src/db/migrationPool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createFirstAdmin } from '../../src/services/bootstrapAdmin.service.js';
+import { createFirstAdmin, resetFirstAdminPassword } from '../../src/services/firstAdmin.service.js';
 import { EmailVerificationCrypto } from '../../src/services/emailVerificationCrypto.js';
 import { PostgresEmailVerificationStore } from '../../src/services/emailVerificationStore.js';
 import { PostgresFaultHistoryStore } from '../../src/services/faultReportHistory.service.js';
@@ -215,7 +216,7 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
         host, port: Number(port), database: databaseName, user: 'lighting_runtime',
         password: syntheticRolePasswords.runtime, max: 2,
       }),
-      bootstrap: createBootstrapPool({
+      bootstrap: createFirstAdminPool({
         NODE_ENV: 'production',
         BOOTSTRAP_DB_HOST: host,
         BOOTSTRAP_DB_PORT: port,
@@ -320,19 +321,22 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
       .rejects.toMatchObject({ code: '42501' });
     await expect(pools!.runtime.query('CREATE SCHEMA runtime_must_not_ddl'))
       .rejects.toMatchObject({ code: '42501' });
-    // The runtime may add an administrator, but not choose the id or change and remove existing ones.
+    // The runtime may add, delete and give a new password, but not choose the id, rename or switch an account.
     for (const statement of [
       "INSERT INTO admins (id, username, password_hash) VALUES (999, 'forbidden', 'synthetic')",
-      "UPDATE admins SET password_hash = 'synthetic' WHERE false",
+      "UPDATE admins SET username = 'renamed' WHERE false",
       'UPDATE admins SET is_active = TRUE WHERE false',
-      'DELETE FROM admins WHERE false',
       'TRUNCATE admins CASCADE',
       "SELECT setval('admins_id_seq', 1)",
     ]) {
       await expect(pools!.runtime.query(statement), statement).rejects.toMatchObject({ code: '42501' });
     }
-    await expect(pools!.bootstrap.query('SELECT * FROM light_points'))
-      .rejects.toMatchObject({ code: '42501' });
+    for (const statement of [
+      'SELECT * FROM light_points', 'SELECT password_hash FROM admins', 'SELECT token_hash FROM admin_refresh_sessions',
+      'DELETE FROM admins WHERE false', "UPDATE admins SET username = 'renamed' WHERE false",
+    ]) {
+      await expect(pools!.bootstrap.query(statement), statement).rejects.toMatchObject({ code: '42501' });
+    }
     await expect(pools!.bootstrap.query('CREATE TABLE public.bootstrap_must_not_ddl (id integer)'))
       .rejects.toMatchObject({ code: '42501' });
     await expect(pools!.bootstrap.query(
@@ -484,8 +488,22 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
 
     await expect(createFirstAdmin(pools!.bootstrap, {
       username: 'synthetic.second', password: 'synthetic-second-password-123',
-    })).rejects.toMatchObject({ code: 'already_initialized' });
+    })).rejects.toThrow('An administrator already exists.');
     expect((await pools!.admin.query('SELECT id FROM admins')).rows).toHaveLength(1);
+  });
+
+  it('replaces a forgotten password of the first administrator and signs them out', async () => {
+    await pools!.admin.query(
+      "INSERT INTO admin_refresh_sessions (admin_id, token_hash, expires_at) VALUES ($1, 'synthetic', NOW() + INTERVAL '1 day')", [firstAdminId]
+    );
+    await expect(resetFirstAdminPassword(pools!.bootstrap, 'too-short')).rejects.toThrow(/12 characters/);
+    expect(await resetFirstAdminPassword(pools!.bootstrap, 'synthetic-replaced-password'))
+      .toEqual({ id: firstAdminId, username: 'synthetic.first' });
+    const { rows } = await pools!.admin.query<{ password_hash: string }>('SELECT password_hash FROM admins WHERE id = $1', [firstAdminId]);
+    expect(await bcrypt.compare('synthetic-replaced-password', rows[0].password_hash)).toBe(true);
+    expect((await pools!.admin.query('SELECT 1 FROM admin_refresh_sessions')).rows).toHaveLength(0);
+    expect((await pools!.admin.query("SELECT entity_id FROM admin_activity_logs WHERE action = 'first_admin_password_reset'")).rows)
+      .toEqual([{ entity_id: firstAdminId }]);
   });
 
   it('supports representative inventory, import, audit, and export operations as lighting_runtime', async () => {
@@ -543,8 +561,13 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
         'SELECT id, username, full_name, is_active FROM admins WHERE id = $1', [createdAdmin.id]
       )).rows).toEqual([{ id: createdAdmin.id, username: 'synthetic.second', full_name: 'Synthetic Second', is_active: true }]);
       expect((await activity.listAdminActivityLogs(20)).items.find((entry) => entry.action === 'admin_created'))
-        .toMatchObject({ entity_id: createdAdmin.id, admin_username: 'synthetic.first' });
+        .toMatchObject({ entity_id: createdAdmin.id, entity_name: 'synthetic.second', admin_username: 'synthetic.first' });
       await expect(accounts.provisionAdmin(secondAdmin, actor)).rejects.toMatchObject({ status: 409 });
+      expect((await accounts.listAdmins()).map(({ username, isMain }) => [username, isMain]))
+        .toEqual([['synthetic.first', true], ['synthetic.second', false]]);
+      await accounts.changeAdminPassword(createdAdmin.id, 'synthetic-changed-password', actor);
+      await accounts.deleteAdmin(createdAdmin.id, actor);
+      expect(await accounts.listAdmins()).toHaveLength(1);
 
       const importNumber = `${inventoryNumber}-IMPORT`;
       const parsedRows = imports.parseImportSource(Buffer.from(JSON.stringify([{
@@ -651,7 +674,7 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
       BOOTSTRAP_DB_USER: 'lighting_bootstrap',
       BOOTSTRAP_DB_PASSWORD: syntheticRolePasswords.bootstrap,
     };
-    const secondBootstrap = createBootstrapPool(env);
+    const secondBootstrap = createFirstAdminPool(env);
     try {
       const results = await Promise.allSettled([
         createFirstAdmin(pools!.bootstrap, { username: 'synthetic.concurrent.a', password: 'synthetic-concurrent-password-a' }),
@@ -674,7 +697,7 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
     );
     await expect(createFirstAdmin(pools!.bootstrap, {
       username: 'synthetic.audit.fail', password: 'synthetic-audit-failure-password',
-    })).rejects.toMatchObject({ code: 'failed' });
+    })).rejects.toMatchObject({ code: '42501' });
     expect((await pools!.admin.query('SELECT id FROM admins')).rows).toHaveLength(0);
     expect((await pools!.admin.query('SELECT id FROM admin_activity_logs')).rows).toHaveLength(0);
     await applyRoleGrants();

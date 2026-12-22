@@ -270,6 +270,7 @@
 .logTab:focus-visible, .logTabActive:focus-visible { outline: 3px solid var(--color-primary); outline-offset: -3px; }
 .logPanel { min-width: 0; }
 .provisionPanel { margin: 0 0 var(--space-md); padding: var(--space-md); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
+.provisionPanel h2 { margin: 0 0 var(--space-sm); font-size: 1.25rem; overflow-wrap: anywhere; }
 .provisionPanel summary { width: fit-content; color: var(--color-primary); font-weight: 600; cursor: pointer; }
 .accountForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); margin-top: var(--space-md); }
 .accountForm label { display: flex; flex-direction: column; gap: var(--space-xs); }
@@ -350,6 +351,7 @@
 .statusLine { min-height: 1.5rem; margin: 0 0 var(--space-xs); color: var(--color-muted); font-size: 0.875rem; }
 .busy { opacity: 0.55; transition: opacity 120ms ease; pointer-events: none; }
 .rowActions { white-space: nowrap; }
+.rowActions > * + * { margin-left: var(--space-md); }
 .checkboxRow { display: flex; align-items: start; gap: var(--space-sm); }
 .checkboxRow input { margin-top: 0.3rem; }
 
