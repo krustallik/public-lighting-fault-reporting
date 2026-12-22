@@ -1,0 +1,9 @@
+if ($closed) { return 404; }
+
+location /vstup/ {
+  access_log off;
+  add_header Set-Cookie "access=${ACCESS_KEY}; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax";
+  add_header Cache-Control no-store;
+  add_header Referrer-Policy no-referrer;
+  return 302 /;
+}

@@ -30,7 +30,7 @@ scripts/deploy/release.sh "$env_file"
 # As the reverse proxy would: from its network, by host name.
 expect() {
   local wanted="$1" host="$2" path="$3" got
-  got="$(compose exec -T web curl -s -w '\n%{http_code}' -H "Host: $host" "http://$name-web:8080$path" | tail -n 1)"
+  got="$(compose exec -T web curl -s -w '\n%{http_code}' -H "Host: $host" -H "Cookie: ${cookie:-}" "http://$name-web:8080$path" | tail -n 1)"
   echo "$got $host$path"
   [[ "$got" == "$wanted" ]] || { echo "Expected $wanted." >&2; exit 1; }
 }
@@ -41,3 +41,19 @@ expect 200 "$ADMIN_HOST" /login
 expect 401 "$ADMIN_HOST" /api/admin/street-lights
 expect 403 "$ADMIN_HOST" /api/light-points
 expect 404 unknown.example /
+
+echo "Closed: only a browser that opened the link gets in."
+ENV_FILE="$env_file" scripts/deploy/access-link.sh on >/dev/null
+key="$(sed -n 's/^ACCESS_KEY=//p' "$env_file")"
+for host in "$PUBLIC_HOST" "$ADMIN_HOST"; do
+  expect 404 "$host" /
+  expect 404 "$host" /api/health
+  expect 404 "$host" /vstup/
+  expect 404 "$host" "/vstup/${key}0"
+  cookie="access=${key%?}" expect 404 "$host" /
+  expect 302 "$host" "/vstup/$key"
+  cookie="access=$key" expect 200 "$host" /
+done
+ENV_FILE="$env_file" scripts/deploy/access-link.sh off
+cookie="access=$key" expect 200 "$PUBLIC_HOST" /
+expect 200 "$ADMIN_HOST" /

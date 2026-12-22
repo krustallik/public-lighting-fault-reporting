@@ -84,6 +84,7 @@ services:
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?}
       ADMIN_HOST: ${ADMIN_HOST:?}
+      ACCESS_KEY: ${ACCESS_KEY:-}
     depends_on:
       backend:
         condition: service_healthy
