@@ -1,0 +1,169 @@
+.map {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  --map-marker-outer: clamp(1.25rem, 3.5vw, 1.75rem);
+  --map-marker-inner: clamp(0.9375rem, 2.6vw, 1.3125rem);
+  --map-cluster-medium-outer: clamp(1.5rem, 4vw, 2.1875rem);
+  --map-cluster-medium-inner: clamp(1.25rem, 3.5vw, 1.75rem);
+  --map-cluster-large-outer: clamp(1.75rem, 4.5vw, 2.625rem);
+  --map-cluster-large-inner: clamp(1.5rem, 4vw, 2.1875rem);
+}
+
+/* Only raster imagery is filtered; marker, control, popup and attribution DOM stays untouched. */
+:global([data-darken-tiles='true']) .map :global(.leaflet-tile) {
+  filter: brightness(0.68) saturate(0.6) invert(0.86) hue-rotate(180deg);
+}
+
+.map :global(.marker-cluster-small),
+.map :global(.marker-cluster-medium),
+.map :global(.marker-cluster-large),
+.map :global(.light-point-marker > div) {
+  background-color: rgb(30 90 138 / 35%);
+  border-radius: 50%;
+}
+
+.map :global(.marker-cluster-small div),
+.map :global(.marker-cluster-medium div),
+.map :global(.marker-cluster-large div),
+.map :global(.light-point-marker > div > span) {
+  background-color: var(--color-primary);
+  border-radius: 50%;
+}
+
+.map :global(.marker-cluster-small div),
+.map :global(.marker-cluster-medium div),
+.map :global(.marker-cluster-large div) {
+  color: #fff;
+  font-weight: 600;
+}
+
+.map :global(.light-point-marker),
+.map :global(.device-location-marker) {
+  background: transparent;
+  border: none;
+}
+
+.map :global(.marker-cluster-small) {
+  width: var(--map-marker-outer) !important;
+  height: var(--map-marker-outer) !important;
+}
+
+.map :global(.marker-cluster-small div) {
+  width: var(--map-marker-inner) !important;
+  height: var(--map-marker-inner) !important;
+  margin: calc((var(--map-marker-outer) - var(--map-marker-inner)) / 2) !important;
+  line-height: var(--map-marker-inner) !important;
+  font-size: 0.6875rem !important;
+}
+
+.map :global(.marker-cluster-medium) {
+  width: var(--map-cluster-medium-outer) !important;
+  height: var(--map-cluster-medium-outer) !important;
+}
+
+.map :global(.marker-cluster-medium div) {
+  width: var(--map-cluster-medium-inner) !important;
+  height: var(--map-cluster-medium-inner) !important;
+  margin: calc((var(--map-cluster-medium-outer) - var(--map-cluster-medium-inner)) / 2) !important;
+  line-height: var(--map-cluster-medium-inner) !important;
+  font-size: 0.75rem !important;
+}
+
+.map :global(.marker-cluster-large) {
+  width: var(--map-cluster-large-outer) !important;
+  height: var(--map-cluster-large-outer) !important;
+}
+
+.map :global(.marker-cluster-large div) {
+  width: var(--map-cluster-large-inner) !important;
+  height: var(--map-cluster-large-inner) !important;
+  margin: calc((var(--map-cluster-large-outer) - var(--map-cluster-large-inner)) / 2) !important;
+  line-height: var(--map-cluster-large-inner) !important;
+  font-size: 0.8125rem !important;
+}
+
+.map :global(.light-point-marker > div) {
+  display: flex;
+  width: var(--map-marker-outer);
+  height: var(--map-marker-outer);
+  margin-left: calc(var(--map-marker-outer) / -2);
+  margin-top: calc(var(--map-marker-outer) / -2);
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.map :global(.light-point-marker > div > span) {
+  display: block;
+  width: var(--map-marker-inner);
+  height: var(--map-marker-inner);
+}
+
+.map :global(.lightPointPopup) {
+  min-width: 12rem;
+  margin: 0;
+}
+
+.map :global(.lightPointPopupRow) {
+  overflow-wrap: anywhere;
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.map :global(.lightPointPopupLabel) {
+  font-weight: 600;
+}
+
+.map :global(.lightPointPopupButton) {
+  display: inline-block;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.map :global(.lightPointPopupButton:focus-visible) {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.map :global(.leaflet-control-zoom a:focus-visible) {
+  position: relative;
+  z-index: 2;
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+:global([data-theme='dark']) .map :global(.leaflet-popup-content-wrapper),
+:global([data-theme='dark']) .map :global(.leaflet-popup-tip) {
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+:global([data-theme='dark']) .map:global(.leaflet-container) a {
+  color: var(--color-primary);
+}
+
+:global([data-theme='dark']) .map :global(.leaflet-control-attribution) {
+  color: #e2e2e2;
+  background: rgb(18 18 18 / 82%);
+}
+
+:global([data-theme='dark']) .map :global(.leaflet-control-attribution a) {
+  color: #9dcfff;
+}
+
+:global([data-theme='dark']) .map :global(.leaflet-bar a) {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border-bottom-color: var(--color-border);
+}

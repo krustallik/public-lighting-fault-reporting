@@ -6,7 +6,7 @@ import type { MapEntryPosition } from '@/hooks/useMapEntryGeolocation';
 import type { LightPoint } from '@/types/lightPoint';
 import type { LampLabels } from '@/utils/lightPointPopup';
 import { useLampMarkers } from './useLampMarkers';
-import styles from './LightPointsMap.module.css';
+import styles from './LeafletMap.module.css';
 
 const KOSICE_CENTER: L.LatLngTuple = [48.7164, 21.2611];
 const CITY_ZOOM = 12;

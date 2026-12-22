@@ -11,34 +11,23 @@ import { isValidInternationalPhone } from '@/utils/internationalPhone';
 
 const validFaultCodes = new Set<string>(AUSEMIO_FAULT_TYPE_CODES);
 
-export function createReportFormStep1Schema(messages: ReportFormMessages) {
+export function createReportFormSchema({ validation }: ReportFormMessages) {
   return z.object({
     detailDescription: z.string().trim().optional(),
     faultType: z
       .string()
       .trim()
-      .min(1, messages.validation.faultTypeRequired)
-      .refine((value) => value === '' || validFaultCodes.has(value), messages.validation.invalidOption),
+      .min(1, validation.faultTypeRequired)
+      .refine((value) => value === '' || validFaultCodes.has(value), validation.invalidOption),
     otherFaultText: z.string().trim().optional(),
     phone: z
       .string()
       .trim()
-      .min(1, messages.validation.invalidPhone)
-      .refine(isValidInternationalPhone, messages.validation.invalidPhone),
+      .min(1, validation.invalidPhone)
+      .refine(isValidInternationalPhone, validation.invalidPhone),
+    email: z.string().trim().email(validation.invalidEmail),
+    consent: z.boolean().refine((value) => value, { message: validation.consentRequired }),
   });
-}
-
-function createReportFormStep2Schema(messages: ReportFormMessages) {
-  return z.object({
-    email: z.string().trim().email(messages.validation.invalidEmail),
-    consent: z.boolean().refine((value) => value, {
-      message: messages.validation.consentRequired,
-    }),
-  });
-}
-
-export function createReportFormSchema(messages: ReportFormMessages) {
-  return createReportFormStep1Schema(messages).extend(createReportFormStep2Schema(messages).shape);
 }
 
 export function createReportFilesSchema(messages: ReportFormMessages) {

@@ -1,7 +1,7 @@
 import { ReportFormLocaleSwitch } from '@/components/ReportFormLocaleSwitch/ReportFormLocaleSwitch';
 import type { MapTheme } from '@/config/mapTiles';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
-import styles from './LightPointsMap.module.css';
+import styles from './MapControls.module.css';
 
 interface Props {
   messages: ReportFormMessages['map'];

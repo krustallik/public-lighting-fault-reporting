@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { LightPoint } from '@/types/lightPoint';
 import type { ReportFormLocale } from '@/i18n/reportFormLocale';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
-import styles from './LightPointsMap.module.css';
+import styles from './FallbackKnownPointChooser.module.css';
 
 interface Props {
   points: LightPoint[];
