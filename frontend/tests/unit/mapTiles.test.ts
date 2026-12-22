@@ -29,20 +29,30 @@ describe('map tile provider gates', () => {
     expect(light.maxZoom).toBe(18);
   });
 
-  it('omits CARTO for a missing key and rejects development/synthetic providers in production', () => {
+  it('omits CARTO for a missing key and rejects synthetic tiles in production', () => {
     vi.stubEnv('DEV', false);
     vi.stubEnv('MODE', 'production');
     vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'carto');
     vi.stubEnv('VITE_CARTO_TILES_APPROVED', 'true');
     vi.stubEnv('VITE_CARTO_PUBLIC_KEY', '');
     expect(resolveMapTileConfig('light').enabled).toBe(false);
-    vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'dev-osm');
-    expect(resolveMapTileConfig('light').enabled).toBe(false);
     vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'synthetic');
     expect(resolveMapTileConfig('light').enabled).toBe(false);
   });
 
-  it('allows synthetic tiles in development and reserves CSS dark filtering for dev OSM', async () => {
+  it('uses OpenStreetMap with its attribution in production until there is a CARTO key', () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('MODE', 'production');
+    vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'osm');
+    vi.stubEnv('VITE_CARTO_PUBLIC_KEY', '');
+    expect(resolveMapTileConfig('light')).toMatchObject({
+      provider: 'osm', enabled: true, url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19,
+    });
+    expect(resolveMapTileConfig('light').attribution).toContain('OpenStreetMap contributors');
+    expect(resolveMapTileConfig('light').attribution).not.toContain('CARTO');
+  });
+
+  it('allows synthetic tiles in development and darkens only OpenStreetMap, which has no dark tiles', async () => {
     vi.stubEnv('DEV', true);
     vi.stubEnv('MODE', 'development');
     vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'synthetic');
@@ -53,10 +63,10 @@ describe('map tile provider gates', () => {
     expect(syntheticLight.url).toContain('/tiles/light/');
     expect(syntheticDark.url).toContain('/tiles/dark/');
     expect(syntheticLight.url).not.toBe(syntheticDark.url);
-    vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'dev-osm');
+    vi.stubEnv('VITE_MAP_TILE_PROVIDER', 'osm');
     expect(resolveMapTileConfig('dark').url).toContain('tile.openstreetmap.org');
     const styles = readFileSync(new URL('../../apps/public/src/components/LightPointsMap/LightPointsMap.module.css', import.meta.url), 'utf8');
-    expect(styles).toMatch(/data-tile-provider='dev-osm'[^}]*filter:/s);
+    expect(styles).toMatch(/data-tile-provider='osm'[^}]*filter:/s);
     expect(styles).not.toMatch(/data-tile-provider='carto'[^}]*filter:/s);
   });
 

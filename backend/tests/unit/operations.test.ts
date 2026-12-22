@@ -348,7 +348,7 @@ describe('database operations scheduler', () => {
     await expect(runScheduledBackup({
       now: () => new Date('2026-10-09T00:00:00.000Z'), schedulerPool: schedulerPool({ held: false }), journal,
       executeBackup: async () => { executions += 1; return backupResult('complete'); },
-    })).rejects.toThrow();
+    })).rejects.toThrow('scheduler_journal_append_failed');
     expect(executions).toBe(0);
   });
 

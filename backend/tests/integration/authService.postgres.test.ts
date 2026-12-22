@@ -98,7 +98,7 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     const refresh = loginResponse.cookies.get(AUTH_COOKIE.refresh)!;
     const payload = authService.verifyAccessToken(loginResponse.cookies.get(AUTH_COOKIE.access)!);
     expect(payload.type).toBe('access');
-    expect(() => authService.verifyAccessToken(refresh)).toThrow();
+    expect(() => authService.verifyAccessToken(refresh)).toThrow('Neplatný prístupový token');
 
     const session = await pool.query<{ id: string }>(
       'SELECT id FROM admin_refresh_sessions WHERE admin_id = $1', [admin.id]

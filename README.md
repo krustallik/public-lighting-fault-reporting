@@ -75,7 +75,7 @@ Copy `.env.example` only when you need a new local development config. Do not ov
 | `REPORT_SUBMISSION_MODE` | `disabled`, `local-persistence` (metadata only), `ausemio-dry-run` (builds the real payload, logs a masked copy, sends nothing) or `ausemio-live`. |
 | `AUSEMIO_SUBMIT_URL` | Defaults to `https://kosice.ausem.io/public_issues`; https only. |
 | `AUSEMIO_LIVE_CONFIRM` | Must equal `SEND_REAL_REPORTS` for `ausemio-live`, otherwise the configuration does not load. Never set it in tests, CI or demos. |
-| `VITE_MAP_TILE_PROVIDER` | `disabled` in the template; `dev-osm` is development-only. Production builds use an approved CARTO public key. |
+| `VITE_MAP_TILE_PROVIDER` | `disabled` in the template. `osm` uses OpenStreetMap; `carto` needs an approved CARTO public key. |
 
 Provider credentials belong only in the appropriate local secret store or server-side secret files. Never put secrets in Git or `VITE_*` variables (except the deliberately public, domain-restricted CARTO tile key).
 

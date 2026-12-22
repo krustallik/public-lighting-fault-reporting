@@ -447,7 +447,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       await expect(recordSubmission({
         lightPointId: pointId,
       }, (client) => verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client)))
-        .rejects.toThrow();
+        .rejects.toThrow('synthetic rollback probe');
       const challenge = await pool.query<{ consumed_at: Date | null }>(
         'SELECT consumed_at FROM email_verification_challenges WHERE intent_id = $1', [intentId]
       );

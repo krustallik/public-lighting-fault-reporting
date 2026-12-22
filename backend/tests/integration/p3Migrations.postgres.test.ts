@@ -128,10 +128,10 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       );
       await expect(pool.query(
         `INSERT INTO light_points(inventory_number, geom) VALUES (' Café ', ST_SetSRID(ST_MakePoint(21,48),4326))`
-      )).rejects.toThrow();
+      )).rejects.toMatchObject({ code: '23514' });
       await expect(pool.query(
         `INSERT INTO light_points(inventory_number, geom) VALUES ('ABC', ST_SetSRID(ST_MakePoint(21,48),4326))`
-      )).rejects.toThrow();
+      )).rejects.toMatchObject({ code: '23505' });
       const vector = edgeTrimVector();
       const { rows: parityRows } = await pool.query<{ canonical: string }>(
         `SELECT canonical_inventory_number($1) AS canonical`, [vector.input]
@@ -149,13 +149,13 @@ describe.skipIf(!enabled)('P3 PostgreSQL/PostGIS migrations', () => {
       );
       await expect(pool.query(
         `INSERT INTO light_points(inventory_number, geom) VALUES ('P3-BAD-LON', ST_SetSRID(ST_MakePoint(181,48),4326))`
-      )).rejects.toThrow();
+      )).rejects.toMatchObject({ code: '23514' });
       await expect(pool.query(
         `INSERT INTO light_points(inventory_number, geom) VALUES ('P3-EMPTY', ST_GeomFromText('POINT EMPTY',4326))`
-      )).rejects.toThrow();
+      )).rejects.toMatchObject({ code: '23514' });
       await expect(pool.query(
         `INSERT INTO light_points(inventory_number, geom) VALUES ('P3-BAD-SRID', ST_SetSRID(ST_MakePoint(20,48),3857))`
-      )).rejects.toThrow();
+      )).rejects.toMatchObject({ code: '22023' });
     } finally {
       await pool.end();
     }

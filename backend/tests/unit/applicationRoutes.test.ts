@@ -8,8 +8,8 @@ let baseUrl: string;
 
 const productionTestEnv: Record<string, string> = {
   NODE_ENV: 'production',
-  PUBLIC_ORIGIN: 'https://mapa-svietidiel.sk',
-  ADMIN_ORIGIN: 'https://panel.mapa-svietidiel.sk',
+  PUBLIC_ORIGIN: 'https://mapa.example.sk',
+  ADMIN_ORIGIN: 'https://admin.example.sk',
   TRUST_PROXY_CIDRS: '172.30.0.2/32',
   JWT_SECRET: Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url'),
   DB_HOST: 'db',
@@ -50,7 +50,7 @@ function postWithHost(path: string): Promise<number> {
       port: address.port,
       path,
       method: 'POST',
-      headers: { host: 'mapa-svietidiel.sk' },
+      headers: { host: 'mapa.example.sk' },
     }, (response: IncomingMessage) => {
       response.resume();
       response.once('end', () => resolve(response.statusCode ?? 0));
