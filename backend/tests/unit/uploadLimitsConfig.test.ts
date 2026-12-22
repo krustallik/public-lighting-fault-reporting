@@ -27,7 +27,7 @@ describe('report upload limits across configuration files', () => {
   });
 
   it('keeps the total upload limit reachable through the Nginx request-body cap', () => {
-    const capMiB = Number(read('frontend/nginx/nginx.conf').match(/client_max_body_size\s+(\d+)m;/)?.[1]);
+    const capMiB = Number(read('frontend/nginx/default.conf.template').match(/client_max_body_size\s+(\d+)m;/)?.[1]);
     // At least 1 MiB stays free for the text fields and multipart framing.
     expect(DEFAULT_LOCAL_TEST_UPLOAD_LIMITS.maxTotalUploadBytes).toBeLessThanOrEqual((capMiB - 1) * 1024 * 1024);
   });

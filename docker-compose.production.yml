@@ -1,301 +1,138 @@
-name: public-lighting-production
+# The whole application on one server. Every value that differs between servers or cities comes from one env file
+# (see .env.production.example); scripts/deploy/release.sh builds and starts it.
+# TLS is terminated by the reverse proxy already running on the server: point both hosts at web:8080.
+name: ${COMPOSE_PROJECT_NAME:-lighting}
+
+x-restricted: &restricted
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   db:
     image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:?Set DB_NAME}
-      POSTGRES_USER: ${DB_ADMIN_USER:?Set DBA-managed DB_ADMIN_USER}
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
-    secrets:
-      - db_admin_password
+      POSTGRES_DB: ${DB_NAME:?}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+      # Read once, when the empty database is created.
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?}
+      DB_RUNTIME_PASSWORD: ${DB_RUNTIME_PASSWORD:?}
+      DB_BOOTSTRAP_PASSWORD: ${DB_BOOTSTRAP_PASSWORD:?}
     volumes:
-      - production_pgdata:/var/lib/postgresql/data
-    networks:
-      - db-private
+      - pgdata:/var/lib/postgresql/data
+      - ./database/production/init-roles.sh:/docker-entrypoint-initdb.d/20-roles.sh:ro
+      - ./database/production:/production-sql:ro
+    networks: [internal]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      # Over TCP: the server that only runs the first-start scripts listens on its socket alone.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
-      retries: 12
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+      retries: 24
 
   backend:
+    <<: *restricted
     build:
       context: .
       dockerfile: backend/Dockerfile.production
-      args:
-        APP_BUILD_SHA: ${APP_BUILD_SHA:-unknown}
-        MIGRATION_VERSION: "0007"
-    image: public-lighting-backend:${APP_BUILD_SHA:-local}
+    image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
     restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=32m,mode=1777
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
     environment:
       NODE_ENV: production
       PORT: 5000
-      PUBLIC_ORIGIN: https://mapa-svietidiel.sk
-      ADMIN_ORIGIN: https://panel.mapa-svietidiel.sk
-      TRUST_PROXY_CIDRS: 172.30.0.2/32
+      PUBLIC_ORIGIN: https://${PUBLIC_HOST:?}
+      ADMIN_ORIGIN: https://${ADMIN_HOST:?}
+      TRUST_PROXY_CIDRS: ${WEB_IP:-172.30.0.250}/32
       DB_HOST: db
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME:?Set DB_NAME}
+      DB_NAME: ${DB_NAME:?}
       DB_USER: lighting_runtime
-      DB_PASSWORD_FILE: /run/secrets/db_runtime_password
-      JWT_SECRET_FILE: /run/secrets/jwt_secret
-      GEOAPIFY_ENABLED: "true"
-      GEOAPIFY_BASE_URL: https://api-eu.geoapify.com
-      GEOAPIFY_API_KEY_FILE: /run/secrets/geoapify_api_key
-      GEOAPIFY_TIMEOUT_MS: ${GEOAPIFY_TIMEOUT_MS:-3000}
-      GEOAPIFY_MAX_ACTIVE: ${GEOAPIFY_MAX_ACTIVE:-1}
-      GEOAPIFY_MAX_PENDING: ${GEOAPIFY_MAX_PENDING:-1}
-      GEOAPIFY_START_INTERVAL_MS: ${GEOAPIFY_START_INTERVAL_MS:-250}
-      GEOAPIFY_QUEUE_EXPIRY_MS: ${GEOAPIFY_QUEUE_EXPIRY_MS:-4000}
-      GEOAPIFY_DAILY_BUDGET: ${GEOAPIFY_DAILY_BUDGET:-2700}
-      ADDRESS_IP_BUCKET_BURST: ${ADDRESS_IP_BUCKET_BURST:-10}
-      ADDRESS_IP_REFILL_PER_MINUTE: ${ADDRESS_IP_REFILL_PER_MINUTE:-30}
-      ADDRESS_IP_MAX_KEYS: ${ADDRESS_IP_MAX_KEYS:-8192}
-      ADDRESS_IP_IDLE_TTL_MS: ${ADDRESS_IP_IDLE_TTL_MS:-120000}
+      DB_PASSWORD: ${DB_RUNTIME_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
       NOMINATIM_AUTO_GEOCODE: "false"
       LOCAL_TEST_SUBMIT_ENABLED: "false"
-      REPORT_SUBMISSION_MODE: ${REPORT_SUBMISSION_MODE:-disabled}
+      # Reports are stored here. Forwarding to AUSEMIO is a separate switch in the admin, off by default,
+      # and can only be turned on when AUSEMIO_LIVE_CONFIRM is set.
+      REPORT_SUBMISSION_MODE: local-persistence
       AUSEMIO_LIVE_CONFIRM: ${AUSEMIO_LIVE_CONFIRM:-}
-      EMAIL_VERIFICATION_ENABLED: ${EMAIL_VERIFICATION_ENABLED:-false}
-      RESEND_API_KEY_FILE: /run/secrets/resend_api_key
+      EMAIL_VERIFICATION_ENABLED: "false"
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
-    secrets:
-      - db_runtime_password
-      - jwt_secret
-      - geoapify_api_key
-      - resend_api_key
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      api-private:
-        ipv4_address: 172.30.0.3
-      db-private: {}
-      provider-egress: {}
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('node:http').get({hostname:'127.0.0.1',port:5000,path:'/api/health',headers:{host:'mapa-svietidiel.sk'}},(r)=>{r.resume();process.exitCode=r.statusCode>=200&&r.statusCode<300?0:1}).on('error',()=>process.exit(1))"]
-      interval: 15s
-      timeout: 4s
-      retries: 5
-      start_period: 30s
+    networks: [internal, egress]
 
-  nginx:
+  web:
+    <<: *restricted
     build:
       context: .
-      dockerfile: frontend/Dockerfile.edge
+      dockerfile: frontend/Dockerfile.production
       args:
-        APP_BUILD_SHA: ${APP_BUILD_SHA:-unknown}
-    image: public-lighting-edge:${APP_BUILD_SHA:-local}
+        # OpenStreetMap until there is a CARTO key.
+        VITE_CARTO_PUBLIC_KEY: ${CARTO_PUBLIC_KEY:-}
+    image: ${COMPOSE_PROJECT_NAME:-lighting}-web
     restart: unless-stopped
-    read_only: true
     user: "101:101"
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
-      - /var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0770,uid=101,gid=101
-    volumes:
-      - ${TLS_DIRECTORY:?Set TLS_DIRECTORY}:/etc/nginx/tls:ro
-    ports:
-      - "0.0.0.0:${HTTP_PORT:-80}:8080"
-      - "0.0.0.0:${HTTPS_PORT:-443}:8443"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?}
+      ADMIN_HOST: ${ADMIN_HOST:?}
     depends_on:
       backend:
         condition: service_healthy
-      public-app:
-        condition: service_healthy
-      admin-app:
-        condition: service_healthy
     networks:
-      api-private:
-        ipv4_address: 172.30.0.2
-      web-private: {}
-      edge-ingress: {}
+      internal:
+        ipv4_address: ${WEB_IP:-172.30.0.250}
+      proxy:
+        aliases: ["${COMPOSE_PROJECT_NAME:-lighting}-web"]
     healthcheck:
-      test: ["CMD-SHELL", "nginx -t >/dev/null 2>&1 && kill -0 1"]
-      interval: 10s
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
       timeout: 3s
-      retries: 5
-      start_period: 5s
-
-  public-app:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile.production
-      target: public-runtime
-      args:
-        VITE_CARTO_PUBLIC_KEY: ${VITE_CARTO_PUBLIC_KEY:?Set a public CARTO key restricted to the public map host}
-        VITE_ALLOW_DEVICE_MAP_RECENTER: ${VITE_ALLOW_DEVICE_MAP_RECENTER:-false}
-        VITE_REPORT_SUBMISSION_MODE: ${REPORT_SUBMISSION_MODE:-disabled}
-        PUBLIC_BUILD_ID: ${PUBLIC_BUILD_ID:-unknown}
-    image: public-lighting-public:${PUBLIC_BUILD_ID:-local}
-    restart: unless-stopped
-    read_only: true
-    user: "101:101"
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
-      - /var/cache/nginx:rw,noexec,nosuid,size=16m,mode=0770,uid=101,gid=101
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    networks: [web-private]
-    healthcheck:
-      test: ["CMD", "busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
-      interval: 5s
-      timeout: 2s
       retries: 12
-      start_period: 3s
 
-  admin-app:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile.production
-      target: admin-runtime
-      args:
-        ADMIN_BUILD_ID: ${ADMIN_BUILD_ID:-unknown}
-    image: public-lighting-admin:${ADMIN_BUILD_ID:-local}
-    restart: unless-stopped
-    read_only: true
-    user: "101:101"
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
-      - /var/cache/nginx:rw,noexec,nosuid,size=16m,mode=0770,uid=101,gid=101
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    networks: [web-private]
-    healthcheck:
-      test: ["CMD", "busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
-      interval: 5s
-      timeout: 2s
-      retries: 12
-      start_period: 3s
-
+  # Run by the release script, not kept running.
   migrations:
-    image: public-lighting-backend:${APP_BUILD_SHA:-local}
-    profiles: [release]
+    <<: *restricted
+    profiles: [tools]
+    image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
     command: ["npm", "run", "db:migrate:production"]
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
     environment:
       NODE_ENV: production
       MIGRATION_DB_HOST: db
       MIGRATION_DB_PORT: 5432
-      MIGRATION_DB_NAME: ${DB_NAME:?Set DB_NAME}
+      MIGRATION_DB_NAME: ${DB_NAME:?}
       MIGRATION_DB_USER: lighting_migrator
-      MIGRATION_DB_PASSWORD_FILE: /run/secrets/db_migration_password
-    secrets:
-      - db_migration_password
-    depends_on:
-      db:
-        condition: service_healthy
-    networks: [db-private]
+      MIGRATION_DB_PASSWORD: ${DB_MIGRATOR_PASSWORD:?}
+    networks: [internal]
 
-  migration-check:
-    image: public-lighting-backend:${APP_BUILD_SHA:-local}
-    profiles: [release]
-    command: ["npm", "run", "db:verify:production"]
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      NODE_ENV: production
-      MIGRATION_DB_HOST: db
-      MIGRATION_DB_PORT: 5432
-      MIGRATION_DB_NAME: ${DB_NAME:?Set DB_NAME}
-      MIGRATION_DB_USER: lighting_migrator
-      MIGRATION_DB_PASSWORD_FILE: /run/secrets/db_migration_password
-    secrets:
-      - db_migration_password
-    depends_on:
-      db:
-        condition: service_healthy
-    networks: [db-private]
-
-  bootstrap:
-    image: public-lighting-backend:${APP_BUILD_SHA:-local}
-    profiles: [bootstrap]
+  # Creates the first administrator; asks for the name and password in the terminal.
+  first-admin:
+    <<: *restricted
+    profiles: [tools]
+    image: ${COMPOSE_PROJECT_NAME:-lighting}-backend
     command: ["npm", "run", "admin:bootstrap:production"]
-    stdin_open: true
-    tty: true
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
     environment:
       NODE_ENV: production
       BOOTSTRAP_DB_HOST: db
       BOOTSTRAP_DB_PORT: 5432
-      BOOTSTRAP_DB_NAME: ${DB_NAME:?Set DB_NAME}
+      BOOTSTRAP_DB_NAME: ${DB_NAME:?}
       BOOTSTRAP_DB_USER: lighting_bootstrap
-      BOOTSTRAP_DB_PASSWORD_FILE: /run/secrets/db_bootstrap_password
-    secrets:
-      - db_bootstrap_password
-    depends_on:
-      db:
-        condition: service_healthy
-    networks: [db-private]
+      BOOTSTRAP_DB_PASSWORD: ${DB_BOOTSTRAP_PASSWORD:?}
+    networks: [internal]
 
 networks:
-  api-private:
+  internal:
     internal: true
     ipam:
       config:
-        - subnet: 172.30.0.0/24
-  db-private:
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.31.0.0/24
-  web-private:
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.32.0.0/24
-  edge-ingress:
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: "false"
-  provider-egress:
-    driver: bridge
+        - subnet: ${INTERNAL_SUBNET:-172.30.0.0/24}
+  # The backend's way out (e-mail codes, AUSEMIO); nothing comes in through it.
+  egress: {}
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?The Docker network of the reverse proxy}
 
 volumes:
-  production_pgdata:
-    name: ${PRODUCTION_DB_VOLUME:-public-lighting-production-pgdata}
-
-secrets:
-  db_admin_password:
-    file: ${DB_ADMIN_PASSWORD_FILE:?Set DBA-only DB_ADMIN_PASSWORD_FILE}
-  db_runtime_password:
-    file: ${DB_RUNTIME_PASSWORD_FILE:?Set DB_RUNTIME_PASSWORD_FILE}
-  db_migration_password:
-    file: ${DB_MIGRATION_PASSWORD_FILE:?Set DB_MIGRATION_PASSWORD_FILE}
-  db_bootstrap_password:
-    file: ${DB_BOOTSTRAP_PASSWORD_FILE:-./database/production/bootstrap-password.disabled}
-  jwt_secret:
-    file: ${JWT_SECRET_FILE:?Set JWT_SECRET_FILE to a >=32-byte CSPRNG base64url secret}
-  geoapify_api_key:
-    file: ${GEOAPIFY_API_KEY_FILE:?Set GEOAPIFY_API_KEY_FILE after provider/legal gates close}
-  resend_api_key:
-    file: ${RESEND_API_KEY_FILE:-/dev/null}
+  pgdata:

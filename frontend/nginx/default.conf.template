@@ -1,0 +1,24 @@
+# Both sites and their API on one port. The reverse proxy in front terminates TLS and sets X-Forwarded-For.
+server_tokens off;
+client_max_body_size 17m;
+
+server {
+  listen 8080 default_server;
+  access_log off;
+  location = /healthz { return 200; }
+  location / { return 404; }
+}
+
+server {
+  listen 8080;
+  server_name ${PUBLIC_HOST};
+  root /usr/share/nginx/public;
+  include /etc/nginx/snippets/site.conf;
+}
+
+server {
+  listen 8080;
+  server_name ${ADMIN_HOST};
+  root /usr/share/nginx/admin;
+  include /etc/nginx/snippets/site.conf;
+}

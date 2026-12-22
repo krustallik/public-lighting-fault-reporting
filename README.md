@@ -22,7 +22,7 @@ These are browser captures from a disposable local Docker stack. The map used Op
 - Service-2 / VO reporting form with the fault type, a required telephone, optional description and up to 5 attachments, resumable local drafts, and operator-only recurrence context. The AUSEMIO description carries the pole ID and coordinates in an automatic block; locality and location block are never sent.
 - Admin authentication using HTTP-only access/refresh cookies; lamp search, sorting, pagination, create/update/delete, a 3-column import/export (`inventory_number, latitude, longitude`), an email-verification switch under *Nastavenia*, and audit/history views.
 - PostgreSQL/PostGIS-backed inventory and privacy-limited fault history. Permanent fault history contains metadata only; it excludes contact details, free text, attachments, IP addresses, and user identifiers.
-- Optional Resend email OTP, switched on/off at runtime by an administrator (the `EMAIL_VERIFICATION_ENABLED` variable is only the initial default; enabling needs a Resend key); CARTO production basemaps. These providers were **not** called during this portfolio preparation.
+- Optional Resend email OTP, switched on/off at runtime by an administrator (enabling needs a Resend key); OpenStreetMap tiles, or CARTO when a key is configured. These providers were **not** called during this portfolio preparation.
 - Geocoding and address suggestions (Geoapify, Nominatim) were removed: a lamp is identified by its inventory ID and coordinates only.
 - A guarded AUSEMIO submitter (`backend/src/integrations/ausemio/ausemioSubmitter.ts`) with `ausemio-dry-run` / `ausemio-live` modes; see the integration boundary document.
 
@@ -35,7 +35,7 @@ See [architecture and data flows](docs/portfolio/architecture.md), [fault histor
 | Public and admin applications | React 18, TypeScript, Vite, React Router, Leaflet, React Hook Form, Zod |
 | API | Node.js, TypeScript (ESM/NodeNext), Express |
 | Database | PostgreSQL 16, PostGIS, versioned SQL migrations |
-| Infrastructure | Docker Compose, separate production static app images, Nginx reverse proxy, private Docker networks |
+| Infrastructure | Docker Compose, one production Nginx image for both sites, private Docker networks, GitHub Actions |
 | Verification | Vitest, Testing Library, Playwright, disposable PostgreSQL/PostGIS integration tests, GitHub Actions |
 
 ## Architecture
@@ -47,7 +47,7 @@ flowchart LR
   Public -->|same-origin API| Edge[Nginx edge in production]
   Admin -->|same-origin API and HTTP-only session cookies| Edge
   Edge --> API[Express API]
-  Public -->|map tiles| Tiles[CARTO in production; dev provider locally]
+  Public -->|map tiles| Tiles[OpenStreetMap or CARTO]
   API --> DB[(PostgreSQL + PostGIS)]
   API -. optional email OTP .-> Mail[Resend]
   DB --> Inventory[Lamps, admin sessions, settings, import and audit data]
@@ -55,7 +55,7 @@ flowchart LR
   API -. ausemio-live only, explicitly confirmed .-> Ausemio[AUSEMIO public form]
 ```
 
-Production and development topologies differ: the root Compose file is a loopback-bound Vite/API/database developer stack; `docker-compose.production.yml` builds separate static public/admin images and routes approved hosts through Nginx to a private API and database. The diagram and network boundaries are described in [architecture.md](docs/portfolio/architecture.md).
+Production and development topologies differ: the root Compose file is a loopback-bound Vite/API/database developer stack; `docker-compose.production.yml` serves both built sites from one Nginx and keeps the API and the database in a private network. The diagram and network boundaries are described in [architecture.md](docs/portfolio/architecture.md).
 
 ## Run a local demo
 
@@ -103,9 +103,9 @@ npm run coverage
 npm run build
 ```
 
-Vitest enforces **at least 85% lines and 85% branches separately in each frontend and backend project**. PostgreSQL persistence and concurrency suites require their documented explicit opt-in flags and disposable databases. Browser E2E requires the repository's egress-isolation harness; do not run provider-facing browser scenarios outside that containment. CI job definitions and release gates are in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/workflows/deploy-production.yml`](.github/workflows/deploy-production.yml).
+PostgreSQL suites run only against disposable databases and skip themselves without their opt-in flags; the flags and databases are listed in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Browser tests (`npm run test:e2e` in `frontend`) need a local PostGIS server and `DB_PORT`, `DB_USER`, `DB_PASSWORD`; they create and empty the database `p5_e2e_admin` and block every request that leaves the machine.
 
-The frontend build-boundary check requires a public CARTO build value; the placeholder above is embedded only in ignored local build output, and no provider request is made by the build. The repository also contains a 50,000-record synthetic inventory performance study. Its measurements are specific to the documented local test host and are not a VPS capacity promise: [inventory performance evidence](docs/performance/inventory-50k.md).
+The frontend build check uses a CARTO build value; the placeholder above is embedded only in ignored local build output, and no provider request is made by the build. The repository also contains a 50,000-record synthetic inventory performance study. Its measurements are specific to the documented local test host and are not a VPS capacity promise: [inventory performance evidence](docs/performance/inventory-50k.md).
 
 ## Project layout
 
@@ -118,9 +118,9 @@ backend/src/controllers/    Request/response handling
 backend/src/services/       Inventory, auth, import/export, and report logic
 backend/src/db/             PostgreSQL access, migration runner, SQL migrations
 database/production/        Production database role/grant procedures
-scripts/production/         Release guards, deployment, topology checks
+scripts/deploy/             Release script, its smoke test, one-time server setup
 docs/portfolio/             Architecture and safe demo instructions
-docs/deployment/            Production topology and operational gates
+docs/deployment.md          How releases work and how to move to another server
 docs/research/              External contract and project evidence
 ```
 
@@ -130,8 +130,8 @@ docs/research/              External contract and project evidence
 - The AUSEMIO submitter is unproven: whether the city form accepts a report without a locality, and whether it needs an XSRF token, will only be known after a first supervised real send. Service 16 / CSS is out of scope.
 - The city lamp list comes from a GISPLAN export imported with `npm run import:gisplan -- <file.csv>` (dry check by default; `--apply --replace` writes). Run `npm run lights:backup-legacy` first: migration `0008` dropped the old address/district/type/status columns.
 - Email OTP and provider delivery require explicit configuration and external account/domain gates. No real provider delivery was performed for the screenshots.
-- The repository includes a production release workflow, but a green CI run or healthy local containers alone does not prove that the current hosted release is reachable or operational. This documentation pass does not claim a public demo or verify city acceptance.
-- Operational backup/restore, monitoring, legal/privacy approval, provider account validity, and live external integration remain distinct release concerns. See [production release and deployment boundary](docs/deployment/production-release.md).
+- Every merge into `master` is released automatically: [deployment](docs/deployment.md). A green run does not verify city acceptance of reports.
+- Automatic backups, monitoring, legal/privacy approval, provider account validity, and live external integration remain open.
 
 ## Portfolio notes
 
