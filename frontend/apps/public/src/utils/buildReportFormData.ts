@@ -18,7 +18,8 @@ export function buildReportFormData(
   files: File[],
   locale: ReportFormLocale,
   lightPointId: number,
-  submissionAttemptId: string
+  submissionAttemptId: string,
+  forwardingConsent = false
 ): FormData {
   if (!Number.isSafeInteger(lightPointId) || lightPointId <= 0) {
     throw new Error('A report needs a selected lamp.');
@@ -49,5 +50,6 @@ export function buildReportFormData(
   formData.append(AUSEMIO_FIELDS.email, values.email.trim());
   formData.append(AUSEMIO_FIELDS.locale, locale);
   formData.append('submissionAttemptId', submissionAttemptId);
+  if (forwardingConsent) formData.append('forwardingConsent', 'true');
   return formData;
 }

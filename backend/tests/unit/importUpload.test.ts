@@ -78,3 +78,32 @@ describe('bounded admin import upload contract', () => {
     expect(await response.json()).toEqual({ success: false, message: 'Súbor sa nepodarilo nahrať' });
   });
 });
+
+describe('import upload file types', () => {
+  async function upload(name: string, type: string) {
+    await startUploadServer();
+    const form = new FormData();
+    form.append('file', new Blob(['a;b'], { type }), name);
+    const response = await fetch(`${baseUrl}/import`, { method: 'POST', body: form });
+    return { status: response.status, body: await response.json() as { message?: string } };
+  }
+
+  it.each(['lamps.tsv', 'lamps.txt'])('accepts %s', async (name) => {
+    expect((await upload(name, 'application/octet-stream')).status).toBe(200);
+  });
+
+  it.each(['lamps.json', 'LAMPS.GEOJSON', 'lamps.csv'])('accepts %s by its name when the browser does not know the type', async (name) => {
+    expect((await upload(name, 'application/octet-stream')).status).toBe(200);
+  });
+
+  it('refuses any other file and names the accepted ones', async () => {
+    expect(await upload('lamps.csv.png', 'image/png')).toEqual({
+      status: 400, body: { success: false, message: 'Povolené sú iba súbory CSV, TSV, TXT, JSON alebo GeoJSON' },
+    });
+  });
+
+  it('tells an Excel user to save as CSV', async () => {
+    const result = await upload('lamps.xlsx', 'application/vnd.ms-excel');
+    expect(result).toEqual({ status: 400, body: { success: false, message: 'Súbor je zošit Excel (.xlsx/.xls). Uložte ho ako CSV a nahrajte znova.' } });
+  });
+});

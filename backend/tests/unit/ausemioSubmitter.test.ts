@@ -65,10 +65,10 @@ describe('AUSEMIO submitter', () => {
     const result = await submitter.submit(parts([{ name: 'lamp.jpg', bytes: 'JPEGDATA' }]));
 
     expect(result).toEqual({ ok: true, status: 201, dryRun: false });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [calledUrl, init] = fetchImpl.mock.calls[0];
+    // One GET for the site's XSRF cookie, then exactly one POST.
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'POST']);
+    const [calledUrl, init] = fetchImpl.mock.calls[1];
     expect(calledUrl).toBe(URL);
-    expect(init?.method).toBe('POST');
     const body = init?.body as FormData;
     expect(body).toBeInstanceOf(FormData);
     expect([...body.keys()]).toEqual([
@@ -107,6 +107,16 @@ describe('AUSEMIO submitter', () => {
       async () => { throw new Error('db down'); }
     );
     await expect(submitter.submit(parts())).resolves.toEqual({ ok: true, status: 200, dryRun: false });
+  });
+
+  it.each([
+    ['properties[tel_cislo]', '0901234567', '0*******67'],
+    ['properties[tel_cislo]', '112', '***'],
+    ['properties[tel_cislo]', '', ''],
+    ['email', 'not-an-address', '***'],
+    ['email', '@example.test', '***'],
+  ])('hides an unusual %s %j', (key, value, expected) => {
+    expect(maskPartsForLog([[key, value]] as never)).toEqual([{ key, value: expected }]);
   });
 
   it('masks only what is personal', () => {

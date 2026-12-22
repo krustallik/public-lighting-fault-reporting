@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { pool } from '../db/pool.js';
-import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
+import { COORDINATE_TOLERANCE_DEGREES } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
 import { parseCsvRecords } from './csvRecords.js';
-import { isGisplanCsv, parseGisplanImportRows } from './gisplanImport.js';
+import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, readImportSource } from './importSource/readImportSource.js';
 
 export { parseCsvRecords };
 
@@ -21,6 +21,10 @@ export interface ParsedImportRow {
   errorCode?: string;
   message?: string;
   duplicateOf?: number;
+  /** Left out on purpose (a placeholder row), not a failure. */
+  skip?: boolean;
+  /** Importable, but worth a look. */
+  warning?: string;
 }
 
 export interface ImportRowResult {
@@ -52,8 +56,23 @@ const IMPORT_PREVIEW_SORT_COLUMNS: Record<ImportPreviewSortBy, string> = {
 };
 
 const ALLOWED_FIELDS = ['inventory_number', 'latitude', 'longitude'] as const;
-export const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
-export const MAX_IMPORT_ROWS = 50_000;
+export { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS };
+
+interface Position { latitude: number; longitude: number }
+
+const samePosition = (a: Position, b: Position) =>
+  Math.abs(a.latitude - b.latitude) <= COORDINATE_TOLERANCE_DEGREES
+  && Math.abs(a.longitude - b.longitude) <= COORDINATE_TOLERANCE_DEGREES;
+
+/** Short distances only, so a flat projection is exact enough. */
+function describeDistance(a: Position, b: Position): string {
+  const metres = Math.hypot(
+    (a.latitude - b.latitude) * 111_320,
+    (a.longitude - b.longitude) * 111_320 * Math.cos((a.latitude * Math.PI) / 180)
+  );
+  if (metres < 1) return 'menej ako 1 m';
+  return metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`;
+}
 
 async function cleanupExpiredPreviews(): Promise<void> {
   await pool.query("DELETE FROM import_batches WHERE status = 'preview' AND preview_expires_at <= NOW()");
@@ -63,100 +82,10 @@ function safeFilename(filename: string): string {
   return path.basename(filename.replace(/\\/g, '/')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255) || 'import';
 }
 
-function firstOwn(record: Record<string, unknown>, keys: string[]): { found: boolean; value?: unknown } {
-  const key = keys.find((candidate) => Object.prototype.hasOwnProperty.call(record, candidate));
-  return key === undefined ? { found: false } : { found: true, value: record[key] };
-}
-
-function parseNumber(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
-  return undefined;
-}
-
-function parseRecord(raw: unknown, rowIndex: number, coordinates?: unknown): ParsedImportRow {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { rowIndex, inventoryNumber: '', payload: null, errorCode: 'invalid_row', message: 'Riadok musí byť objekt' };
-  }
-  const record = raw as Record<string, unknown>;
-  const identityField = firstOwn(record, ['inventory_number', 'inventoryNumber']);
-  const rawIdentity = typeof identityField.value === 'string' ? identityField.value : '';
-  const inventoryNumber = canonicalizeInventoryNumber(rawIdentity);
-  if (!inventoryNumber) return { rowIndex, inventoryNumber: '', payload: null, errorCode: 'missing_inventory_number', message: 'Chýba číslo stožiara' };
-
-  const geo = Array.isArray(coordinates) ? coordinates : undefined;
-  const longitudeField = geo ? { found: true, value: geo[0] } : firstOwn(record, ['longitude', 'lon', 'lng']);
-  const latitudeField = geo ? { found: true, value: geo[1] } : firstOwn(record, ['latitude', 'lat']);
-  const longitude = parseNumber(longitudeField.value);
-  const latitude = parseNumber(latitudeField.value);
-  if (!longitudeField.found || !latitudeField.found || latitude === undefined || longitude === undefined) {
-    return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_coordinates', message: 'Chýba platná zemepisná šírka alebo dĺžka' };
-  }
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-    return { rowIndex, inventoryNumber, payload: null, errorCode: 'invalid_coordinates', message: 'Súradnice sú mimo platného rozsahu' };
-  }
-
-  const payload: ImportPayload = { inventory_number: inventoryNumber, latitude, longitude };
-  return { rowIndex, inventoryNumber, payload };
-}
-
-function parseCsv(text: string): ParsedImportRow[] {
-  const records = parseCsvRecords(text.replace(/^\uFEFF/, ''));
-  if (records.length < 2) throw new AppError(400, 'Súbor neobsahuje žiadne dátové riadky');
-  if (records.length - 1 > MAX_IMPORT_ROWS) throw new AppError(413, `Súbor presahuje limit ${MAX_IMPORT_ROWS} riadkov`);
-  const headers = records[0].map((cell) => cell.trim());
-  if (new Set(headers).size !== headers.length) throw new AppError(400, 'Hlavička CSV obsahuje duplicitné stĺpce');
-  const findHeader = (aliases: string[]) => headers.findIndex((header) => aliases.includes(header));
-  const identity = findHeader(['inventory_number', 'inventoryNumber']);
-  const latitude = findHeader(['latitude', 'lat']);
-  const longitude = findHeader(['longitude', 'lon', 'lng']);
-  if (identity < 0 || latitude < 0 || longitude < 0) throw new AppError(400, 'CSV musí obsahovať stĺpce s číslom stožiara (inventory_number), zemepisnou šírkou (latitude) a dĺžkou (longitude)');
-  const rows: ParsedImportRow[] = [];
-  for (let rowIdx = 1; rowIdx < records.length; rowIdx += 1) {
-    const values = records[rowIdx];
-    if (values.length !== headers.length) {
-      rows.push({ rowIndex: rowIdx, inventoryNumber: '', payload: null, errorCode: 'malformed_record', message: 'Riadok má iný počet stĺpcov než hlavička' });
-      continue;
-    }
-    const obj: Record<string, unknown> = {};
-    headers.forEach((header, index) => { obj[header] = values[index]; });
-    rows.push(parseRecord(obj, rowIdx));
-  }
-  return rows;
-}
-
+/** The rows of an uploaded file; see `readImportSource` for what was detected in it. */
 export function parseImportSource(buffer: Buffer, mimetype: string, originalname: string): ParsedImportRow[] {
-  if (buffer.byteLength > MAX_IMPORT_FILE_BYTES) throw new AppError(413, 'Súbor presahuje limit 16 MiB');
-  const text = buffer.toString('utf8');
-  if (!text.trim()) throw new AppError(400, 'Súbor je prázdny');
-  const name = originalname.toLowerCase();
-  const isJson = mimetype.includes('json') || name.endsWith('.json') || name.endsWith('.geojson');
-  if (!isJson) return isGisplanCsv(text) ? parseGisplanImportRows(text) : parseCsv(text);
-  let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { throw new AppError(400, 'Súbor nie je platný JSON'); }
-  if (Array.isArray(parsed)) {
-    if (parsed.length > MAX_IMPORT_ROWS) throw new AppError(413, `Súbor presahuje limit ${MAX_IMPORT_ROWS} riadkov`);
-    return parsed.map((item, index) => parseRecord(item, index + 1));
-  }
-  if (parsed && typeof parsed === 'object' && 'features' in parsed) {
-    const features = (parsed as { features?: unknown }).features;
-    if (!Array.isArray(features)) throw new AppError(400, 'GeoJSON FeatureCollection musí obsahovať pole features');
-    if (features.length > MAX_IMPORT_ROWS) throw new AppError(413, `Súbor presahuje limit ${MAX_IMPORT_ROWS} riadkov`);
-    return features.map((item, index) => {
-      if (!item || typeof item !== 'object') return parseRecord(null, index + 1);
-      const feature = item as { properties?: unknown; geometry?: { type?: unknown; coordinates?: unknown } | null };
-      if (!feature.geometry || feature.geometry.type !== 'Point' || !Array.isArray(feature.geometry.coordinates)) {
-        return { rowIndex: index + 1, inventoryNumber: '', payload: null, errorCode: 'invalid_geometry', message: 'Prvok GeoJSON musí obsahovať geometriu typu Point' };
-      }
-      return parseRecord(feature.properties, index + 1, feature.geometry.coordinates);
-    });
-  }
-  if (parsed && typeof parsed === 'object') return [parseRecord(parsed, 1)];
-  throw new AppError(400, 'Nepodporovaná štruktúra JSON súboru');
+  return readImportSource(buffer, originalname, undefined, mimetype).rows;
 }
-
-/** Backward-named export retained for focused parser callers; now returns all source rows with errors. */
-export const parseImportBuffer = parseImportSource;
 
 export async function buildImportPreview(
   adminId: number,
@@ -169,38 +98,34 @@ export async function buildImportPreview(
   sortOrder: ImportPreviewSortOrder = 'asc'
 ): Promise<ImportPreview> {
   await cleanupExpiredPreviews();
-  const duplicateGroups = new Map<string, { first: ParsedImportRow; firstSignature: string | null; duplicates: ParsedImportRow[]; conflict: boolean }>();
+  // Only usable rows take part: a broken twin reports its own problem and does not block the good one.
+  const duplicateGroups = new Map<string, ParsedImportRow[]>();
   const duplicateSkips = new Set<number>();
-  const duplicateConflicts = new Set<number>();
   for (const row of parsedRows) {
-    if (!row.inventoryNumber) continue;
-    const signature = row.payload ? JSON.stringify(row.payload) : null;
+    if (!row.payload) continue;
     const group = duplicateGroups.get(row.inventoryNumber);
-    if (!group) {
-      duplicateGroups.set(row.inventoryNumber, { first: row, firstSignature: signature, duplicates: [], conflict: signature === null });
+    if (group) group.push(row);
+    else duplicateGroups.set(row.inventoryNumber, [row]);
+  }
+  for (const [first, ...duplicates] of duplicateGroups.values()) {
+    if (!duplicates.length) continue;
+    if (duplicates.every((row) => samePosition(row.payload!, first.payload!))) {
+      for (const duplicate of duplicates) {
+        duplicateSkips.add(duplicate.rowIndex);
+        duplicate.duplicateOf = first.rowIndex;
+      }
       continue;
     }
-    group.duplicates.push(row);
-    if (signature === null || group.firstSignature === null || signature !== group.firstSignature) group.conflict = true;
-  }
-  for (const [identity, group] of duplicateGroups) {
-    if (!group.duplicates.length) continue;
-    if (group.conflict) {
-      for (const row of [group.first, ...group.duplicates]) {
-        duplicateConflicts.add(row.rowIndex);
-        row.errorCode = 'conflicting_duplicate_inventory_number';
-        row.message = 'Riadky s rovnakým číslom stožiara majú rozdielne súradnice';
-      }
-    } else {
-      for (const duplicate of group.duplicates) {
-        duplicateSkips.add(duplicate.rowIndex);
-        duplicate.duplicateOf = group.first.rowIndex;
-      }
-      group.first.inventoryNumber = identity;
+    const lines = [first, ...duplicates].map((row) => row.rowIndex);
+    const listed = `${lines.slice(0, 5).join(', ')}${lines.length > 5 ? ', …' : ''}`;
+    for (const row of [first, ...duplicates]) {
+      row.errorCode = 'conflicting_duplicate_inventory_number';
+      row.message = `Číslo stožiara sa v súbore opakuje s rozdielnymi súradnicami (riadky ${listed})`;
+      row.payload = null;
     }
   }
 
-  const identities = [...new Set(parsedRows.filter((row) => row.payload && !duplicateConflicts.has(row.rowIndex) && !duplicateSkips.has(row.rowIndex)).map((row) => row.payload!.inventory_number))];
+  const identities = [...new Set(parsedRows.filter((row) => row.payload && !duplicateSkips.has(row.rowIndex)).map((row) => row.payload!.inventory_number))];
   const existing = new Map<string, { id: number; latitude: number; longitude: number }>();
   for (let offset = 0; offset < identities.length; offset += 500) {
     const chunk = identities.slice(offset, offset + 500);
@@ -210,7 +135,6 @@ export async function buildImportPreview(
     );
     for (const row of rows) existing.set(row.inventory_number, { id: row.id, latitude: row.latitude, longitude: row.longitude });
   }
-  const summary = { toCreate: 0, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 };
   const previewId = crypto.randomUUID();
   const safePage = Math.max(1, Math.trunc(page));
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
@@ -220,10 +144,10 @@ export async function buildImportPreview(
     const { rows: batchRows } = await client.query<{ id: number }>(
       `INSERT INTO import_batches
          (filename, uploaded_by_admin_id, uploaded_by_username_snapshot, total_rows, status, update_existing,
-          confirmation_key, preview_expires_at, skipped_rows, failed_rows)
-       VALUES ($1, $2, $3, $4, 'preview', FALSE, $5, NOW() + INTERVAL '15 minutes', $6, $7)
+          confirmation_key, preview_expires_at)
+       VALUES ($1, $2, $3, $4, 'preview', FALSE, $5, NOW() + INTERVAL '15 minutes')
        RETURNING id`,
-      [safeFilename(filename), adminId, uploaderUsername, parsedRows.length, previewId, summary.skipped, summary.errors]
+      [safeFilename(filename), adminId, uploaderUsername, parsedRows.length, previewId]
     );
     const batchId = batchRows[0].id;
     const insertChunkSize = 500;
@@ -243,23 +167,23 @@ export async function buildImportPreview(
         let code: string | null = null;
         let reason: string | null = null;
         let existingIdValue: number | null = null;
-        if (duplicateSkips.has(row.rowIndex)) {
-          action = 'skip'; code = 'duplicate_in_same_import'; reason = `Duplicita riadku ${row.duplicateOf}`;
-          summary.skipped += 1;
-        } else if (row.errorCode || !row.payload || duplicateConflicts.has(row.rowIndex)) {
+        if (duplicateSkips.has(row.rowIndex) || row.skip) {
+          action = 'skip';
+          code = row.skip ? row.errorCode ?? 'skipped' : 'duplicate_in_same_import';
+          reason = row.skip ? row.message ?? null : `Duplicita riadku ${row.duplicateOf}`;
+        } else if (row.errorCode || !row.payload) {
           action = 'error'; code = row.errorCode ?? 'invalid_row'; reason = row.message ?? 'Neplatný riadok';
-          summary.errors += 1;
-        } else if (existingLamp && row.payload && existingLamp.latitude === row.payload.latitude && existingLamp.longitude === row.payload.longitude) {
+        } else if (existingLamp && samePosition(existingLamp, row.payload)) {
           action = 'unchanged'; existingIdValue = existingLamp.id;
           reason = 'Svetelný bod už existuje s rovnakými súradnicami';
-          summary.unchanged += 1;
         } else if (existingLamp) {
           action = 'update'; existingIdValue = existingLamp.id;
-          reason = 'Svetelný bod už existuje; súradnice sa prepíšu iba pri zapnutej aktualizácii';
-          summary.toUpdate += 1;
+          reason = `Poloha sa líši o ${describeDistance(existingLamp, row.payload)}; prepíše sa iba pri zapnutej aktualizácii`;
         } else {
           action = 'create';
-          summary.toCreate += 1;
+        }
+        if (row.warning && action !== 'skip' && action !== 'error') {
+          reason = action === 'create' ? row.warning : `${reason}. ${row.warning}`;
         }
         sourceRows.push(row.rowIndex);
         inventoryNumbers.push(row.inventoryNumber || null);

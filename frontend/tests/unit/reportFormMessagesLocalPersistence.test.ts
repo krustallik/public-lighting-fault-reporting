@@ -6,11 +6,11 @@ afterEach(() => {
 });
 
 describe('getReportFormMessages in local-persistence mode', () => {
-  it('returns the base copy unchanged when the submission mode is not local-persistence', () => {
+  it('keeps the local-test wording when the submission mode is not local-persistence', () => {
     vi.stubEnv('VITE_REPORT_SUBMISSION_MODE', 'disabled');
-    const base = getReportFormMessages('sk');
 
-    expect(getReportFormMessages('sk')).toBe(base);
+    expect(getReportFormMessages('sk').result.successTitle).toBe('LOCAL TEST / SIMULATED');
+    expect(getReportFormMessages('sk').form.submit).toBe('Odoslať na lokálny testovací endpoint');
   });
 
   it('uses the local-save Slovak copy for sk and keeps the rest of the base messages', () => {

@@ -15,6 +15,7 @@ const { api } = vi.hoisted(() => ({
     importPreview: vi.fn(), getImportPreviewRows: vi.fn(), importConfirm: vi.fn(),
     getImportStatus: vi.fn(), getImportRows: vi.fn(),
     getEmailVerificationSetting: vi.fn(), setEmailVerificationSetting: vi.fn(),
+    getAusemioForwardingSetting: vi.fn(async () => ({ enabled: false, allowed: false, target: '' })), setAusemioForwardingSetting: vi.fn(),
     getInventoryAuditLogs: vi.fn(),
     getActivityLogs: vi.fn(), getImportBatches: vi.fn(), getIntegrationLogs: vi.fn(), getFaultReportHistory: vi.fn(), getDashboardOverview: vi.fn(),
   },
@@ -164,14 +165,14 @@ describe('separated admin application', () => {
     renderAdmin('/panel-svietidla/street-lights/new');
     expect(await screen.findByRole('heading', { name: 'Nový svetelný bod' })).toBeTruthy();
     expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'Svetelné body' }).getAttribute('aria-current')).toBe('page');
-    await user.type(screen.getByLabelText('Inventárne číslo *'), 'P5-NEW-1');
+    await user.type(screen.getByLabelText('Číslo stožiara *'), 'P5-NEW-1');
     await user.clear(screen.getByLabelText('Zemepisná šírka *'));
     await user.type(screen.getByLabelText('Zemepisná šírka *'), '48.71');
     await user.clear(screen.getByLabelText('Zemepisná dĺžka *'));
     await user.type(screen.getByLabelText('Zemepisná dĺžka *'), '21.25');
     await user.click(screen.getByRole('button', { name: 'Uložiť' }));
 
-    expect(await screen.findByRole('heading', { name: 'Svetelný bod #31' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Svetelný bod P5-SYNTHETIC-31' })).toBeTruthy();
     expect(api.createStreetLight).toHaveBeenCalledWith(expect.objectContaining({
       inventoryNumber: 'P5-NEW-1', latitude: 48.71, longitude: 21.25,
     }));
@@ -193,7 +194,7 @@ describe('separated admin application', () => {
     await user.click(screen.getByRole('button', { name: 'Potvrdiť import' }));
     expect(await screen.findByText(/Dávka #81: dokončená/)).toBeTruthy();
     await user.click(screen.getByRole('link', { name: 'Otvoriť históriu importov' }));
-    expect(await screen.findByRole('heading', { name: 'Prevádzkové záznamy' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Záznamy' })).toBeTruthy();
     await waitFor(() => expect(api.getImportBatches).toHaveBeenCalled());
     expect(api.importPreview).toHaveBeenCalledWith(expect.any(File));
     expect(api.importConfirm).toHaveBeenCalledWith('synthetic-preview', false);
@@ -232,8 +233,8 @@ describe('separated admin application', () => {
     expect(api.getImportPreviewRows).toHaveBeenCalledTimes(2);
     expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Riadok'))?.getAttribute('aria-sort')).toBe('none');
     expect(screen.getAllByRole('columnheader').find((header) => header.textContent?.includes('Správa'))?.getAttribute('aria-sort')).toBe('ascending');
-    expect(screen.getByRole('button', { name: 'Zoradiť podľa Riadok' }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('button', { name: 'Zoradiť podľa Akcia' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Zoradiť podľa Riadok, vzostupne' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Zoradiť podľa Akcia, vzostupne' }).hasAttribute('disabled')).toBe(true);
 
     const response = (message: string) => ({
       previewId: 'synthetic-preview', filename: 'synthetic.csv', totalRows: 1,
@@ -284,7 +285,7 @@ describe('separated admin application', () => {
     settings.unmount();
 
     renderAdmin('/panel-svietidla/logs');
-    expect(await screen.findByRole('heading', { name: 'Prevádzkové záznamy' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Záznamy' })).toBeTruthy();
     await waitFor(() => expect(api.getActivityLogs).toHaveBeenCalled());
     expect(api.getInventoryAuditLogs).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: 'Integrácia' })).toBeNull();
@@ -320,7 +321,7 @@ describe('separated admin application', () => {
       </MemoryRouter>
     );
 
-    await screen.findByRole('heading', { name: 'Prevádzkové záznamy' });
+    await screen.findByRole('heading', { name: 'Záznamy' });
     await user.click(screen.getByRole('button', { name: 'Ďalšia strana' }));
     await waitFor(() => expect(api.getActivityLogs).toHaveBeenLastCalledWith({ page: 2, limit: 25 }));
     await waitFor(() => expect(currentUrl).toContain('activityPage=2'));
@@ -337,6 +338,17 @@ describe('separated admin application', () => {
     expect(currentUrl).toContain('inventoryPage=2');
   });
 
+  it('marks the overview in the navigation even without the last slash of its address', async () => {
+    renderAdmin('/panel-svietidla');
+    await waitFor(() => expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'Prehľad' }).getAttribute('aria-current')).toBe('page'));
+  });
+
+  it('answers an unknown admin address with a way back', async () => {
+    renderAdmin('/panel-svietidla/neexistuje');
+    expect(await screen.findByRole('heading', { name: 'Stránka neexistuje' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Späť na prehľad' }).getAttribute('href')).toBe('/panel-svietidla/');
+  });
+
   it('supports arrow, Home, and End keyboard navigation across log tabs', async () => {
     const user = userEvent.setup();
     renderAdmin('/panel-svietidla/logs');
@@ -348,7 +360,7 @@ describe('separated admin application', () => {
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Importy' }));
     await user.keyboard('{End}');
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Importy' }));
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Odoslané do AUSEMIO' }));
     await user.keyboard('{Home}');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Admin aktivity' }));
     expect(screen.getByRole('tab', { name: 'Admin aktivity' }).getAttribute('aria-selected')).toBe('true');
@@ -400,7 +412,9 @@ describe('separated admin application', () => {
       items: [{
         id: 'history-1', submitted_at: '2026-10-25T10:00:00.000Z', service_code: 2,
         fault_type_code: 'Q1',
-        light_point_id: 31, latitude: 48.7164, longitude: 21.2611,
+        light_point_id: 31, inventory_number: 'P5-SYNTHETIC-31', latitude: 48.7164, longitude: 21.2611,
+        // A server that leaked them must still not get them on the screen.
+        description: 'private user description', email: 'resident@example.test', phone: 'synthetic-phone',
         automatic_notes: ['2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.'],
       }],
       total: 1,
@@ -409,10 +423,10 @@ describe('separated admin application', () => {
 
     expect(await screen.findByRole('heading', { name: 'Hlásenia porúch' })).toBeTruthy();
     expect(await screen.findByText('2 predchádzajúcich hlásení na evidovanom svietidle #31 za posledné 3 dni.')).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: 'Čas (Europe/Bratislava)' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Čas' })).toBeTruthy();
     expect(screen.getByText('25. 10. 2026, 11:00:00')).toBeTruthy();
-    expect(screen.getByText('Svietidlo #31')).toBeTruthy();
-    expect(screen.queryByText(/private user description|resident@example\.test|synthetic-phone/i)).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'P5-SYNTHETIC-31' })).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/private user description|resident@example\.test|synthetic-phone/i);
     expect(api.getFaultReportHistory).toHaveBeenCalledWith({ limit: 25, page: 1 });
   });
 

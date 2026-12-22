@@ -18,10 +18,10 @@ export function assertProductionBuildConfig(
     throw new Error('The production admin application must use the root path on its separate origin.');
   }
   if (application === 'public') {
-    if (env.VITE_MAP_TILE_PROVIDER !== 'carto') {
-      throw new Error('The production public build requires the approved CARTO tile provider.');
+    if (env.VITE_MAP_TILE_PROVIDER !== 'carto' && env.VITE_MAP_TILE_PROVIDER !== 'osm') {
+      throw new Error('VITE_MAP_TILE_PROVIDER must be osm or carto in the production public build.');
     }
-    if (env.VITE_CARTO_TILES_APPROVED !== 'true' || !env.VITE_CARTO_PUBLIC_KEY?.trim()) {
+    if (env.VITE_MAP_TILE_PROVIDER === 'carto' && (env.VITE_CARTO_TILES_APPROVED !== 'true' || !env.VITE_CARTO_PUBLIC_KEY?.trim())) {
       throw new Error('The production public build requires approved CARTO configuration and a client key.');
     }
   } else if (

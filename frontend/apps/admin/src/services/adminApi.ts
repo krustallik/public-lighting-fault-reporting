@@ -1,4 +1,5 @@
 import type {
+  ImportColumnMapping,
   PaginatedAdminActivityLogs,
   PaginatedInventoryAuditLogs,
   ImportBatchHistoryPage,
@@ -7,6 +8,7 @@ import type {
   ImportPreview,
   ImportBatchRowPage,
   IntegrationLog,
+  AusemioForwardingSetting,
   EmailVerificationSetting,
   PaginatedStreetLights,
   StreetLightsListParams,
@@ -16,6 +18,7 @@ import type {
 import type { AdminStreetLightRow } from '@admin/types/admin';
 import type { ApiResponse } from '@admin/types/apiResponse';
 import { adminPath } from '@admin/config/adminRoutes';
+import { connectionErrorMessage, refusedRequestMessage, SESSION_EXPIRED, UNREADABLE_ANSWER } from '@admin/services/requestErrors';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -50,23 +53,32 @@ function buildQuery(params: Record<string, string | number | undefined>): string
   return qs ? `?${qs}` : '';
 }
 
+/** `fetch` rejects with an English browser text when there is no answer; an abort is passed on as it is. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (cause) {
+    if (init.signal?.aborted) throw cause;
+    throw new AdminApiError(connectionErrorMessage(), 0);
+  }
+}
+
 async function exportRequest(url: string, retried = false): Promise<Response> {
-  const response = await fetch(url, { credentials: 'include' });
+  const response = await send(url, { credentials: 'include' });
   if (response.status === 401 && !retried) {
     if (await tryRefresh()) return exportRequest(url, true);
     if (typeof window !== 'undefined') window.location.assign(adminPath('login'));
-    throw new Error('Relácia vypršala');
+    throw new AdminApiError(SESSION_EXPIRED, 401);
   }
   if (!response.ok) {
-    let message = `Požiadavka zlyhala (${response.status})`;
+    let message: string | undefined;
     try {
-      const body = await response.json() as { message?: unknown; error?: { message?: unknown } };
+      const body = await response.json() as { message?: unknown };
       if (typeof body.message === 'string') message = body.message;
-      else if (typeof body.error?.message === 'string') message = body.error.message;
     } catch {
-      // Preserve a useful status fallback when the server did not return JSON.
+      // Not JSON: the status alone decides what to say.
     }
-    throw new Error(message);
+    throw new AdminApiError(refusedRequestMessage(response.status, message), response.status);
   }
   return response;
 }
@@ -97,10 +109,24 @@ async function downloadExport(url: string, format: 'csv' | 'json' | 'geojson'): 
   }
 }
 
+/** A refused request, with the machine code and details some endpoints add. */
+export class AdminApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly details?: unknown) {
+    super(message);
+    this.name = 'AdminApiError';
+  }
+}
+
 async function parseJson<T>(response: Response): Promise<T> {
-  const body = (await response.json()) as ApiResponse<T> & { message?: string };
+  let body: ApiResponse<T> & { message?: string; code?: string; details?: unknown };
+  try {
+    body = await response.json();
+  } catch {
+    // A proxy in front of the API answers in HTML.
+    throw new AdminApiError(response.ok ? UNREADABLE_ANSWER : refusedRequestMessage(response.status), response.status);
+  }
   if (!response.ok) {
-    throw new Error(body.message || `Požiadavka zlyhala (${response.status})`);
+    throw new AdminApiError(refusedRequestMessage(response.status, body.message), response.status, body.code, body.details);
   }
   if ('success' in body && body.success && 'data' in body) {
     return body.data as T;
@@ -115,7 +141,7 @@ async function adminRequest<T>(
   silent = false
 ): Promise<T> {
   const isFormData = options.body instanceof FormData;
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await send(`${API_BASE}${path}`, {
     ...options,
     credentials: 'include',
     headers: {
@@ -135,7 +161,7 @@ async function adminRequest<T>(
     if (!silent && typeof window !== 'undefined') {
       window.location.assign(adminPath('login'));
     }
-    throw new Error('Relácia vypršala');
+    throw new AdminApiError(SESSION_EXPIRED, 401);
   }
 
   return parseJson<T>(response);
@@ -167,6 +193,7 @@ export const adminApi = {
         sortBy: params.sortBy,
         sortOrder: params.sortOrder,
         period: params.period,
+        reportedOnly: params.reportedOnly ? 'true' : undefined,
       })}`,
       { signal: params.signal }
     ),
@@ -202,10 +229,11 @@ export const adminApi = {
       method: 'DELETE',
     }),
 
-  importPreview: (file: File) => {
+  importPreview: (file: File, columns?: ImportColumnMapping) => {
     const formData = new FormData();
     formData.append('file', file);
-    return adminRequest<ImportPreview>('/admin/street-lights/import/preview', {
+    const choice = columns && `${columns.number},${columns.latitude},${columns.longitude}`;
+    return adminRequest<ImportPreview>(`/admin/street-lights/import/preview${buildQuery({ columns: choice })}`, {
       method: 'POST',
       body: formData,
     });
@@ -246,6 +274,15 @@ export const adminApi = {
     adminRequest<EmailVerificationSetting>('/admin/settings/email-verification', {
       method: 'PUT',
       body: JSON.stringify({ enabled }),
+    }),
+
+  getAusemioForwardingSetting: () =>
+    adminRequest<AusemioForwardingSetting>('/admin/settings/ausemio-forwarding'),
+
+  setAusemioForwardingSetting: (enabled: boolean, confirmation?: string) =>
+    adminRequest<AusemioForwardingSetting>('/admin/settings/ausemio-forwarding', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled, ...(confirmation === undefined ? {} : { confirmation }) }),
     }),
 
   getActivityLogs: (params: { page?: number; limit?: number } = {}) =>

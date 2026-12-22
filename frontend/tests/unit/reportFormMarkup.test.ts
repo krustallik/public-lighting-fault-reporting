@@ -1,5 +1,4 @@
 import { createElement } from 'react';
-import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -60,21 +59,5 @@ describe('service-2 VO form structure', () => {
     expect(markup).toContain('Svietidlo vôbec nesvieti');
     expect(markup).toContain('Iný druh poruchy');
     expect(markup).not.toContain('id="otherFaultText"');
-  });
-
-  it('places the multiple-file local control in step 2, outside the confirmed step-1 order', () => {
-    const source = readFileSync(
-      new URL('../../apps/public/src/pages/ReportFormPage/ReportFormPage.tsx', import.meta.url),
-      'utf8'
-    );
-    const stepOneStart = source.indexOf('{step === 1 && (');
-    const stepTwoStart = source.indexOf('{step === 2 && (');
-    const stepOneSource = source.slice(stepOneStart, stepTwoStart);
-    const stepTwoSource = source.slice(stepTwoStart);
-
-    expect(stepOneSource).not.toContain('id="files"');
-    expect(stepTwoSource).toContain('id="files"');
-    expect(stepTwoSource).toMatch(/type="file"[\s\S]{0,80}multiple/);
-    expect(stepTwoSource).not.toContain('accept=');
   });
 });

@@ -9,12 +9,15 @@ const publicBuild = {
 };
 
 describe('production frontend build configuration', () => {
-  it('requires approved CARTO configuration for the public application', () => {
+  it('accepts OpenStreetMap, or CARTO with its key, for the public application', () => {
+    expect(() => assertProductionBuildConfig('public', { VITE_API_URL: '/api', VITE_MAP_TILE_PROVIDER: 'osm' })).not.toThrow();
     expect(() => assertProductionBuildConfig('public', publicBuild)).not.toThrow();
     expect(() => assertProductionBuildConfig('public', { ...publicBuild, VITE_CARTO_TILES_APPROVED: 'false' }))
       .toThrow(/CARTO configuration/);
-    expect(() => assertProductionBuildConfig('public', { ...publicBuild, VITE_MAP_TILE_PROVIDER: 'dev-osm' }))
-      .toThrow(/CARTO tile provider/);
+    expect(() => assertProductionBuildConfig('public', { ...publicBuild, VITE_MAP_TILE_PROVIDER: 'disabled' }))
+      .toThrow(/osm or carto/);
+    expect(() => assertProductionBuildConfig('public', { ...publicBuild, VITE_CARTO_PUBLIC_KEY: ' ' }))
+      .toThrow(/CARTO configuration/);
   });
 
   it('requires same-origin API and root deployment for admin', () => {

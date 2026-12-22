@@ -4,7 +4,7 @@ import { importActionLabel, importOutcomeLabel, importStatusLabel } from '@admin
 describe('import labels', () => {
   it.each([
     ['create', 'Nový bod'], ['update', 'Aktualizácia'], ['unchanged', 'Nezmenený'],
-    ['skip', 'Duplicita v súbore'], ['error', 'Chyba'],
+    ['skip', 'Preskočený'], ['error', 'Chyba'],
   ])('translates the preview action %s', (action, label) => expect(importActionLabel(action)).toBe(label));
 
   it.each([

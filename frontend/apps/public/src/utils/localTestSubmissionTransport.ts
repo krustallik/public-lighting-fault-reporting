@@ -49,7 +49,6 @@ export function resolveLocalTestSubmitUrl(apiBase: string, runtime: LocalTestRun
   if (hostedLocalPersistence) {
     if (
       url.protocol !== 'https:' ||
-      url.origin !== 'https://mapa-svietidiel.sk' ||
       url.pathname.replace(/\/+$/, '') !== '/api' ||
       !samePageOrigin ||
       url.username !== '' ||
@@ -57,7 +56,7 @@ export function resolveLocalTestSubmitUrl(apiBase: string, runtime: LocalTestRun
       url.search !== '' ||
       url.hash !== ''
     ) {
-      throw new LocalTestTransportConfigurationError('Hosted local submission requires the approved same-origin HTTPS site.');
+      throw new LocalTestTransportConfigurationError('Hosted local submission requires the same HTTPS site the page came from.');
     }
     const apiPath = url.pathname.replace(/\/+$/, '');
     return `${url.origin}${apiPath}/reports/local-submit`;

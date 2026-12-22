@@ -11,7 +11,7 @@ import {
   createPostgresIntegrationLogSink,
   type AusemioSubmitter,
 } from './integrations/ausemio/ausemioSubmitter.js';
-import { mountLocalTestSubmitRoutes } from './routes/ausemioTest.routes.js';
+import { mountLocalTestSubmitRoutes, type ReportForwarding } from './routes/ausemioTest.routes.js';
 import { createProxyTrustPredicate, parseTrustedProxyCidrs } from './security/clientAddress.js';
 import { kosiceServiceAreaClassifier } from './domain/serviceArea.js';
 import { createAdminCsrfGuard, createHostBoundary } from './middleware/productionRequestBoundary.js';
@@ -38,8 +38,10 @@ export interface AppOptions {
   faultHistoryStore?: FaultHistoryStore;
   /** Test seam for the DB-backed runtime settings (the email-verification switch). */
   appSettings?: AppSettingsService;
-  /** Test seam. Production builds it from REPORT_SUBMISSION_MODE (`ausemio-dry-run` / `ausemio-live`). */
+  /** Test seam for the dry-run log. Production builds it from REPORT_SUBMISSION_MODE=ausemio-dry-run. */
   ausemioSubmitter?: AusemioSubmitter;
+  /** Test seam for the real send that the admin switch turns on. */
+  ausemioLiveSubmitter?: AusemioSubmitter;
 }
 
 /** Build the active API surface without starting database or background services. */
@@ -97,16 +99,35 @@ export function createApp(
   );
   app.use('/api/light-points', publicHost, lightPointsRoutes);
   const mode = runtimeConfig.reportSubmissionMode;
-  const ausemioSubmitter = options.ausemioSubmitter ?? (mode === 'ausemio-dry-run' || mode === 'ausemio-live'
+  const ausemioSubmitter = options.ausemioSubmitter ?? (mode === 'ausemio-dry-run'
     ? createAusemioSubmitter(mode, runtimeConfig.ausemioSubmit, fetch, createPostgresIntegrationLogSink(pool))
     : undefined);
-  mountLocalTestSubmitRoutes(app, env, emailVerificationService, faultHistoryStore, isEmailVerificationEnabled, ausemioSubmitter);
+  const forwardingAllowed = runtimeConfig.ausemioSubmit.liveConfirm !== '' && mode !== 'disabled';
+  const forwarding: ReportForwarding | undefined = forwardingAllowed ? {
+    isEnabled: () => appSettings.getAusemioForwardingEnabled(),
+    submitter: options.ausemioLiveSubmitter
+      ?? createAusemioSubmitter('ausemio-live', runtimeConfig.ausemioSubmit, fetch, createPostgresIntegrationLogSink(pool)),
+  } : undefined;
+  const submitMounted = mountLocalTestSubmitRoutes(
+    app, env, emailVerificationService, faultHistoryStore, isEmailVerificationEnabled, ausemioSubmitter, forwarding
+  ) !== undefined;
+  // The public form asks this to word its notice and consent correctly.
+  app.get('/api/reports/submission/status', publicHost, async (_request, response, next) => {
+    try {
+      response.json({ forwarding: submitMounted && forwarding !== undefined && await forwarding.isEnabled() });
+    } catch (error) {
+      next(error);
+    }
+  });
   app.use(
     '/api/admin/settings',
     adminHost,
     createAdminCsrfGuard(runtimeConfig),
     requireAdmin,
-    createAdminSettingsRouter(appSettings, emailVerificationAvailable)
+    createAdminSettingsRouter(appSettings, emailVerificationAvailable, {
+      allowed: forwardingAllowed,
+      target: runtimeConfig.ausemioSubmit.url,
+    })
   );
   app.use('/api/admin', adminHost, createAdminCsrfGuard(runtimeConfig), adminRoutes);
 

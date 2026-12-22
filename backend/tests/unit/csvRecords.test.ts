@@ -30,7 +30,7 @@ describe('parseCsvRecords', () => {
   });
 
   it('rejects text after a closing quote and an unclosed quoted field', () => {
-    expect(() => parseCsvRecords('"a"b,c\n')).toThrow('Malformed quoted CSV field');
-    expect(() => parseCsvRecords('"a,b\n')).toThrow('Unclosed quoted CSV field');
+    expect(() => parseCsvRecords('"a"b,c\n')).toThrow('Chybné úvodzovky v CSV (riadok 1)');
+    expect(() => parseCsvRecords('"a,b\n')).toThrow('Neukončené úvodzovky v CSV (riadok 1)');
   });
 });

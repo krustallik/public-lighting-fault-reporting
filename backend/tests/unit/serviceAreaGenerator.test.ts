@@ -24,13 +24,13 @@ describe('Košice boundary generator input validation', () => {
   });
 
   it.each([
-    ['no rings', []],
-    ['a ring with too few positions', [[[0, 0, 0], [1, 0, 0], [0, 0, 0]]]],
-    ['an open ring', [[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]]],
-    ['a zero-area ring', [[[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 0, 0]]]],
-  ])('rejects source polygons with %s', (_label, rings) => {
+    ['no rings', [], 'Source polygon has no rings'],
+    ['a ring with too few positions', [[[0, 0, 0], [1, 0, 0], [0, 0, 0]]], 'Source ring has too few positions'],
+    ['an open ring', [[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]], 'Source ring is not closed'],
+    ['a zero-area ring', [[[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 0, 0]]], 'Source ring has zero area'],
+  ])('rejects source polygons with %s', (_label, rings, reason) => {
     expect(() => validateRings({ type: 'MultiPolygon', coordinates: [rings] } as Parameters<typeof validateRings>[0]))
-      .toThrow();
+      .toThrow(reason);
   });
 
   it.skipIf(!hasPinnedGeoToolchain)('checks the committed offline boundary artifacts without rewriting them', () => {

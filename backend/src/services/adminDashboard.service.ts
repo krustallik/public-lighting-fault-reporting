@@ -4,6 +4,7 @@ export interface AdminDashboardRecentReport {
   id: string;
   submitted_at: string;
   light_point_id: number | null;
+  inventory_number: string | null;
   latitude: number | null;
   longitude: number | null;
   fault_type_code: string | null;
@@ -28,11 +29,12 @@ export async function getAdminDashboardOverview() {
        LEFT JOIN fault_report_history history ON history.submitted_at <= bounds.now`
     ),
     pool.query<AdminDashboardRecentReport>(
-      `SELECT id::text, submitted_at, light_point_id,
-              ST_Y(target_geom)::float8 AS latitude, ST_X(target_geom)::float8 AS longitude,
-              fault_type_code, automatic_notes
-         FROM fault_report_history
-        ORDER BY submitted_at DESC, id DESC
+      `SELECT history.id::text, history.submitted_at, history.light_point_id, lamp.inventory_number,
+              ST_Y(history.target_geom)::float8 AS latitude, ST_X(history.target_geom)::float8 AS longitude,
+              history.fault_type_code, history.automatic_notes
+         FROM fault_report_history history
+         LEFT JOIN light_points lamp ON lamp.id = history.light_point_id
+        ORDER BY history.submitted_at DESC, history.id DESC
         LIMIT 8`
     ),
   ]);

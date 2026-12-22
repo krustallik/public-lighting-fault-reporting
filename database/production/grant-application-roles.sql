@@ -114,7 +114,8 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE ON TABLE public.app_settings TO lighting_runtime;
   END IF;
   IF to_regclass('public.integration_logs') IS NOT NULL THEN
-    GRANT SELECT ON TABLE public.integration_logs TO lighting_runtime;
+    GRANT SELECT, INSERT ON TABLE public.integration_logs TO lighting_runtime;
+    GRANT USAGE, SELECT ON SEQUENCE public.integration_logs_id_seq TO lighting_runtime;
   END IF;
   IF to_regclass('public.import_batches') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.import_batches TO lighting_runtime;

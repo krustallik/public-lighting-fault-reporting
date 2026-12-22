@@ -31,7 +31,7 @@
 }
 
 /* Only raster imagery is filtered; marker, control, popup and attribution DOM stays untouched. */
-.wrapper[data-theme='dark'][data-tile-provider='dev-osm'] .map :global(.leaflet-tile) {
+.wrapper[data-theme='dark'][data-tile-provider='osm'] .map :global(.leaflet-tile) {
   filter: brightness(0.68) saturate(0.6) invert(0.86) hue-rotate(180deg);
 }
 

@@ -40,6 +40,7 @@ export function AdminStreetLightsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => setSearch(querySearch), [querySearch]);
   useEffect(() => {
@@ -66,7 +67,7 @@ export function AdminStreetLightsPage() {
       setError(err instanceof Error ? err.message : 'Načítanie zlyhalo');
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [page, querySearch, sortBy, sortOrder]);
+  }, [page, querySearch, sortBy, sortOrder, reloadVersion]);
 
   const handleSort = (column: string, order: SortOrder) => updateAdminQuery(setParams, { sortBy: column, sortOrder: order, page: null });
   const resetFilters = () => {
@@ -78,7 +79,7 @@ export function AdminStreetLightsPage() {
     <section className={`${styles.page} ${styles.widePage}`}>
       <header className={styles.header}>
         <div>
-          <h1 className={styles.heading}>Svetelné body ({total.toLocaleString('sk-SK')})</h1>
+          <h1 className={styles.heading}>Svetelné body{!error && (rows.length > 0 || !loading) && ` (${total.toLocaleString('sk-SK')})`}</h1>
           <p className={styles.muted}>Svetelný bod tvorí číslo stožiara a súradnice. Hlásenia porúch sú na stránke Hlásenia porúch.</p>
         </div>
         <Link to={adminPath('street-lights/new')} className={styles.button}>Nový svetelný bod</Link>
@@ -107,7 +108,10 @@ export function AdminStreetLightsPage() {
       </div>
 
       <p className={styles.statusLine} role="status">{loading ? 'Načítavam svetelné body…' : ''}</p>
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && <>
+        <p className={styles.error} role="alert">{error}</p>
+        <button type="button" className={styles.buttonSecondary} onClick={() => setReloadVersion((version) => version + 1)}>Skúsiť znova</button>
+      </>}
       {!error && <>
         <div className={`${styles.tableWrap} ${loading ? styles.busy : ''}`} aria-busy={loading}>
           <table className={`${styles.table} ${styles.stackTable}`}>

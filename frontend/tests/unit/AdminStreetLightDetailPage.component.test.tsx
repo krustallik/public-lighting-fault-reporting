@@ -44,7 +44,7 @@ describe('AdminStreetLightDetailPage', () => {
   it('shows the loaded lamp number and coordinates', async () => {
     renderDetail();
 
-    expect(await screen.findByRole('heading', { name: 'Svetelný bod #19' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Svetelný bod SYN-LP-19' })).toBeTruthy();
     expect(screen.getByText('SYN-LP-19')).toBeTruthy();
     expect(screen.getByText('48.7164, 21.2611')).toBeTruthy();
     expect(api.getStreetLight).toHaveBeenCalledWith(19);
@@ -71,7 +71,7 @@ describe('AdminStreetLightDetailPage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Zmazať' }));
 
-    expect(window.confirm).toHaveBeenCalledWith('Naozaj zmazať tento svetelný bod?');
+    expect(window.confirm).toHaveBeenCalledWith('Naozaj zmazať svetelný bod SYN-LP-19? Túto zmenu nemožno vrátiť.');
     expect(api.deleteStreetLight).not.toHaveBeenCalled();
   });
 

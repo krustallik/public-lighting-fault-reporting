@@ -5,11 +5,6 @@ import { parseTrustedProxyCidrs } from '../security/clientAddress.js';
 
 loadRuntimeDotenv(process.env, () => dotenv.config());
 
-export const PRODUCTION_PUBLIC_ORIGIN =
-  'https://mapa-svietidiel.sk';
-export const PRODUCTION_ADMIN_ORIGIN =
-  'https://panel.mapa-svietidiel.sk';
-
 const DEFAULT_JWT_SECRET = 'dev-only-change-in-production';
 
 export interface RuntimeConfig {
@@ -22,19 +17,18 @@ export interface RuntimeConfig {
   trustProxyCidrs: string[];
   jwtSecret: string;
   db: { host: string; port: number; database: string; user: string; password: string };
-  aussemio: { baseUrl: string; apiKey: string; testMode: boolean; locale: string };
   emailVerification: {
     enabled: boolean;
     resendApiKey: string;
     resendFromEmail: string;
   };
   reportSubmissionMode: ReportSubmissionMode;
-  /** Target of the guarded AUSEMIO submitter. `liveConfirm` is only ever non-empty when explicitly set. */
+  /** Target of the AUSEMIO submitter. A non-empty `liveConfirm` permits the admin switch to send for real. */
   ausemioSubmit: { url: string; liveConfirm: string };
 }
 
-export type ReportSubmissionMode = 'disabled' | 'local-persistence' | 'ausemio-dry-run' | 'ausemio-live';
-const REPORT_SUBMISSION_MODES: readonly ReportSubmissionMode[] = ['disabled', 'local-persistence', 'ausemio-dry-run', 'ausemio-live'];
+export type ReportSubmissionMode = 'disabled' | 'local-persistence' | 'ausemio-dry-run';
+const REPORT_SUBMISSION_MODES: readonly ReportSubmissionMode[] = ['disabled', 'local-persistence', 'ausemio-dry-run'];
 export const DEFAULT_AUSEMIO_SUBMIT_URL = 'https://kosice.ausem.io/public_issues';
 const AUSEMIO_LIVE_CONFIRMATION = 'SEND_REAL_REPORTS';
 
@@ -71,12 +65,15 @@ function required(env: Record<string, string | undefined>, name: string): string
   return value;
 }
 
-function assertExactHttpsOrigin(value: string, expected: string, name: string): void {
+/** The address one of the two sites is served on, e.g. https://mapa.example.sk. */
+function httpsOrigin(env: Record<string, string | undefined>, name: string): string {
+  const value = required(env, name);
   let parsed: URL;
   try { parsed = new URL(value); } catch { throw new Error(`${name} is invalid.`); }
-  if (parsed.origin !== expected || parsed.href !== `${expected}/`) {
-    throw new Error(`${name} must be exactly ${expected}.`);
+  if (parsed.protocol !== 'https:' || parsed.href !== `${parsed.origin}/`) {
+    throw new Error(`${name} must be a bare https:// address without a path.`);
   }
+  return parsed.origin;
 }
 
 function assertJwtSecret(value: string): void {
@@ -110,16 +107,14 @@ function assertProductionEnvironment(
   }
 ): void {
   if (env.NODE_ENV !== 'production') throw new Error('NODE_ENV must be exactly production.');
-  assertExactHttpsOrigin(required(env, 'PUBLIC_ORIGIN'), PRODUCTION_PUBLIC_ORIGIN, 'PUBLIC_ORIGIN');
-  assertExactHttpsOrigin(required(env, 'ADMIN_ORIGIN'), PRODUCTION_ADMIN_ORIGIN, 'ADMIN_ORIGIN');
+  if (httpsOrigin(env, 'PUBLIC_ORIGIN') === httpsOrigin(env, 'ADMIN_ORIGIN')) {
+    throw new Error('PUBLIC_ORIGIN and ADMIN_ORIGIN must be two different addresses.');
+  }
   if (env.CORS_ORIGIN !== undefined) throw new Error('CORS_ORIGIN must be absent for same-origin production APIs.');
 
   const proxyCidrs = parseTrustedProxyCidrs(values.trustProxyCidrs);
   if (proxyCidrs.length !== 1 || proxyCidrs[0].family !== 4 || proxyCidrs[0].prefix !== 32) {
     throw new Error('TRUST_PROXY_CIDRS must contain exactly one IPv4 /32 proxy address.');
-  }
-  if (proxyCidrs[0].normalized !== '172.30.0.2') {
-    throw new Error('TRUST_PROXY_CIDRS must identify the exact private Nginx proxy at 172.30.0.2.');
   }
 
   const dbHost = required(env, 'DB_HOST').toLowerCase();
@@ -220,17 +215,14 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
     throw new Error('AUSEMIO_SUBMIT_URL must be an https URL.');
   }
   const liveConfirm = env.AUSEMIO_LIVE_CONFIRM ?? '';
-  if (reportSubmissionMode === 'ausemio-live' && liveConfirm !== AUSEMIO_LIVE_CONFIRMATION) {
-    throw new Error(`REPORT_SUBMISSION_MODE=ausemio-live requires AUSEMIO_LIVE_CONFIRM=${AUSEMIO_LIVE_CONFIRMATION}.`);
-  }
 
   const config: RuntimeConfig = {
     port: integer(env, 'PORT', 5000),
     nodeEnv,
     localUatSecureCookies: env.LOCAL_UAT_SECURE_COOKIES === 'true',
     corsOrigin: production ? '' : env.CORS_ORIGIN || 'http://localhost:5173',
-    publicOrigin: production ? PRODUCTION_PUBLIC_ORIGIN : env.PUBLIC_ORIGIN,
-    adminOrigin: production ? PRODUCTION_ADMIN_ORIGIN : env.ADMIN_ORIGIN,
+    publicOrigin: production ? httpsOrigin(env, 'PUBLIC_ORIGIN') : env.PUBLIC_ORIGIN,
+    adminOrigin: production ? httpsOrigin(env, 'ADMIN_ORIGIN') : env.ADMIN_ORIGIN,
     trustProxyCidrs: trustProxyCidrs.split(',').map((value) => value.trim()).filter(Boolean),
     jwtSecret,
     db: {
@@ -240,19 +232,14 @@ export function createRuntimeConfig(env: Record<string, string | undefined>): Ru
       user: production ? required(env, 'DB_USER') : env.DB_USER || 'postgres',
       password: dbPassword,
     },
-    aussemio: {
-      baseUrl: env.AUSEMIO_BASE_URL || 'https://kosice.ausemio.io/public_issues',
-      apiKey: production ? '' : env.AUSEMIO_API_KEY || '',
-      testMode: env.AUSEMIO_TEST_MODE !== 'false',
-      locale: env.AUSEMIO_LOCALE || 'sk',
-    },
     emailVerification: {
       enabled: emailVerificationEnabled,
       resendApiKey,
       resendFromEmail,
     },
     reportSubmissionMode,
-    ausemioSubmit: { url: submitUrl, liveConfirm: reportSubmissionMode === 'ausemio-live' ? liveConfirm : '' },
+    // Real sending is switched in the admin; this only says whether the server permits it at all.
+    ausemioSubmit: { url: submitUrl, liveConfirm: liveConfirm === AUSEMIO_LIVE_CONFIRMATION ? liveConfirm : '' },
   };
   return config;
 }

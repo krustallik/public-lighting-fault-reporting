@@ -6,6 +6,7 @@ frontend/playwright-report/
 frontend/test-results/
 .env
 /.env.production*
+!/.env.production.example
 /secrets/
 /.local-uat/
 *.log

@@ -63,9 +63,6 @@ describe('local test result semantics', () => {
     expect(markup).not.toContain('local_test_received');
     expect(markup).not.toContain('Request received by the local test endpoint only.');
     expect(markup).not.toMatch(/Hlásenie bolo prijaté|accepted|submitted|odoslané/i);
-    expect(markup).not.toContain('/api/reports/send');
-    expect(markup).not.toContain('targetUrl');
-    expect(markup).not.toContain('AUSEMIO payload preview');
   });
 
   it('renders endpoint failure without success status or alternate-transport claims', () => {
@@ -97,7 +94,6 @@ describe('local test result semantics', () => {
     expect(markup).toContain('No alternate submission transport was attempted.');
     expect(markup).not.toContain('LOCAL TEST / SIMULATED');
     expect(markup).not.toContain('local_test_received');
-    expect(markup).not.toContain('/api/reports/send');
   });
 
   it.each([

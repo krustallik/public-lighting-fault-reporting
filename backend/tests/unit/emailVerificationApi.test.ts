@@ -164,6 +164,8 @@ function memorySettings(enabled: boolean): AppSettingsService {
   return {
     getEmailVerificationEnabled: async () => current,
     setEmailVerificationEnabled: async (next) => { current = next; },
+    getAusemioForwardingEnabled: async () => false,
+    setAusemioForwardingEnabled: async () => {},
   };
 }
 

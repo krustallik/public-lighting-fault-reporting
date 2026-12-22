@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const dependencies = vi.hoisted(() => ({
   listStreetLights: vi.fn(), getStreetLightDetail: vi.fn(), createLightPoint: vi.fn(), updateLightPoint: vi.fn(),
   deleteLightPoint: vi.fn(), buildImportPreview: vi.fn(), confirmImport: vi.fn(), getImportBatch: vi.fn(),
-  getImportPreviewPage: vi.fn(), listImportBatchRows: vi.fn(), parseImportBuffer: vi.fn(), streamStreetLightsExport: vi.fn(),
+  getImportPreviewPage: vi.fn(), listImportBatchRows: vi.fn(), readImportSource: vi.fn(), streamStreetLightsExport: vi.fn(),
 }));
 
 vi.mock('../../src/services/adminStreetLights.service.js', () => ({
@@ -19,8 +19,8 @@ vi.mock('../../src/services/streetLightsImport.service.js', () => ({
   getImportBatch: dependencies.getImportBatch,
   getImportPreviewPage: dependencies.getImportPreviewPage,
   listImportBatchRows: dependencies.listImportBatchRows,
-  parseImportBuffer: dependencies.parseImportBuffer,
 }));
+vi.mock('../../src/services/importSource/readImportSource.js', () => ({ readImportSource: dependencies.readImportSource }));
 vi.mock('../../src/services/streetLightsExport.service.js', () => ({ streamStreetLightsExport: dependencies.streamStreetLightsExport }));
 
 import * as controller from '../../src/controllers/adminStreetLights.controller.js';
@@ -33,7 +33,7 @@ function middleware() { return vi.fn(); }
 
 beforeEach(() => {
   Object.values(dependencies).forEach((dependency) => dependency.mockReset());
-  dependencies.parseImportBuffer.mockReturnValue([{ inventory_number: 'INV-1' }]);
+  dependencies.readImportSource.mockReturnValue({ rows: [{ inventory_number: 'INV-1' }], detected: { format: 'json' } });
 });
 
 describe('admin street-light HTTP controller contracts', () => {
@@ -42,16 +42,16 @@ describe('admin street-light HTTP controller contracts', () => {
     const defaultResponse = response();
     await controller.list({ query: {} } as never, defaultResponse as never, middleware());
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc', period: undefined,
+      page: 1, limit: 20, search: '', sortBy: undefined, sortOrder: 'asc', period: undefined, reportedOnly: false,
     });
     expect(defaultResponse.json).toHaveBeenCalledWith({ success: true, data: { items: [] } });
 
     const next = middleware();
     const failure = new Error('inventory query failed');
     dependencies.listStreetLights.mockRejectedValueOnce(failure);
-    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d' } } as never, response() as never, next);
+    await controller.list({ query: { page: '2', limit: '5', search: 'LED', district: 'North', status: 'active', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d', reportedOnly: 'true' } } as never, response() as never, next);
     expect(dependencies.listStreetLights).toHaveBeenLastCalledWith({
-      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d',
+      page: 2, limit: 5, search: 'LED', sortBy: 'inventory_number', sortOrder: 'desc', period: '7d', reportedOnly: true,
     });
     expect(next).toHaveBeenCalledWith(failure);
   });
@@ -91,21 +91,22 @@ describe('admin street-light HTTP controller contracts', () => {
     await controller.importPreview({ body: {}, query: {} } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Vyberte súbor na import' }));
 
-    dependencies.parseImportBuffer.mockReturnValueOnce([]);
     await controller.importPreview({
-      file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'empty.json' },
-      query: {}, admin: { id: 2, username: 'operator' },
+      file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'x.csv' },
+      query: { columns: '1,x,3' }, admin: { id: 2, username: 'operator' },
     } as never, response() as never, next);
-    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Súbor neobsahuje žiadne riadky' }));
+    expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatný výber stĺpcov' }));
 
     dependencies.buildImportPreview.mockResolvedValue({ previewId: 'preview-1' });
     const uploadResponse = response();
     await controller.importPreview({
       file: { buffer: Buffer.from('[]'), mimetype: 'application/json', originalname: 'valid.json' },
-      query: { page: '2', limit: '10' }, admin: { id: 2, username: 'operator' },
+      query: { page: '2', limit: '10', columns: '0,2,1' }, admin: { id: 2, username: 'operator' },
     } as never, uploadResponse as never, next);
+    expect(dependencies.readImportSource).toHaveBeenLastCalledWith(
+      expect.any(Buffer), 'valid.json', { number: 0, latitude: 2, longitude: 1 }, 'application/json');
     expect(dependencies.buildImportPreview).toHaveBeenCalledWith(2, 'valid.json', [{ inventory_number: 'INV-1' }], 'operator', 2, 10);
-    expect(uploadResponse.json).toHaveBeenCalledWith({ success: true, data: { previewId: 'preview-1' } });
+    expect(uploadResponse.json).toHaveBeenCalledWith({ success: true, data: { previewId: 'preview-1', detected: { format: 'json' } } });
 
     await controller.getImportPreviewRows({ params: { previewId: 'preview-1' }, query: { page: '1.5' }, admin: { id: 2 } } as never, response() as never, next);
     expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ status: 400, message: 'Neplatné stránkovanie náhľadu' }));

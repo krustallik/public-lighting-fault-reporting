@@ -16,7 +16,18 @@ describe('AdminPagination', () => {
     expect(screen.getByRole('button', { name: '6' })).toBeTruthy();
     expect(screen.getByText('Strana 5 z 11 · 255 záznamov')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Posledná strana' }));
-    expect(onPageChange).toHaveBeenCalledWith(11);
+    await user.click(screen.getByRole('button', { name: 'Prvá strana' }));
+    await user.click(screen.getByRole('button', { name: 'Predchádzajúca strana' }));
+    await user.click(screen.getByRole('button', { name: 'Ďalšia strana' }));
+    await user.click(screen.getByRole('button', { name: '4' }));
+    expect(onPageChange.mock.calls).toEqual([[11], [1], [4], [6], [4]]);
+  });
+
+  it.each([[1, ['1', '2']], [2, ['1', '2', '3']], [3, ['2', '3']], [9, ['2', '3']]])('offers only pages that exist around page %i of 3', (page, offered) => {
+    render(<AdminPagination page={page} totalPages={3} totalRecords={30} onPageChange={vi.fn()} />);
+    const numbers = screen.getAllByRole('button', { name: /^\d+$/ }) as HTMLButtonElement[];
+    expect(numbers.map((button) => button.textContent)).toEqual(offered);
+    expect(numbers.filter((button) => button.disabled).map((button) => button.textContent)).toEqual([String(Math.min(page, 3))]);
   });
 
   it('disables unavailable navigation on the first and only page, including empty results', () => {
@@ -28,6 +39,10 @@ describe('AdminPagination', () => {
     expect(screen.getByText('Strana 1 z 1 · 0 záznamov')).toBeTruthy();
 
     rerender(<AdminPagination page={1} totalPages={1} totalRecords={1} onPageChange={vi.fn()} />);
-    expect(screen.getByText('Strana 1 z 1 · 1 záznamov')).toBeTruthy();
+    expect(screen.getByText('Strana 1 z 1 · 1 záznam')).toBeTruthy();
+    for (const [count, text] of [[2, '2 záznamy'], [4, '4 záznamy'], [5, '5 záznamov']] as const) {
+      rerender(<AdminPagination page={1} totalPages={1} totalRecords={count} onPageChange={vi.fn()} />);
+      expect(screen.getByText(`Strana 1 z 1 · ${text}`)).toBeTruthy();
+    }
   });
 });

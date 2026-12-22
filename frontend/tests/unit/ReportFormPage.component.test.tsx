@@ -25,6 +25,7 @@ vi.mock('@/services/lightPointsApi', () => ({
 
 const getLightPointMock = vi.mocked(getLightPoint);
 let getEmailVerificationStatusMock: MockInstance<typeof api.getEmailVerificationStatus>;
+let getForwardingMock: MockInstance<typeof api.getSubmissionForwarding>;
 let sendLocalTestMock: MockInstance<typeof api.sendLocalTestSubmission>;
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -136,6 +137,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   getEmailVerificationStatusMock = vi.spyOn(api, 'getEmailVerificationStatus');
   sendLocalTestMock = vi.spyOn(api, 'sendLocalTestSubmission');
+  getForwardingMock = vi.spyOn(api, 'getSubmissionForwarding').mockResolvedValue(false);
   localStorage.clear();
   sessionStorage.clear();
   getLightPointMock.mockReset();
@@ -226,6 +228,27 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
       .toEqual([formData.get('submissionAttemptId'), formData.get('submissionAttemptId'), formData.get('submissionAttemptId')]);
     expect(formData.get('emailVerificationIntentId')).toBe('55c9af58-a37b-4f89-9039-bcc3737cd302');
     expect(formData.get('emailVerificationToken')).toBe('A'.repeat(43));
+  });
+
+  it('shows the failure page, not a verification problem, when the server fails on a verified report', async () => {
+    getLightPointMock.mockResolvedValue(point(42, 'LP-42'));
+    getEmailVerificationStatusMock.mockResolvedValue({ enabled: true });
+    sendLocalTestMock.mockRejectedValue(new LocalTestEndpointError('Hlásenie sa nepodarilo uložiť', 500, 'LOCAL_TEST_FAILED'));
+    saveReportDraft(persistedDraftId, {
+      target: { kind: 'light-point', lightPointId: 42 }, formValues: persistedReportValues, step: 3, attachmentCount: 0,
+    });
+    saveReportVerification(persistedDraftId, {
+      intentId: 'intent-verified-42', email: 'resident@example.test', expiresAt: Date.now() + 5 * 60_000, retryAt: null, verificationToken: 'A'.repeat(43),
+    });
+    const user = userEvent.setup();
+    render(<ReportDraftReloadRouter search={`?draft=${persistedDraftId}&step=3`} />);
+    await screen.findByText('Skontrolujte hlásenie');
+    const consent = screen.getByRole('checkbox') as HTMLInputElement;
+    if (!consent.checked) await user.click(consent);
+    await user.click(screen.getByRole('button', { name: 'Odoslať na lokálny testovací endpoint' }));
+    await waitFor(() => expect(screen.queryByText('Skontrolujte hlásenie')).toBeNull());
+    expect(screen.queryByText('Overenie e-mailu je dočasne nedostupné.')).toBeNull();
+    expect(sendLocalTestMock).toHaveBeenCalledTimes(1);
   });
 
   it('clears a verified capability when the email changes after returning from review', async () => {
@@ -581,13 +604,13 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
 
     const oldFileInput = screen.getByLabelText('Prílohy') as HTMLInputElement;
     const tooLarge = new File(['x'], 'oversized.txt', { type: 'text/plain' });
-    Object.defineProperty(tooLarge, 'size', { configurable: true, value: 30 * 1024 * 1024 + 1 });
+    Object.defineProperty(tooLarge, 'size', { configurable: true, value: 10 * 1024 * 1024 + 1 });
     await user.upload(oldFileInput, tooLarge);
-    expect(await screen.findByText('Súbor môže mať najviac 30 MiB')).not.toBeNull();
+    expect(await screen.findByText('Súbor môže mať najviac 10 MiB')).not.toBeNull();
     expect(oldFileInput.files?.length).toBe(0);
     expect(oldFileInput.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(oldFileInput.getAttribute('aria-describedby') ?? '')?.textContent)
-      .toBe('Súbor môže mať najviac 30 MiB');
+      .toBe('Súbor môže mať najviac 10 MiB');
 
     await user.click(screen.getByRole('button', { name: 'Target B' }));
     await waitForLamp('LP-2');
@@ -596,7 +619,7 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const newFileInput = screen.getByLabelText('Prílohy') as HTMLInputElement;
     expect(newFileInput).not.toBe(oldFileInput);
     expect(newFileInput.files?.length).toBe(0);
-    expect(screen.queryByText('Súbor môže mať najviac 30 MiB')).toBeNull();
+    expect(screen.queryByText('Súbor môže mať najviac 10 MiB')).toBeNull();
   });
 
   it('does not let a stale target A response overwrite resolved target B data', async () => {
@@ -730,11 +753,15 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     const user = userEvent.setup();
     render(<ReportFormTestRouter />);
     await waitForLamp('LP-1');
+    expect(screen.queryByLabelText('Prílohy')).toBeNull();
     await user.click(screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }));
     await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
 
-    const attachments = screen.getByLabelText('Prílohy');
+    const attachments = screen.getByLabelText<HTMLInputElement>('Prílohy');
+    // Several files of any type: a phone photo, a video, a PDF.
+    expect(attachments.multiple).toBe(true);
+    expect(attachments.accept).toBe('');
     const email = screen.getByLabelText('E-mail *');
     const verification = screen.getByRole('group', { name: 'Overenie e-mailu' });
     const consent = screen.getByRole('checkbox');
@@ -1282,5 +1309,67 @@ describe('ReportFormPage mounted target and interaction behavior', () => {
     expect(await screen.findByLabelText('E-mail *')).toHaveProperty('value', 'resident@example.test');
     await waitFor(() => expect(screen.getByText('Krok 2 z 3')).not.toBeNull());
     expect(screen.queryByText('Skontrolujte hlásenie')).toBeNull();
+  });
+
+  describe('while reports go to the city system', () => {
+    const receipt: LocalTestSubmitResponse = {
+      success: true, status: 'locally_recorded', duplicate: false, forwarded: true, filesReceived: 0,
+      receiptId: '55c9af58-a37b-4f89-9039-bcc3737cd302',
+    };
+    async function fillAndSend(user: ReturnType<typeof userEvent.setup>) {
+      await advanceToContactStep(user);
+      await user.type(screen.getByLabelText(/E-mail/), 'reporter@example.test');
+      await user.click(screen.getByRole('checkbox'));
+      await user.click(screen.getByRole('button', { name: 'Odoslať hlásenie' }));
+    }
+
+    beforeEach(() => {
+      getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+      getForwardingMock.mockResolvedValue(true);
+    });
+
+    it('asks for consent to forwarding, sends it along and says the report was sent', async () => {
+      sendLocalTestMock.mockResolvedValue(receipt);
+      const user = userEvent.setup();
+      render(<ReportFormTestRouter />);
+      expect(await screen.findByText('Hlásenie sa odošle do systému mesta AUSEMIO.')).not.toBeNull();
+      await fillAndSend(user);
+      expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
+      expect(sendLocalTestMock.mock.calls[0][0].get('forwardingConsent')).toBe('true');
+    });
+
+    it('does not claim that a repeated attempt was sent', async () => {
+      sendLocalTestMock.mockResolvedValue({ ...receipt, duplicate: true, forwarded: false });
+      const user = userEvent.setup();
+      render(<ReportFormTestRouter />);
+      await fillAndSend(user);
+      expect(await screen.findByRole('heading', { name: 'Toto hlásenie sme už prijali' })).not.toBeNull();
+      expect(document.body.textContent).not.toMatch(/bolo odoslané|neodoslalo/);
+    });
+
+    it('keeps the form ready for another try when the city system refuses', async () => {
+      sendLocalTestMock.mockRejectedValueOnce(new LocalTestEndpointError('failed', 502, 'REPORT_FORWARDING_FAILED')).mockResolvedValueOnce(receipt);
+      const user = userEvent.setup();
+      render(<ReportFormTestRouter />);
+      await fillAndSend(user);
+      expect(await screen.findByText(/Systém mesta hlásenie neprijal/)).not.toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Odoslať hlásenie' }));
+      expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
+    });
+
+    it('asks for consent again when forwarding was switched on after the form was opened', async () => {
+      getForwardingMock.mockResolvedValue(false);
+      sendLocalTestMock.mockRejectedValueOnce(new LocalTestEndpointError('consent', 409, 'REPORT_FORWARDING_CONSENT_REQUIRED')).mockResolvedValueOnce(receipt);
+      const user = userEvent.setup();
+      render(<ReportFormTestRouter />);
+      await submitValidReport(user);
+      expect(await screen.findByText(/potvrďte súhlas znova/)).not.toBeNull();
+      expect(sendLocalTestMock.mock.calls[0][0].has('forwardingConsent')).toBe(false);
+      await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false));
+      await user.click(screen.getByRole('checkbox'));
+      await user.click(screen.getByRole('button', { name: 'Odoslať hlásenie' }));
+      expect(await screen.findByRole('heading', { name: 'Hlásenie bolo odoslané' })).not.toBeNull();
+      expect(sendLocalTestMock.mock.calls[1][0].get('forwardingConsent')).toBe('true');
+    });
   });
 });

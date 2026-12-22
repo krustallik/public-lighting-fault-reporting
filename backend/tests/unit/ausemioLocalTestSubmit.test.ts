@@ -220,7 +220,7 @@ describe('local test endpoint gate', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      success: true, status: 'locally_recorded', duplicate: false, filesReceived: 0, receiptId: BASE_FIELDS.submissionAttemptId,
+      success: true, status: 'locally_recorded', duplicate: false, forwarded: false, filesReceived: 0, receiptId: BASE_FIELDS.submissionAttemptId,
     });
     expect(consumeSubmissionVerification).toHaveBeenCalledOnce();
     expect((await postForm(createForm())).status).toBe(404);
@@ -271,11 +271,10 @@ describe('guarded AUSEMIO submitter wiring', () => {
   const productionEnv = { NODE_ENV: 'production', LOCAL_TEST_SUBMIT_ENABLED: 'false', REPORT_SUBMISSION_MODE: 'ausemio-dry-run' };
   const lamp = { lightPointId: 77, inventoryNumber: 'SOL 001, Aténska', latitude: 48.743176, longitude: 21.26789 };
   const historyWithLamp = (duplicate = false): FaultHistoryStore => ({
-    async recordSubmission() {
-      return {
-        authorized: true, duplicate, automaticNotes: [],
-        operatorPayload: { serviceCode: 2, lamp, additionalInfo: 'unused' },
-      };
+    async recordSubmission(_input, _authorize, deliver) {
+      const operatorPayload = { serviceCode: 2 as const, lamp, additionalInfo: 'unused' };
+      if (!duplicate && deliver && !await deliver(operatorPayload)) return { authorized: true, undelivered: true };
+      return { authorized: true, duplicate, automaticNotes: [], operatorPayload };
     },
     async listHistory() { return { items: [], total: 0 }; },
   });
@@ -332,7 +331,7 @@ describe('guarded AUSEMIO submitter wiring', () => {
   });
 
   it('recognises the AUSEMIO modes as production submission modes only in production', () => {
-    for (const mode of ['local-persistence', 'ausemio-dry-run', 'ausemio-live']) {
+    for (const mode of ['local-persistence', 'ausemio-dry-run']) {
       expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'production', REPORT_SUBMISSION_MODE: mode })).toBe(true);
       expect(isProductionLocalPersistenceEnabled({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: mode })).toBe(false);
     }
@@ -350,7 +349,7 @@ describe('local test multipart echo', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(body.status).toBe('local_test_received');
-    expect(body).toEqual({ success: true, status: 'local_test_received', duplicate: false, filesReceived: 1, receiptId: BASE_FIELDS.submissionAttemptId });
+    expect(body).toEqual({ success: true, status: 'local_test_received', duplicate: false, forwarded: false, filesReceived: 1, receiptId: BASE_FIELDS.submissionAttemptId });
     expect(raw).not.toContain('SYNTHETIC_FILE_CONTENT');
     expect(raw).not.toContain('synthetic-phone-001');
     expect(raw).not.toContain('resident@example.test');
@@ -683,7 +682,7 @@ describe('local test multipart echo', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      success: true, status: 'local_test_received', duplicate: false, filesReceived: 0, receiptId: BASE_FIELDS.submissionAttemptId,
+      success: true, status: 'local_test_received', duplicate: false, forwarded: false, filesReceived: 0, receiptId: BASE_FIELDS.submissionAttemptId,
     });
     expect(consumeSubmissionVerification).toHaveBeenCalledTimes(1);
     expect(storage?.activeRequests).toBe(0);
@@ -738,7 +737,7 @@ describe('local upload resource caps and cleanup', () => {
     expect(DEFAULT_LOCAL_TEST_UPLOAD_LIMITS).toEqual({
       maxFileBytes: 10485760,
       maxFiles: 5,
-      maxTotalUploadBytes: 20971520,
+      maxTotalUploadBytes: 16777216,
     });
   });
 
@@ -786,7 +785,7 @@ describe('local upload resource caps and cleanup', () => {
   it('accepts exactly the aggregate byte limit and rejects aggregate limit plus one while streaming', async () => {
     const exactFiles = [
       { name: 'first.bin', bytes: 10485760 },
-      { name: 'second.bin', bytes: 10485760 },
+      { name: 'second.bin', bytes: 6291456 },
     ];
     const exact = await postForm(createForm({}, exactFiles));
     expect(exact.status).toBe(200);
@@ -796,7 +795,7 @@ describe('local upload resource caps and cleanup', () => {
     const over = await postForm(
       createForm({}, [
         { name: 'first.bin', bytes: 10485760 },
-        { name: 'second.bin', bytes: 10485760 },
+        { name: 'second.bin', bytes: 6291456 },
         { name: 'one-byte-over.bin', bytes: 1 },
       ])
     );

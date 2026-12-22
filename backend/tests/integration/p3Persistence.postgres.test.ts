@@ -113,7 +113,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     await pool.query(`ALTER TABLE inventory_audit_events ADD CONSTRAINT p3_test_force_audit_failure CHECK (inventory_number_snapshot <> '${identityLiteral}-audit-fail')`);
     await expect(createLightPoint({
       inventory_number: `${identity}-audit-fail`, longitude: 21.2, latitude: 48.7,
-    }, adminId, 'P3 integration admin')).rejects.toThrow();
+    }, adminId, 'P3 integration admin')).rejects.toMatchObject({ constraint: 'p3_test_force_audit_failure' });
     await pool.query('ALTER TABLE inventory_audit_events DROP CONSTRAINT p3_test_force_audit_failure');
     const rollback = await pool.query('SELECT id FROM light_points WHERE inventory_number = $1', [`${identity}-audit-fail`]);
     expect(rollback.rows).toHaveLength(0);
@@ -173,7 +173,8 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
     await pool.query(`ALTER TABLE inventory_audit_events ADD CONSTRAINT p3_test_update_audit_failure
       CHECK (inventory_number_snapshot <> '${prefix}update-audit-fail')`);
     try {
-      await expect(updateLightPoint(id, { latitude: 48.8 }, adminId, 'P3 integration admin')).rejects.toThrow();
+      await expect(updateLightPoint(id, { latitude: 48.8 }, adminId, 'P3 integration admin'))
+        .rejects.toMatchObject({ constraint: 'p3_test_update_audit_failure' });
       const after = await coordinatesOf(id);
       expect(after.latitude).toBe(before.latitude);
       expect(after.updated_at.toISOString()).toBe(before.updated_at.toISOString());
@@ -194,7 +195,7 @@ describe.skipIf(!enabled)('P3 PostgreSQL inventory persistence and import jobs',
       { inventory_number: `${prefix}invalid`, longitude: 'not-a-number', latitude: 48.2 },
       { inventory_number: `${prefix}conflict`, longitude: 21.3, latitude: 48.3 },
       { inventory_number: `${prefix}conflict`, longitude: 21.4, latitude: 48.3 },
-      { inventory_number: `${prefix}other`, longitude: 0, latitude: 0 },
+      { inventory_number: `${prefix}other`, longitude: 0, latitude: 48 },
       { inventory_number: `${prefix}import-audit-fail`, longitude: 21.5, latitude: 48.5 },
     ]);
     expect(preview.totalRows).toBe(8);

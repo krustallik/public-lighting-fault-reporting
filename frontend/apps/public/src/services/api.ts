@@ -156,6 +156,18 @@ export const api = {
     return { enabled: body.enabled };
   },
 
+  /** Whether reports currently go to the city system; the form words its notice and consent by it. */
+  getSubmissionForwarding: async (): Promise<boolean> => {
+    try {
+      const response = await fetch(`${API_BASE}/reports/submission/status`, { credentials: 'same-origin', cache: 'no-store' });
+      const body: unknown = response.ok ? await response.json() : null;
+      return isRecord(body) && body.forwarding === true;
+    } catch {
+      // The server refuses to forward without the consent, so a wrong "no" cannot leak anything.
+      return false;
+    }
+  },
+
   requestEmailVerificationCode: async (
     email: string,
     locale: 'sk' | 'en',

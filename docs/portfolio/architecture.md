@@ -12,25 +12,23 @@ flowchart TB
   end
 
   subgraph Production[VPS production Compose]
-    Nginx[Nginx edge: public host, admin host, same-origin /api]
-    PublicImage[Public static Nginx image]
-    AdminImage[Admin static Nginx image]
+    Proxy[Reverse proxy of the server: HTTPS]
+    Nginx[Nginx: public site, admin site, same-origin /api]
     API[Express API container]
     DB[(PostgreSQL 16 + PostGIS volume)]
-    Nginx --> PublicImage
-    Nginx --> AdminImage
+    Proxy --> Nginx
     Nginx --> API
     API --> DB
   end
 
-  PublicUI -->|HTTPS| Nginx
-  AdminUI -->|HTTPS + HTTP-only auth cookies| Nginx
-  PublicUI -. map tile requests .-> CARTO[CARTO basemap]
+  PublicUI -->|HTTPS| Proxy
+  AdminUI -->|HTTPS + HTTP-only auth cookies| Proxy
+  PublicUI -. map tile requests .-> Tiles[OpenStreetMap or CARTO]
   API -. optional OTP, when enabled .-> Resend[Resend email API]
-  API -. ausemio-live only, explicitly confirmed .-> AUSEMIO[AUSEMIO public form]
+  API -. off until an administrator switches it on .-> AUSEMIO[AUSEMIO public form]
 ```
 
-Production has separate public/admin static images and a single Nginx ingress. PostgreSQL and Express are not host-published in `docker-compose.production.yml`; private Docker networks connect the services. The public CARTO key is part of the public map build and must be restricted at the provider. The Resend key is a backend-side file secret.
+Production has one Nginx image with both built sites; it picks the site by host name and passes `/api` to the backend. PostgreSQL, Express and Nginx are not published on the host in `docker-compose.production.yml`: the server's reverse proxy reaches Nginx through a Docker network. An optional public CARTO key is part of the map build and must be restricted at the provider.
 
 The root `docker-compose.yml` is a different developer topology: PostGIS, Express, and the two Vite development servers are published only on loopback ports. Vite proxies `/api` to the backend. Do not treat that root Compose stack as the production image topology.
 
@@ -56,7 +54,7 @@ The admin application authenticates through HTTP-only access/refresh cookies. Pr
 
 - **CARTO:** map tiles are requested directly by the browser. The local screenshots use the development OpenStreetMap tile mode, not CARTO.
 - **Resend:** email OTP only while the admin switch is on (initial default from `EMAIL_VERIFICATION_ENABLED`, off by default); needs a verified sender/domain and `RESEND_API_KEY`.
-- **AUSEMIO:** reachable only through the guarded submitter in `REPORT_SUBMISSION_MODE=ausemio-live` with `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`; never exercised against the real form to date.
+- **AUSEMIO:** reachable only through the guarded submitter, after an administrator switches sending on in the admin settings of a server that has `AUSEMIO_LIVE_CONFIRM=SEND_REAL_REPORTS`; never exercised against the real form to date.
 
 ## Data boundary
 
@@ -64,4 +62,4 @@ PostgreSQL holds the lighting inventory, admin accounts/sessions, import/audit r
 
 ## Build, CI, and release boundary
 
-GitHub Actions has separate frontend and backend jobs with coverage thresholds, plus SQL/research/dependency evidence and browser E2E under egress isolation. The production deployment workflow is triggered by successful CI for a `master` push and verifies exact repository/SHA/job identity before requesting a forced-command host release. Workflow presence is not evidence that an arbitrary current VPS is reachable, healthy, or receiving official city reports. See [production release notes](../deployment/production-release.md).
+GitHub Actions runs frontend, backend (with PostgreSQL), browser and release checks on every pull request into `master`; after the merge they run again and the commit is released over SSH with a key that can do nothing else. See [deployment](../deployment.md).

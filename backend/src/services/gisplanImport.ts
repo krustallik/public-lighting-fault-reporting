@@ -3,7 +3,6 @@ import type { PoolClient } from 'pg';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
 import { AppError } from '../utils/AppError.js';
 import { parseCsvRecords } from './csvRecords.js';
-import type { ParsedImportRow } from './streetLightsImport.service.js';
 
 export interface GisplanLamp {
   inventoryNumber: string;
@@ -87,42 +86,6 @@ export function parseGisplanCsv(text: string): { lamps: GisplanLamp[]; skipped: 
     else skipped.push({ row: row.dataRow + 1, reason: row.reason! });
   }
   return { lamps, skipped };
-}
-
-/** True when the first line looks like a GISPLAN export, so the admin import can read it as is. */
-export function isGisplanCsv(text: string): boolean {
-  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
-  const headers = firstLine.split(';').map((cell) => cell.trim());
-  return headers.includes(ID_COLUMN) && headers.includes(LAT_COLUMN) && headers.includes(LON_COLUMN);
-}
-
-const GISPLAN_SKIP_MESSAGES: Record<GisplanSkipReason, string> = {
-  placeholder_id: 'Zástupné číslo „ID“ namiesto čísla stožiara',
-  missing_id: 'Chýba číslo stožiara',
-  invalid_coordinates: 'Neplatné súradnice',
-  duplicate_id: 'Číslo stožiara sa v súbore opakuje',
-  malformed_record: 'Riadok má iný počet stĺpcov než hlavička',
-};
-
-/** GISPLAN rows in the shape of the admin import preview (duplicates are resolved by the preview itself). */
-export function parseGisplanImportRows(text: string): ParsedImportRow[] {
-  return scanGisplanCsv(text, false).map((row): ParsedImportRow => {
-    if (row.lamp) {
-      const { inventoryNumber, latitude, longitude } = row.lamp;
-      return {
-        rowIndex: row.dataRow,
-        inventoryNumber,
-        payload: { inventory_number: inventoryNumber, latitude, longitude },
-      };
-    }
-    return {
-      rowIndex: row.dataRow,
-      inventoryNumber: '',
-      payload: null,
-      errorCode: row.reason!,
-      message: GISPLAN_SKIP_MESSAGES[row.reason!],
-    };
-  });
 }
 
 export interface GisplanImportReport {

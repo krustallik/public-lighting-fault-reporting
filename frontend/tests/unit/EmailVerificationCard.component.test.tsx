@@ -38,7 +38,7 @@ describe('EmailVerificationCard', () => {
     const { unmount } = render(<EmailVerificationCard />);
     expect(((await screen.findByRole('checkbox', { name: label })) as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByText(/RESEND_API_KEY/)).toBeNull();
-    expect(screen.getByTitle(/RESEND_API_KEY/)).toBeTruthy();
+    expect(screen.getByTitle('Na serveri ešte nie je nastavené odosielanie e-mailov')).toBeTruthy();
     unmount();
 
     getEmailVerificationSetting.mockResolvedValue({ enabled: true, resendConfigured: false });

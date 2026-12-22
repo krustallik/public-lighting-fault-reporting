@@ -1,4 +1,4 @@
-export type MapTileProvider = 'disabled' | 'carto' | 'dev-osm' | 'synthetic';
+export type MapTileProvider = 'disabled' | 'carto' | 'osm' | 'synthetic';
 export type MapTheme = 'light' | 'dark';
 
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
@@ -15,13 +15,12 @@ export interface MapTileConfig {
 
 export function resolveMapTileConfig(theme: MapTheme): MapTileConfig {
   const rawProvider = import.meta.env.VITE_MAP_TILE_PROVIDER || 'disabled';
-  if (!['disabled', 'carto', 'dev-osm', 'synthetic'].includes(rawProvider)) return disabled();
+  if (!['disabled', 'carto', 'osm', 'synthetic'].includes(rawProvider)) return disabled();
   const provider = rawProvider as MapTileProvider;
   const production = !import.meta.env.DEV && import.meta.env.MODE !== 'test';
   const localUatStaticBuild = import.meta.env.MODE === 'local-uat' && import.meta.env.VITE_LOCAL_UAT_MODE === 'true';
   if (provider === 'disabled') return disabled();
-  if (provider === 'dev-osm') {
-    if (production) return disabled();
+  if (provider === 'osm') {
     return {
       provider, enabled: true, url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       attribution: OSM_ATTRIBUTION, maxZoom: 19, nativeTheme: false,

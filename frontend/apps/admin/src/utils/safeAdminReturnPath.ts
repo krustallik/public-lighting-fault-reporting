@@ -9,10 +9,10 @@ export function safeAdminReturnPath(value: unknown, fallback = '/'): string {
   if (ENCODED_PATH_SEPARATOR.test(value) || CONTROL_CHARACTER.test(value)) return fallback;
 
   try {
-    const decoded = decodeURIComponent(value);
-    if (decoded.startsWith('//') || decoded.includes('\\') || CONTROL_CHARACTER.test(decoded)) return fallback;
+    if (CONTROL_CHARACTER.test(decodeURIComponent(value))) return fallback;
     const target = new URL(value, ADMIN_ORIGIN);
-    if (target.origin !== ADMIN_ORIGIN || target.username || target.password) return fallback;
+    // Dot segments can leave a path that names another host: '/.//host' resolves to '//host'.
+    if (target.origin !== ADMIN_ORIGIN || target.pathname.startsWith('//')) return fallback;
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return fallback;

@@ -1,26 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminPath } from '@admin/config/adminRoutes';
 import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
+import { AusemioForwardingCard } from '@admin/components/AusemioForwardingCard/AusemioForwardingCard';
 import { EmailVerificationCard } from '@admin/components/EmailVerificationCard/EmailVerificationCard';
 import { ExportMenu } from '@admin/components/ExportMenu/ExportMenu';
+import { ReportsTable } from '@admin/components/ReportsTable/ReportsTable';
 import { adminApi } from '@admin/services/adminApi';
-import type { AdminDashboardOverview, FaultReportHistoryRow } from '@admin/types/admin';
+import type { AdminDashboardOverview } from '@admin/types/admin';
 import styles from '@admin/styles/adminShared.module.css';
 import pageStyles from './AdminDashboardPage.module.css';
-import { formatOperatorDateTime } from '@admin/utils/formatOperatorDateTime';
-import { faultTypeLabel } from '@admin/utils/faultTypeLabels';
-
-function reportLocation(row: FaultReportHistoryRow): string {
-  if (row.light_point_id !== null) return `Evidovaný bod #${row.light_point_id}`;
-  if (row.latitude !== null && row.longitude !== null) return `${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}`;
-  return 'Miesto zadané ručne';
-}
 
 export function AdminDashboardPage() {
   const [overview, setOverview] = useState<AdminDashboardOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(() => {
+    adminApi.getDashboardOverview().then(setOverview).catch(() => { /* The older numbers stay. */ });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,15 +32,8 @@ export function AdminDashboardPage() {
   return (
     <section className={`${styles.page} ${pageStyles.dashboard}`}>
       <header className={styles.header}>
-        <div>
-          <h1 className={styles.heading}>Prehľad verejného osvetlenia</h1>
-          <p className={styles.muted}>Lokálne evidované hlásenia a inventárne body.</p>
-        </div>
-        <div className={styles.actions}>
-          <Link to={adminPath('street-lights/new')} className={styles.button}>Nový svetelný bod</Link>
-          <Link to={adminPath('street-lights')} className={styles.buttonSecondary}>Svetelné body</Link>
-          <Link to={adminPath('reports')} className={styles.buttonSecondary}>Hlásenia porúch</Link>
-        </div>
+        <h1 className={styles.heading}>Prehľad verejného osvetlenia</h1>
+        <Link to={adminPath('street-lights/new')} className={styles.button}>Nový svetelný bod</Link>
       </header>
 
       {loading && <p role="status">Načítavam prehľad…</p>}
@@ -50,56 +41,42 @@ export function AdminDashboardPage() {
       {!loading && overview && (
         <>
           <div className={pageStyles.metrics} aria-label="Súhrnné údaje">
-            <article className={pageStyles.metric}>
-              <span className={pageStyles.metricLabel}>Svetelné body v inventári</span>
-              <strong>{overview.inventoryTotal.toLocaleString('sk-SK')}</strong>
-            </article>
-            <article className={pageStyles.metric}>
-              <span className={pageStyles.metricLabel}>Hlásenia za 24 hodín</span>
-              <strong>{overview.reports24h.toLocaleString('sk-SK')}</strong>
-            </article>
-            <article className={pageStyles.metric}>
-              <span className={pageStyles.metricLabel}>Hlásenia za 7 dní</span>
-              <strong>{overview.reports7d.toLocaleString('sk-SK')}</strong>
-            </article>
-            <article className={pageStyles.metric}>
-              <span className={pageStyles.metricLabel}>Hlásenia za 30 dní</span>
-              <strong>{overview.reports30d.toLocaleString('sk-SK')}</strong>
-            </article>
+            {([
+              ['Svetelné body', overview.inventoryTotal, 'street-lights'],
+              ['Hlásenia za 24 hodín', overview.reports24h, 'reports'],
+              ['Hlásenia za 7 dní', overview.reports7d, 'reports'],
+              ['Hlásenia za 30 dní', overview.reports30d, 'reports'],
+            ] as const).map(([label, value, target]) => (
+              <Link key={label} to={adminPath(target)} className={pageStyles.metric}>
+                <span className={pageStyles.metricLabel}>{label}</span>
+                <strong>{value.toLocaleString('sk-SK')}</strong>
+              </Link>
+            ))}
           </div>
 
           <div className={pageStyles.tools}>
-            <AdminImportPanel actions={<ExportMenu />} />
-            <EmailVerificationCard />
+            <AdminImportPanel actions={<ExportMenu />} onImported={refresh} />
+            <div className={pageStyles.settings}>
+              <AusemioForwardingCard />
+              <EmailVerificationCard />
+            </div>
           </div>
 
           <section className={pageStyles.activity} aria-labelledby="recent-reports-heading">
             <div className={pageStyles.activityHeader}>
               <div>
                 <h2 id="recent-reports-heading">Nedávne hlásenia</h2>
-                <p className={styles.muted}>Zobrazuje sa najviac 8 posledných záznamov. Ukladajú sa iba prevádzkové údaje a automatické poznámky.</p>
+                <p className={styles.muted}>Posledných 8 hlásení.</p>
               </div>
-              <Link to={adminPath('reports')} className={styles.linkButton}>Celá história</Link>
+              <Link to={adminPath('reports')} className={styles.linkButton}>Všetky hlásenia</Link>
             </div>
             {overview.recent.length === 0 ? (
               <div className={pageStyles.empty}>
                 <h3>Zatiaľ bez hlásení</h3>
-                <p className={styles.muted}>Po zaznamenaní prvého lokálneho hlásenia sa tu zobrazí jeho čas, miesto a kategória.</p>
+                <p className={styles.muted}>Po prvom hlásení sa tu zobrazí jeho čas, svetelný bod a typ poruchy.</p>
               </div>
             ) : (
-              <div className={styles.tableWrap}>
-                <table className={`${styles.table} ${styles.stackTable}`}>
-                  <thead><tr><th>Čas (Europe/Bratislava)</th><th>Miesto</th><th>Typ</th><th>Poznámky pre operátora</th></tr></thead>
-                  <tbody>{overview.recent.map((row) => (
-                    <tr key={row.id}>
-                      <td data-label="Čas (Europe/Bratislava)">{formatOperatorDateTime(row.submitted_at)}</td>
-                      <td data-label="Miesto">{reportLocation(row)}</td>
-                      <td data-label="Typ">{faultTypeLabel(row.fault_type_code)}</td>
-                      <td data-label="Poznámky pre operátora">{row.automatic_notes.length ? row.automatic_notes.join(' ') : '—'}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
+              <ReportsTable rows={overview.recent} />
             )}
           </section>
         </>

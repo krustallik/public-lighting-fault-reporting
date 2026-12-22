@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PRODUCTION_ADMIN_ORIGIN, PRODUCTION_PUBLIC_ORIGIN, createRuntimeConfig } from '../../src/config/index.js';
+import { createRuntimeConfig } from '../../src/config/index.js';
+
+const PUBLIC_ORIGIN = 'https://mapa.example.sk';
+const ADMIN_ORIGIN = 'https://admin.example.sk';
 
 const strongJwt = Buffer.from([
   19, 203, 44, 91, 7, 166, 230, 51, 116, 9, 189, 64, 233, 18, 143, 78,
@@ -9,8 +12,8 @@ const strongJwt = Buffer.from([
 function productionEnv(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   return {
     NODE_ENV: 'production',
-    PUBLIC_ORIGIN: PRODUCTION_PUBLIC_ORIGIN,
-    ADMIN_ORIGIN: PRODUCTION_ADMIN_ORIGIN,
+    PUBLIC_ORIGIN,
+    ADMIN_ORIGIN,
     TRUST_PROXY_CIDRS: '172.30.0.2/32',
     DB_HOST: 'db',
     DB_PORT: '5432',
@@ -26,9 +29,11 @@ function productionEnv(overrides: Record<string, string | undefined> = {}): Reco
 }
 
 describe('production runtime configuration boundary', () => {
-  it('accepts exact approved origins and least-privilege runtime settings', () => {
+  it('takes the two site addresses from the environment and least-privilege runtime settings', () => {
     const config = createRuntimeConfig(productionEnv());
     expect(config.nodeEnv).toBe('production');
+    expect(config.publicOrigin).toBe(PUBLIC_ORIGIN);
+    expect(config.adminOrigin).toBe(ADMIN_ORIGIN);
     expect(config.db.user).toBe('lighting_runtime');
     expect('geocoding' in config).toBe(false);
     expect('addressProvider' in config).toBe(false);
@@ -36,37 +41,53 @@ describe('production runtime configuration boundary', () => {
   });
 
   it.each([
-    ['unapproved public origin', { PUBLIC_ORIGIN: 'https://example.com' }],
-    ['CORS configured for production', { CORS_ORIGIN: 'https://example.com' }],
-    ['broad proxy trust', { TRUST_PROXY_CIDRS: '172.30.0.0/24' }],
-    ['unexpected proxy address', { TRUST_PROXY_CIDRS: '172.30.0.3/32' }],
-    ['external database host', { DB_HOST: 'db.example.com' }],
-    ['unexpected database port', { DB_PORT: '15432' }],
-    ['default database user', { DB_USER: 'postgres' }],
-    ['default database password', { DB_PASSWORD: 'postgres' }],
-    ['legacy inventory geocoding', { NOMINATIM_AUTO_GEOCODE: 'true' }],
-    ['implicit inventory geocoding setting', { NOMINATIM_AUTO_GEOCODE: undefined }],
-    ['local test sink', { LOCAL_TEST_SUBMIT_ENABLED: 'true' }],
-    ['implicit local sink setting', { LOCAL_TEST_SUBMIT_ENABLED: undefined }],
-    ['implicit report submission mode', { REPORT_SUBMISSION_MODE: undefined }],
-    ['invalid report submission mode', { REPORT_SUBMISSION_MODE: 'ausemio' }],
-    ['AUSEMIO credential', { AUSEMIO_API_KEY: 'synthetic-forbidden' }],
-    ['bootstrap credential in HTTP runtime', { BOOTSTRAP_DB_PASSWORD: 'synthetic-forbidden' }],
-    ['migration credential in HTTP runtime', { MIGRATION_DB_USER: 'lighting_migrator' }],
-    ['backup credential in HTTP runtime', { BACKUP_DB_PASSWORD: 'synthetic-forbidden' }],
-    ['backup file credential in HTTP runtime', { BACKUP_DB_PASSWORD_FILE: '/synthetic/backup-secret' }],
-    ['DB-first backup file credential in HTTP runtime', { DB_BACKUP_PASSWORD_FILE: '/synthetic/backup-secret' }],
-    ['retention credential in HTTP runtime', { RETENTION_DB_PASSWORD: 'synthetic-forbidden' }],
-    ['retention file credential in HTTP runtime', { RETENTION_DB_PASSWORD_FILE: '/synthetic/retention-secret' }],
-    ['DB-first retention file credential in HTTP runtime', { DB_RETENTION_PASSWORD_FILE: '/synthetic/retention-secret' }],
-    ['backup role credential in HTTP runtime', { LIGHTING_BACKUP_PASSWORD_FILE: '/synthetic/backup-secret' }],
-    ['retention role credential in HTTP runtime', { LIGHTING_RETENTION_PASSWORD_FILE: '/synthetic/retention-secret' }],
-    ['DBA credential in HTTP runtime', { DB_ADMIN_PASSWORD_FILE: '/synthetic/dba-secret' }],
-    ['direct DBA password in HTTP runtime', { DB_ADMIN_PASSWORD: 'synthetic-forbidden' }],
-    ['DBA-prefixed credential in HTTP runtime', { DBA_CREDENTIAL_FILE: '/synthetic/dba-secret' }],
-    ['default JWT secret', { JWT_SECRET: 'dev-only-change-in-production' }],
-  ])('rejects %s', (_case, overrides) => {
-    expect(() => createRuntimeConfig(productionEnv(overrides))).toThrow();
+    ['missing public origin', { PUBLIC_ORIGIN: undefined }, 'PUBLIC_ORIGIN is required'],
+    ['missing admin origin', { ADMIN_ORIGIN: undefined }, 'ADMIN_ORIGIN is required'],
+    ['public origin without HTTPS', { PUBLIC_ORIGIN: 'http://mapa.example.sk' }, 'PUBLIC_ORIGIN must be a bare https'],
+    ['admin origin with a path', { ADMIN_ORIGIN: 'https://admin.example.sk/panel' }, 'ADMIN_ORIGIN must be a bare https'],
+    ['admin origin with credentials', { ADMIN_ORIGIN: 'https://user:secret@admin.example.sk' }, 'ADMIN_ORIGIN must be a bare https'],
+    ['public and admin on one address', { ADMIN_ORIGIN: PUBLIC_ORIGIN }, 'two different addresses'],
+    ['CORS configured for production', { CORS_ORIGIN: 'https://example.com' }, 'CORS_ORIGIN must be absent'],
+    ['broad proxy trust', { TRUST_PROXY_CIDRS: '172.30.0.0/24' }, 'exactly one IPv4 /32'],
+    ['two trusted proxies', { TRUST_PROXY_CIDRS: '172.30.0.2/32,172.30.0.3/32' }, 'exactly one IPv4 /32'],
+    ['no trusted proxy', { TRUST_PROXY_CIDRS: undefined }, 'exactly one IPv4 /32'],
+    ['external database host', { DB_HOST: 'db.example.com' }, 'DB_HOST must identify'],
+    ['unexpected database port', { DB_PORT: '15432' }, 'DB_PORT must be'],
+    ['default database user', { DB_USER: 'postgres' }, 'DB_USER must be'],
+    ['default database password', { DB_PASSWORD: 'postgres' }, 'DB_PASSWORD must be'],
+    ['legacy inventory geocoding', { NOMINATIM_AUTO_GEOCODE: 'true' }, 'NOMINATIM_AUTO_GEOCODE'],
+    ['implicit inventory geocoding setting', { NOMINATIM_AUTO_GEOCODE: undefined }, 'NOMINATIM_AUTO_GEOCODE'],
+    ['local test sink', { LOCAL_TEST_SUBMIT_ENABLED: 'true' }, 'LOCAL_TEST_SUBMIT_ENABLED'],
+    ['implicit local sink setting', { LOCAL_TEST_SUBMIT_ENABLED: undefined }, 'LOCAL_TEST_SUBMIT_ENABLED'],
+    ['implicit report submission mode', { REPORT_SUBMISSION_MODE: undefined }, 'REPORT_SUBMISSION_MODE must be'],
+    ['invalid report submission mode', { REPORT_SUBMISSION_MODE: 'ausemio' }, 'REPORT_SUBMISSION_MODE must be'],
+    ['AUSEMIO credential', { AUSEMIO_API_KEY: 'synthetic-forbidden' }, 'AUSEMIO_API_KEY'],
+    ['bootstrap credential in HTTP runtime', { BOOTSTRAP_DB_PASSWORD: 'synthetic-forbidden' }, 'credentials must not be present in the HTTP runtime'],
+    ['migration credential in HTTP runtime', { MIGRATION_DB_USER: 'lighting_migrator' }, 'credentials must not be present in the HTTP runtime'],
+    ['backup credential in HTTP runtime', { BACKUP_DB_PASSWORD: 'synthetic-forbidden' }, 'credentials must not be present in the HTTP runtime'],
+    ['backup file credential in HTTP runtime', { BACKUP_DB_PASSWORD_FILE: '/synthetic/backup-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['DB-first backup file credential in HTTP runtime', { DB_BACKUP_PASSWORD_FILE: '/synthetic/backup-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['retention credential in HTTP runtime', { RETENTION_DB_PASSWORD: 'synthetic-forbidden' }, 'credentials must not be present in the HTTP runtime'],
+    ['retention file credential in HTTP runtime', { RETENTION_DB_PASSWORD_FILE: '/synthetic/retention-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['DB-first retention file credential in HTTP runtime', { DB_RETENTION_PASSWORD_FILE: '/synthetic/retention-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['backup role credential in HTTP runtime', { LIGHTING_BACKUP_PASSWORD_FILE: '/synthetic/backup-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['retention role credential in HTTP runtime', { LIGHTING_RETENTION_PASSWORD_FILE: '/synthetic/retention-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['DBA credential in HTTP runtime', { DB_ADMIN_PASSWORD_FILE: '/synthetic/dba-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['direct DBA password in HTTP runtime', { DB_ADMIN_PASSWORD: 'synthetic-forbidden' }, 'credentials must not be present in the HTTP runtime'],
+    ['DBA-prefixed credential in HTTP runtime', { DBA_CREDENTIAL_FILE: '/synthetic/dba-secret' }, 'credentials must not be present in the HTTP runtime'],
+    ['short JWT secret', { JWT_SECRET: Buffer.from(Array.from({ length: 31 }, (_, index) => index)).toString('base64url') }, 'at least 32 bytes'],
+    ['JWT secret with a stray last character', { JWT_SECRET: `${strongJwt.slice(0, -1)}B` }, 'canonical base64url'],
+    ['JWT secret in another alphabet', { JWT_SECRET: `${strongJwt}=` }, 'JWT_SECRET must be unpadded base64url'],
+    ['JWT secret of one repeated byte', { JWT_SECRET: Buffer.alloc(32, 7).toString('base64url') }, 'repeated-byte'],
+    ['first admin password in HTTP runtime', { ADMIN_INITIAL_PASSWORD: 'synthetic-forbidden' }, 'ADMIN_INITIAL_PASSWORD must be absent'],
+    ['a secret given twice', { DB_PASSWORD_FILE: '/synthetic/db-secret' }, 'Set either DB_PASSWORD or DB_PASSWORD_FILE'],
+    ['a secret file that is not there', { DB_PASSWORD: undefined, DB_PASSWORD_FILE: '/synthetic/db-secret' }, 'DB_PASSWORD_FILE could not be read'],
+    ['a port that is not a number', { PORT: '30x' }, 'PORT must be an integer'],
+    ['a port out of range', { PORT: '65536' }, 'PORT is outside'],
+    ['an address that is not one', { PUBLIC_ORIGIN: 'mapa' }, 'PUBLIC_ORIGIN is invalid'],
+    ['default JWT secret', { JWT_SECRET: 'dev-only-change-in-production' }, 'JWT_SECRET must'],
+  ])('rejects %s and says which setting is wrong', (_case, overrides, reason) => {
+    expect(() => createRuntimeConfig(productionEnv(overrides))).toThrow(reason);
   });
 
   it('allows local PostgreSQL persistence only with Resend OTP configured', () => {
@@ -107,17 +128,14 @@ describe('production runtime configuration boundary', () => {
       expect(createRuntimeConfig({ NODE_ENV: 'test' }).reportSubmissionMode).toBe('disabled');
     });
 
-    it('rejects live mode unless AUSEMIO_LIVE_CONFIRM is exactly SEND_REAL_REPORTS, in production and elsewhere', () => {
-      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live' }))).toThrow(/AUSEMIO_LIVE_CONFIRM/);
-      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'true' })))
-        .toThrow(/AUSEMIO_LIVE_CONFIRM/);
-      expect(() => createRuntimeConfig({ NODE_ENV: 'development', REPORT_SUBMISSION_MODE: 'ausemio-live' })).toThrow(/AUSEMIO_LIVE_CONFIRM/);
-
-      const live = createRuntimeConfig(productionEnv({
-        REPORT_SUBMISSION_MODE: 'ausemio-live', AUSEMIO_LIVE_CONFIRM: 'SEND_REAL_REPORTS',
-      }));
-      expect(live.reportSubmissionMode).toBe('ausemio-live');
-      expect(live.ausemioSubmit.liveConfirm).toBe('SEND_REAL_REPORTS');
+    it('has no live mode, and permits the admin switch only with the exact confirmation', () => {
+      expect(() => createRuntimeConfig(productionEnv({ REPORT_SUBMISSION_MODE: 'ausemio-live' }))).toThrow(/REPORT_SUBMISSION_MODE/);
+      const permission = (value?: string) => createRuntimeConfig(productionEnv({
+        REPORT_SUBMISSION_MODE: 'local-persistence', AUSEMIO_LIVE_CONFIRM: value,
+      })).ausemioSubmit.liveConfirm;
+      expect(permission('SEND_REAL_REPORTS')).toBe('SEND_REAL_REPORTS');
+      expect(permission('true')).toBe('');
+      expect(permission()).toBe('');
     });
 
     it('only accepts an https submit URL, and a stray confirmation does not turn another mode live', () => {

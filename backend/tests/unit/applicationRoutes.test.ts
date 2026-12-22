@@ -8,8 +8,8 @@ let baseUrl: string;
 
 const productionTestEnv: Record<string, string> = {
   NODE_ENV: 'production',
-  PUBLIC_ORIGIN: 'https://mapa-svietidiel.sk',
-  ADMIN_ORIGIN: 'https://panel.mapa-svietidiel.sk',
+  PUBLIC_ORIGIN: 'https://mapa.example.sk',
+  ADMIN_ORIGIN: 'https://admin.example.sk',
   TRUST_PROXY_CIDRS: '172.30.0.2/32',
   JWT_SECRET: Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('base64url'),
   DB_HOST: 'db',
@@ -50,7 +50,7 @@ function postWithHost(path: string): Promise<number> {
       port: address.port,
       path,
       method: 'POST',
-      headers: { host: 'mapa-svietidiel.sk' },
+      headers: { host: 'mapa.example.sk' },
     }, (response: IncomingMessage) => {
       response.resume();
       response.once('end', () => resolve(response.statusCode ?? 0));
@@ -61,6 +61,32 @@ function postWithHost(path: string): Promise<number> {
 }
 
 afterEach(stopServer);
+
+describe('application settings by environment', () => {
+  it('believes X-Forwarded-For only from the configured proxy', () => {
+    const trusts = createApp(productionTestEnv).get('trust proxy') as (address: string, hop: number) => boolean;
+    expect(trusts('172.30.0.2', 0)).toBe(true);
+    expect(trusts('172.30.0.3', 0)).toBe(false);
+    expect(createApp({ NODE_ENV: 'test' }).get('trust proxy')).toBe(false);
+  });
+
+  it('lets another origin read answers only outside production', async () => {
+    const allowedOrigin = async (host?: string) => {
+      const { port } = server!.address() as AddressInfo;
+      return new Promise<string | undefined>((resolve, reject) => {
+        nodeHttpRequest({ hostname: '127.0.0.1', port, path: '/api/none', headers: { origin: 'http://localhost:5173', ...(host ? { host } : {}) } }, (response) => {
+          response.resume();
+          resolve(response.headers['access-control-allow-origin']);
+        }).once('error', reject).end();
+      });
+    };
+    await startServer({ NODE_ENV: 'test', CORS_ORIGIN: 'http://localhost:5173' });
+    expect(await allowedOrigin()).toBe('http://localhost:5173');
+    await stopServer();
+    await startServer(productionTestEnv);
+    expect(await allowedOrigin('mapa.example.sk')).toBeUndefined();
+  });
+});
 
 describe('current API report transport boundary', () => {
   it('does not expose the legacy public report submit route', async () => {

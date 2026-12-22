@@ -6,8 +6,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const mocks = vi.hoisted(() => ({
   listHistory: vi.fn(),
   getOverview: vi.fn(),
-  getSummary: vi.fn(),
-  listAnalytics: vi.fn(),
 }));
 
 vi.mock('../../src/db/pool.js', () => ({ pool: {} }));
@@ -18,10 +16,6 @@ vi.mock('../../src/services/faultReportHistory.service.js', () => ({
 }));
 vi.mock('../../src/services/adminDashboard.service.js', () => ({
   getAdminDashboardOverview: mocks.getOverview,
-}));
-vi.mock('../../src/services/adminReportAnalytics.service.js', () => ({
-  getReportAnalyticsSummary: mocks.getSummary,
-  listReportAnalytics: mocks.listAnalytics,
 }));
 
 import router from '../../src/routes/adminFaultHistory.routes.js';
@@ -50,8 +44,6 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOverview.mockResolvedValue({ reports: 4 });
-  mocks.getSummary.mockResolvedValue({ total: 4 });
-  mocks.listAnalytics.mockResolvedValue({ items: [], total: 0 });
   mocks.listHistory.mockResolvedValue({ items: [], total: 0 });
 });
 
@@ -59,7 +51,7 @@ async function get(path: string) {
   return fetch(`${baseUrl}${path}`);
 }
 
-describe('admin report history and analytics routes', () => {
+describe('admin report history routes', () => {
   it('uses default history pagination and keeps empty results on a valid first page', async () => {
     const response = await get('/history');
     expect(response.status).toBe(200);
@@ -95,40 +87,6 @@ describe('admin report history and analytics routes', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ success: false, message: 'Neplatná strana histórie hlásení.' });
     expect(mocks.listHistory).not.toHaveBeenCalled();
-  });
-
-  it('passes an explicit summary period and defaults malformed query values to seven days', async () => {
-    expect((await get('/analytics/summary?period=30d')).status).toBe(200);
-    expect(mocks.getSummary).toHaveBeenNthCalledWith(1, '30d');
-
-    expect((await get('/analytics/summary?period[]=30d')).status).toBe(200);
-    expect(mocks.getSummary).toHaveBeenNthCalledWith(2, '7d');
-  });
-
-  it('returns analytics defaults and caps search while preserving supported filters', async () => {
-    const search = 'x'.repeat(120);
-    const response = await get(`/analytics?period=30d&page=2&limit=20&sortOrder=asc&search=${search}&status=inactive`);
-    expect(response.status).toBe(200);
-    expect(mocks.listAnalytics).toHaveBeenCalledWith({
-      period: '30d', page: 2, limit: 20, search: 'x'.repeat(100), order: 'asc',
-    });
-
-    const defaults = await get('/analytics?search[]=ignored&status[]=ignored&sortOrder[]=asc');
-    expect(defaults.status).toBe(200);
-    expect(mocks.listAnalytics).toHaveBeenNthCalledWith(2, {
-      period: '7d', page: 1, limit: 10, search: '', order: 'desc',
-    });
-  });
-
-  it.each([
-    ['zero page', '?page=0'],
-    ['oversized limit', '?limit=101'],
-    ['unsupported sort', '?sortOrder=random'],
-  ])('rejects invalid analytics filters (%s) before querying analytics', async (_label, query) => {
-    const response = await get(`/analytics${query}`);
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ success: false });
-    expect(mocks.listAnalytics).not.toHaveBeenCalled();
   });
 
   it('forwards unexpected storage failures to the sanitized API error handler', async () => {

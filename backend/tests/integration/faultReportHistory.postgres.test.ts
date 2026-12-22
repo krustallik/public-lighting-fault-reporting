@@ -22,6 +22,7 @@ const service = new PostgresFaultHistoryStore(pool, () => 'inside');
 const crypto = new EmailVerificationCrypto(Buffer.alloc(32, 19).toString('base64url'));
 const verificationStore = new PostgresEmailVerificationStore(pool);
 const pointIds: number[] = [];
+const pointNumbers: string[] = [];
 const historyIds: string[] = [];
 
 function collectIndexConditions(value: unknown): string[] {
@@ -42,13 +43,29 @@ const recordSubmission: (...args: Parameters<PostgresFaultHistoryStore['recordSu
 };
 
 suite('privacy-safe fault history PostgreSQL integration', () => {
+  it('keeps nothing of a report that could not be delivered, and delivers it on the next try only', async () => {
+    const input = { submissionAttemptId: randomUUID(), lightPointId: pointIds[7], faultTypeCode: 'Q1' };
+    const stored = async () => Number((await pool.query<{ count: string }>(
+      'SELECT count(*) FROM fault_report_history WHERE light_point_id = $1', [pointIds[7]])).rows[0].count);
+    const before = await stored();
+    expect(await recordSubmission(input, undefined, async () => false)).toEqual({ authorized: true, undelivered: true });
+    expect(await stored()).toBe(before);
+    let delivered = 0;
+    const deliver = async () => { delivered += 1; return true; };
+    expect((await recordSubmission(input, undefined, deliver)).duplicate).toBeUndefined();
+    expect((await recordSubmission(input, undefined, deliver)).duplicate).toBe(true);
+    expect(delivered).toBe(1);
+    expect(await stored()).toBe(before + 1);
+  });
+
   beforeAll(async () => {
-    for (let index = 0; index < 7; index += 1) {
+    for (let index = 0; index < 8; index += 1) {
+      pointNumbers.push(`HISTORY-TEST-${process.pid}-${index}-${randomUUID()}`);
       const result = await pool.query<{ id: number }>(
         `INSERT INTO light_points (inventory_number, geom)
          VALUES ($1, ST_SetSRID(ST_MakePoint(21.2611, 48.7164), 4326))
          RETURNING id`,
-        [`HISTORY-TEST-${process.pid}-${index}-${randomUUID()}`]
+        [pointNumbers[index]]
       );
       pointIds.push(result.rows[0].id);
     }
@@ -73,6 +90,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   it('derives inventory-only recurrence, composes the operator field in memory, and stores no citizen payload', async () => {
     const pointId = pointIds[0];
+    const pointNumber = pointNumbers[0];
     await pool.query(
       `INSERT INTO fault_report_history
          (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
@@ -89,10 +107,10 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     expect(result.operatorPayload?.lamp).toMatchObject({ lightPointId: pointId, latitude: 48.7164, longitude: 21.2611 });
     expect(result.operatorPayload?.lamp.inventoryNumber).toMatch(/^HISTORY-TEST-/);
     expect(result.automaticNotes).toEqual([
-      `Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
+      `Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`,
     ]);
     expect(result.operatorPayload?.additionalInfo).toBe(
-      `Private user description test string\n\nAutomatické poznámky pre operátora: Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`
+      `Private user description test string\n\nAutomatické poznámky pre operátora: Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 2 za posledné 3 dni.`
     );
     const roundTripTimestamp = await pool.query<{ submitted_at: string }>(
       `SELECT to_char(submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS submitted_at
@@ -168,6 +186,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
 
   it('bounds recurrence work to the indexed 30-day window and excludes older history from operator notes', async () => {
     const pointId = pointIds[6];
+    const pointNumber = pointNumbers[6];
     await pool.query(
       `INSERT INTO fault_report_history
          (submitted_at, service_code, fault_type_code, target_kind, light_point_id, target_geom)
@@ -195,7 +214,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       faultTypeCode: 'Q10',
     });
     expect(result.automaticNotes).toEqual([
-      `Opakované hlásenia na evidovanom svietidle #${pointId}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 3 za posledné 3 dni.`,
+      `Opakované hlásenia na svetelnom bode ${pointNumber}: 5 predchádzajúcich hlásení za posledných 30 dní, z toho 3 za posledné 3 dni.`,
     ]);
 
     await pool.query('BEGIN');
@@ -394,6 +413,18 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
     expect(remaining.rows[0]).toEqual({ attempts: '0', history: '1' });
   });
 
+  it('records a report again when its retry receipt has expired', async () => {
+    const report = { submissionAttemptId: randomUUID(), lightPointId: pointIds[6] };
+    const first = await recordSubmission(report);
+    await pool.query(
+      `UPDATE report_submission_attempts SET created_at = created_at - interval '31 days', expires_at = expires_at - interval '31 days'
+        WHERE attempt_id = $1`, [report.submissionAttemptId]
+    );
+    const second = await recordSubmission(report);
+    expect(second.id).not.toBe(first.id);
+    expect((await recordSubmission(report)).id).toBe(second.id);
+  });
+
   it('rejects non-v4 or malformed attempt identifiers before opening a transaction', async () => {
     await expect(recordSubmission({
       submissionAttemptId: 'not-an-opaque-v4-id',
@@ -428,7 +459,7 @@ suite('privacy-safe fault history PostgreSQL integration', () => {
       await expect(recordSubmission({
         lightPointId: pointId,
       }, (client) => verificationStore.consumeVerification(intentId, emailDigest, tokenDigest, client)))
-        .rejects.toThrow();
+        .rejects.toThrow('synthetic rollback probe');
       const challenge = await pool.query<{ consumed_at: Date | null }>(
         'SELECT consumed_at FROM email_verification_challenges WHERE intent_id = $1', [intentId]
       );

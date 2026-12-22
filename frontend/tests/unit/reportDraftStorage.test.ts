@@ -48,6 +48,21 @@ describe('report draft browser persistence', () => {
     expect(getReportDraftStep('?step=4')).toBeNull();
   });
 
+  it('makes a valid draft ID where the browser has no randomUUID, as on a page without HTTPS', () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) });
+    try {
+      const id = createReportDraftId();
+      expect(getReportDraftId(`?draft=${id}`)).toBe(id);
+      expect(id[14]).toBe('4');
+      expect(createReportDraftId()).not.toBe(id);
+      vi.stubGlobal('crypto', {});
+      expect(() => createReportDraftId()).toThrow('Secure browser randomness is unavailable.');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('round-trips report fields and the selected lamp', () => {
     expect(saveReportDraft(draftId, draft, 1000)).toBe(true);
     expect(readReportDraft(draftId, 1001)).toEqual({
@@ -238,10 +253,27 @@ describe('report draft browser persistence', () => {
       { ...draft, target: { kind: 'light-point', lightPointId: -1 }, updatedAt: Date.now() },
       { ...draft, formValues: { ...values, consent: 'yes' }, updatedAt: Date.now() },
       { ...draft, attachmentCount: 21, updatedAt: Date.now() },
+      { ...draft, attachmentCount: -1, updatedAt: Date.now() },
+      { ...draft, attachmentCount: '1', updatedAt: Date.now() },
+      { ...draft, formValues: { ...values, phone: 421 }, updatedAt: Date.now() },
+      { ...draft, submissionPending: 'yes', updatedAt: Date.now() },
+      { ...draft, step: 4, updatedAt: Date.now() },
+      { ...draft, updatedAt: Date.now() + 60_000 },
+      'text',
+      null,
     ]) {
       localStorage.setItem(key, JSON.stringify(invalid));
       expect(readReportDraft(draftId)).toBeNull();
     }
+  });
+
+  it.each([['sk', true], ['en', true], ['de', false]])('retries a prepared report in %s: %s', (locale, usable) => {
+    localStorage.setItem(`plfr:public-report-draft:v1:${draftId}`, JSON.stringify({
+      ...draft, updatedAt: Date.now(), submissionPending: true, submissionPendingSince: Date.now(), preparedSubmission: { formValues: values, locale },
+    }));
+    const restored = readReportDraft(draftId);
+    expect(restored?.preparedSubmission).toEqual(usable ? { formValues: values, locale } : null);
+    expect(restored?.submissionRetryBlocked).toBe(!usable);
   });
 
   describe('drafts saved before the simplification', () => {

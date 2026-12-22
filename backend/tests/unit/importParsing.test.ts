@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseImportBuffer } from '../../src/services/streetLightsImport.service.js';
+import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
 
 describe('import source parser', () => {
   it('provides a local UAT CSV fixture with rejected synthetic rows', () => {
     const fixture = readFileSync(new URL('../../../database/import-examples/street-lights.invalid-local-uat.csv', import.meta.url));
-    const rows = parseImportBuffer(fixture, 'text/csv', 'street-lights.invalid-local-uat.csv');
+    const rows = parseImportSource(fixture, 'text/csv', 'street-lights.invalid-local-uat.csv');
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.errorCode)).toEqual(['invalid_coordinates', 'missing_inventory_number']);
     expect(rows.every((row) => row.payload === null)).toBe(true);
   });
 
   it('reads only id and coordinates; extra legacy columns are ignored, not errors', () => {
-    const rows = parseImportBuffer(
+    const rows = parseImportSource(
       Buffer.from('inventory_number,latitude,longitude,address,external_id,district,lamp_type,status\r\n" LP-1 ",48.1,17.1,"Main, ""East""\r\nSecond",EXT-9,D1,LED,broken'),
       'text/csv', 'points.csv'
     );
@@ -23,7 +23,7 @@ describe('import source parser', () => {
   });
 
   it('keeps a text pole id with a comma and spaces intact', () => {
-    const rows = parseImportBuffer(
+    const rows = parseImportSource(
       Buffer.from('inventory_number,latitude,longitude\n"SOL 001, Aténska",48.758672,21.262478\n'),
       'text/csv', 'points.csv'
     );
@@ -32,7 +32,7 @@ describe('import source parser', () => {
   });
 
   it('keeps malformed source records as row failures instead of filtering them out', () => {
-    const rows = parseImportBuffer(
+    const rows = parseImportSource(
       Buffer.from('inventory_number,latitude,longitude\nLP-1,48.1,17.1\n,48.2,17.2\nLP-3,not-lat,17.3'),
       'text/csv', 'points.csv'
     );
@@ -42,7 +42,7 @@ describe('import source parser', () => {
   });
 
   it('retains single-field hash records as malformed rows and preserves later source row numbers', () => {
-    const rows = parseImportBuffer(
+    const rows = parseImportSource(
       Buffer.from('inventory_number,latitude,longitude\n#something\n"#ordinary-value",48.2,17.2\nLP-AFTER-HASH,48.3,17.3'),
       'text/csv', 'hash-records.csv'
     );
@@ -57,7 +57,7 @@ describe('import source parser', () => {
   });
 
   it('requires inventory_number in JSON and ignores other properties', () => {
-    const rows = parseImportBuffer(
+    const rows = parseImportSource(
       Buffer.from(JSON.stringify([
         { inventory_number: 'LP-2', external_id: 'EXT-2', lat: 48.2, lon: 17.2, lampType: 'LED', status: 'nonsense' },
         { external_id: 'EXT-ONLY', lat: 48.3, lon: 17.3 },
@@ -69,7 +69,7 @@ describe('import source parser', () => {
   });
 
   it('reads GeoJSON Point coordinates as longitude then latitude', () => {
-    const rows = parseImportBuffer(
+    const rows = parseImportSource(
       Buffer.from(JSON.stringify({
         type: 'FeatureCollection',
         features: [{
@@ -87,30 +87,31 @@ describe('import source parser', () => {
     const gisplan = (...rows: string[]) => Buffer.from(`\uFEFF${[header, ...rows].join('\r\n')}\r\n`, 'utf8');
 
     it('is recognised by its header and read with semicolons, decimal commas and no extra columns', () => {
-      const rows = parseImportBuffer(gisplan('1;20557;stĺp;1;48,7431;21,2678'), 'text/csv', 'pasport.csv');
+      const rows = parseImportSource(gisplan('1;20557;stĺp;1;48,7431;21,2678'), 'text/csv', 'pasport.csv');
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ rowIndex: 1, inventoryNumber: '20557' });
       expect(rows[0].payload).toEqual({ inventory_number: '20557', latitude: 48.7431, longitude: 21.2678 });
     });
 
-    it('turns placeholder ids and bad coordinates into row errors with Slovak messages', () => {
-      const rows = parseImportBuffer(
+    it('skips placeholder ids and explains bad coordinates in Slovak', () => {
+      const rows = parseImportSource(
         gisplan('1;ID;x;0;48,7;21,2', '2;20558;x;0;abc;21,2', '3;20559;x;0;48,8;21,3'), 'text/csv', 'pasport.csv'
       );
       expect(rows.map((row) => row.errorCode)).toEqual(['placeholder_id', 'invalid_coordinates', undefined]);
       expect(rows[0].message).toMatch(/Zástupné/);
-      expect(rows[1].message).toMatch(/Neplatné súradnice/);
+      expect(rows[0].skip).toBe(true);
+      expect(rows[1].message).toBe('Neplatná zemepisná šírka „abc“');
       expect(rows[2].payload).toEqual({ inventory_number: '20559', latitude: 48.8, longitude: 21.3 });
     });
 
     it('keeps repeated ids so the preview can classify them', () => {
-      const rows = parseImportBuffer(gisplan('1;20557;x;0;48,7;21,2', '2;20557;x;0;48,7;21,2'), 'text/csv', 'p.csv');
+      const rows = parseImportSource(gisplan('1;20557;x;0;48,7;21,2', '2;20557;x;0;48,7;21,2'), 'text/csv', 'p.csv');
       expect(rows.map((row) => row.inventoryNumber)).toEqual(['20557', '20557']);
     });
   });
 
   it('reports a CSV without the required columns in Slovak', () => {
-    expect(() => parseImportBuffer(Buffer.from('a,b\n1,2\n'), 'text/csv', 'x.csv'))
-      .toThrow(/CSV musí obsahovať stĺpce/);
+    expect(() => parseImportSource(Buffer.from('a,b\n1,2\n'), 'text/csv', 'x.csv'))
+      .toThrow(/nepodarilo rozpoznať/);
   });
 });

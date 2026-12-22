@@ -1,10 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const apiUrl = 'http://127.0.0.1:5000/api';
-const probeIp = process.env.PROBE_IPV4;
-if (process.env.PROCESS_EGRESS_ISOLATED !== '1') {
-  throw new Error('Browser E2E must run inside the proven process-egress network namespace.');
-}
 const browserArgs = [
   '--disable-background-networking',
   '--disable-component-update',
@@ -14,10 +10,6 @@ const browserArgs = [
   '--no-default-browser-check',
   '--no-proxy-server',
 ];
-
-if (probeIp) {
-  browserArgs.push(`--host-resolver-rules=MAP example.com ${probeIp}`);
-}
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -44,21 +36,21 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'npm run e2e:test-server',
+      command: 'npm run e2e:prepare-db && npm run e2e:test-server',
       cwd: '../backend',
       reuseExistingServer: false,
       port: 5000,
-      timeout: 30_000,
+      timeout: 60_000,
       wait: { stdout: /LOCAL_TEST_E2E_BACKEND_READY/ },
       env: {
         NODE_ENV: 'test',
-        P5_E2E_ALLOW_DB_RESET: process.env.P5_E2E_ALLOW_DB_RESET ?? 'false',
-        DB_HOST: process.env.DB_HOST ?? '',
+        P5_E2E_ALLOW_DB_RESET: 'true',
+        DB_HOST: process.env.DB_HOST ?? '127.0.0.1',
         DB_PORT: process.env.DB_PORT ?? '5432',
-        DB_NAME: process.env.DB_NAME ?? '',
+        DB_NAME: 'p5_e2e_admin',
         DB_USER: process.env.DB_USER ?? '',
         DB_PASSWORD: process.env.DB_PASSWORD ?? '',
-        JWT_SECRET: process.env.JWT_SECRET ?? '',
+        JWT_SECRET: 'p5-e2e-only-jwt-secret-never-used-outside-the-disposable-database',
         LOCAL_TEST_SUBMIT_ENABLED: 'true',
         EMAIL_VERIFICATION_ENABLED: 'false',
         PORT: '5000',

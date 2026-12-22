@@ -107,6 +107,10 @@ describe('AdminStreetLightsPage', () => {
     api.listStreetLights.mockRejectedValueOnce(new Error('inventory unavailable'));
     renderInventory();
     expect((await screen.findByRole('alert')).textContent).toContain('inventory unavailable');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Svetelné body');
+    api.listStreetLights.mockResolvedValueOnce(page([row({})]));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Skúsiť znova' }));
+    expect(await screen.findByText('LP-11')).toBeTruthy();
   });
 
   it('leaves report counts to the reports page and does not send a report period', async () => {

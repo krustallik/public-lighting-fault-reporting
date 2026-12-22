@@ -2,15 +2,15 @@ import express from 'express';
 import { createServer, request as nodeHttpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { createRuntimeConfig, PRODUCTION_ADMIN_ORIGIN, PRODUCTION_PUBLIC_ORIGIN } from '../../src/config/index.js';
+import { createRuntimeConfig } from '../../src/config/index.js';
 import {
   createAdminCsrfGuard,
   createHostBoundary,
   hasValidAdminRequestProvenance,
 } from '../../src/middleware/productionRequestBoundary.js';
 
-const ADMIN_ORIGIN = PRODUCTION_ADMIN_ORIGIN;
-const PUBLIC_ORIGIN = PRODUCTION_PUBLIC_ORIGIN;
+const ADMIN_ORIGIN = 'https://admin.example.sk';
+const PUBLIC_ORIGIN = 'https://mapa.example.sk';
 const ADMIN_HOST = new URL(ADMIN_ORIGIN).host;
 const PUBLIC_HOST = new URL(PUBLIC_ORIGIN).host;
 
@@ -29,6 +29,10 @@ describe('production admin request provenance', () => {
     ['spoofed subdomain', { origin: `https://${ADMIN_HOST}.attacker.example` }],
     ['protocol-relative origin', { origin: `//${ADMIN_HOST}` }],
     ['missing provenance', {}],
+    ['referer of the public site', { referer: `${PUBLIC_ORIGIN}/map` }],
+    ['referer without HTTPS', { referer: `http://${ADMIN_HOST}/login` }],
+    ['referer with credentials', { referer: `https://user:secret@${ADMIN_HOST}/login` }],
+    ['referer that is not an address', { referer: 'admin' }],
   ])('rejects %s', (_case, provenance) => {
     expect(hasValidAdminRequestProvenance(provenance, ADMIN_ORIGIN)).toBe(false);
   });
@@ -42,8 +46,8 @@ describe('production admin request provenance', () => {
 
 const productionEnv: Record<string, string> = {
   NODE_ENV: 'production',
-  PUBLIC_ORIGIN: PRODUCTION_PUBLIC_ORIGIN,
-  ADMIN_ORIGIN: PRODUCTION_ADMIN_ORIGIN,
+  PUBLIC_ORIGIN,
+  ADMIN_ORIGIN,
   TRUST_PROXY_CIDRS: '172.30.0.2/32',
   DB_HOST: 'db', DB_PORT: '5432', DB_NAME: 'synthetic_test',
   DB_USER: 'lighting_runtime', DB_PASSWORD: 'synthetic-runtime-password',
@@ -117,13 +121,13 @@ describe('production admin host and CSRF middleware boundary', () => {
     try {
       expect(await post({
         host: ADMIN_HOST,
-        origin: PRODUCTION_ADMIN_ORIGIN,
+        origin: ADMIN_ORIGIN,
         'sec-fetch-site': 'same-origin',
         'x-forwarded-host': 'attacker.example',
       })).toBe(204);
       expect(await post({
         host: ADMIN_HOST,
-        referer: `${PRODUCTION_ADMIN_ORIGIN}/login`,
+        referer: `${ADMIN_ORIGIN}/login`,
         'sec-fetch-site': 'same-origin',
       })).toBe(204);
     } finally { await stop(); }
@@ -134,13 +138,13 @@ describe('production admin host and CSRF middleware boundary', () => {
     try {
       expect(await post({
         host: ADMIN_HOST,
-        origin: PRODUCTION_PUBLIC_ORIGIN,
+        origin: PUBLIC_ORIGIN,
         'sec-fetch-site': 'same-site',
       })).toBe(403);
       expect(await post({ host: ADMIN_HOST })).toBe(403);
       expect(await post({
         host: PUBLIC_HOST,
-        origin: PRODUCTION_ADMIN_ORIGIN,
+        origin: ADMIN_ORIGIN,
         'sec-fetch-site': 'same-origin',
       })).toBe(403);
     } finally { await stop(); }

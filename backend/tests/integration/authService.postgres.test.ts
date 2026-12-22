@@ -98,7 +98,7 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     const refresh = loginResponse.cookies.get(AUTH_COOKIE.refresh)!;
     const payload = authService.verifyAccessToken(loginResponse.cookies.get(AUTH_COOKIE.access)!);
     expect(payload.type).toBe('access');
-    expect(() => authService.verifyAccessToken(refresh)).toThrow();
+    expect(() => authService.verifyAccessToken(refresh)).toThrow('Neplatný prístupový token');
 
     const session = await pool.query<{ id: string }>(
       'SELECT id FROM admin_refresh_sessions WHERE admin_id = $1', [admin.id]
@@ -118,6 +118,44 @@ describe.skipIf(!enabled)('PostgreSQL admin authentication service', () => {
     const anonymousLogout = responseRecorder();
     await authService.logout(undefined, anonymousLogout.response);
     expect(anonymousLogout.cleared).toEqual([AUTH_COOKIE.access, AUTH_COOKIE.refresh]);
+  });
+
+  it('ends the session on logout even when the access token has already expired', async () => {
+    const admin = await createAdmin();
+    const thisDevice = responseRecorder();
+    const otherDevice = responseRecorder();
+    const credentials = { username: admin.username, password: 'synthetic-auth-password' };
+    await authService.login(credentials, thisDevice.response);
+    await authService.login(credentials, otherDevice.response);
+    const refresh = thisDevice.cookies.get(AUTH_COOKIE.refresh)!;
+
+    // Without an access token the server knows only the refresh cookie.
+    await authService.logout(refresh, responseRecorder().response);
+
+    await expect(authService.refreshTokens(refresh, responseRecorder().response)).rejects.toMatchObject({ status: 401 });
+    await expect(authService.refreshTokens(otherDevice.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
+      .resolves.toMatchObject({ id: admin.id });
+  });
+
+  it('ends every session of the administrator who logs out, and nobody else\'s', async () => {
+    const [leaving, staying] = [await createAdmin(), await createAdmin()];
+    const sessions = await Promise.all([leaving, leaving, staying].map(async ({ username }) => {
+      const recorder = responseRecorder();
+      await authService.login({ username, password: 'synthetic-auth-password' }, recorder.response);
+      return recorder.cookies.get(AUTH_COOKIE.refresh)!;
+    }));
+    await authService.logout(sessions[0], responseRecorder().response, leaving.id);
+    const results = await Promise.allSettled(sessions.map((token) => authService.refreshTokens(token, responseRecorder().response)));
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected', 'fulfilled']);
+  });
+
+  it('refuses a refresh token that does not match the stored hash of its session', async () => {
+    const admin = await createAdmin();
+    const recorder = responseRecorder();
+    await authService.login({ username: admin.username, password: 'synthetic-auth-password' }, recorder.response);
+    await pool.query("UPDATE admin_refresh_sessions SET token_hash = 'other' WHERE admin_id = $1", [admin.id]);
+    await expect(authService.refreshTokens(recorder.cookies.get(AUTH_COOKIE.refresh)!, responseRecorder().response))
+      .rejects.toMatchObject({ status: 401 });
   });
 
   it('rejects a disabled admin after token issuance for both refresh and access lookup', async () => {

@@ -24,8 +24,8 @@ x-uat-backend-environment: &uat-backend-environment
   EMAIL_E2E_PORT: "5001"
   CORS_ORIGIN: http://localhost:8097
   LOCAL_TEST_MAX_FILE_BYTES: "10485760"
-  LOCAL_TEST_MAX_FILES: "3"
-  LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES: "20971520"
+  LOCAL_TEST_MAX_FILES: "5"
+  LOCAL_TEST_MAX_TOTAL_UPLOAD_BYTES: "16777216"
 
 services:
   db:

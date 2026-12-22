@@ -26,9 +26,13 @@ export const AUSEMIO_FAULT_TYPES = [
   { value: AUSEMIO_FAULT_TYPE_OTHER, label: 'Iný druh poruchy' },
 ] as const;
 
-export const AUSEMIO_PUBLIC_FILE_MAX_BYTES = 30 * 1024 * 1024;
-/** The city form accepts at most five attachments; the local endpoint enforces the same cap. */
-export const AUSEMIO_PUBLIC_FILE_MAX_COUNT = 5;
+/**
+ * Attachment limits this app really accepts; they mirror the backend upload defaults. The total stays
+ * under the 17 MiB Nginx request cap. The city form itself allows 30 MiB per file.
+ */
+export const REPORT_FILE_MAX_COUNT = 5;
+export const REPORT_FILE_MAX_MIB = 10;
+export const REPORT_FILES_MAX_TOTAL_MIB = 16;
 
 /** Local multipart field naming the selected lamp (not an AUSEMIO field). */
 export const LIGHT_POINT_ID_FIELD = 'lightPointId' as const;

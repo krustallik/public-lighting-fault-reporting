@@ -25,7 +25,6 @@ const mocks = vi.hoisted(() => {
     mapEventHandlers: null, groups: [], observers: [],
   };
   const leaflet = {
-    Icon: { Default: { prototype: { _getIconUrl: 'old-url' }, mergeOptions: vi.fn() } },
     divIcon: vi.fn((options: unknown) => ({ options })),
     point: vi.fn((x: number, y: number) => ({ x, y })),
     marker: vi.fn(() => {
@@ -67,7 +66,6 @@ vi.mock('@/utils/mapMarkerSize', () => ({
 
 import { MarkerClusterLayer } from '@/components/LightPointsMap/MarkerClusterLayer';
 import { createLightPointMarkerIcon } from '@/utils/lightPointMarkerIcon';
-import '@/utils/leafletIcon';
 
 const labels = { inventory: 'Inventory', choose: 'Choose' };
 
@@ -105,11 +103,10 @@ afterEach(() => {
 });
 
 describe('public Leaflet layers', () => {
-  it('creates a correctly sized lamp icon and fixes Leaflet bundled defaults', () => {
+  it('creates a correctly sized lamp icon', () => {
     expect(createLightPointMarkerIcon({ outer: 32, inner: 18, anchor: 16, cluster: { small: 32, medium: 40, large: 48 } }).options).toMatchObject({
       className: 'light-point-marker', iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16],
     });
-    expect(mocks.leaflet.Icon.Default.prototype).not.toHaveProperty('_getIconUrl');
   });
 
   it('creates clustered inventory markers, responds to popup selection, and removes listeners and layers', () => {

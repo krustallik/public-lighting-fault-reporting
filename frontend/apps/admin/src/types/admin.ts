@@ -38,6 +38,7 @@ export interface StreetLightsListParams {
   sortBy?: 'id' | 'inventory_number' | 'created_at' | 'updated_at' | 'report_count' | 'last_report';
   sortOrder?: 'asc' | 'desc';
   period?: StreetLightReportPeriod;
+  reportedOnly?: boolean;
 }
 
 export interface PaginatedStreetLights {
@@ -68,7 +69,24 @@ export interface ImportRowResult {
   existingId?: number;
 }
 
+/** Zero-based column positions; -1 means not chosen. */
+export interface ImportColumnMapping {
+  number: number;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ImportDetection {
+  format: 'csv' | 'json' | 'geojson';
+  encoding: string;
+  delimiter?: string;
+  columns: string[];
+  mapping: ImportColumnMapping;
+}
+
 export interface ImportPreview {
+  /** Only in the answer to an upload. */
+  detected?: ImportDetection;
   previewId: string;
   filename: string;
   totalRows: number;
@@ -93,6 +111,13 @@ export interface EmailVerificationSetting {
   enabled: boolean;
   /** Without a Resend API key on the server the switch can only be turned off. */
   resendConfigured: boolean;
+}
+
+export interface AusemioForwardingSetting {
+  enabled: boolean;
+  /** The server itself permits real sending (`AUSEMIO_LIVE_CONFIRM`). Without it the switch cannot be turned on. */
+  allowed: boolean;
+  target: string;
 }
 
 export interface AdminActivityLog {
@@ -177,6 +202,8 @@ export interface FaultReportHistoryRow {
   service_code: 2;
   fault_type_code: string | null;
   light_point_id: number | null;
+  /** Null once the lamp is deleted. */
+  inventory_number: string | null;
   latitude: number | null;
   longitude: number | null;
   automatic_notes: string[];

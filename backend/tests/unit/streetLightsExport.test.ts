@@ -8,7 +8,7 @@ const { queryMock, releaseMock, connectMock } = vi.hoisted(() => ({
 vi.mock('../../src/db/pool.js', () => ({ pool: { connect: connectMock } }));
 
 import { streamStreetLightsExport } from '../../src/services/streetLightsExport.service.js';
-import { parseImportBuffer } from '../../src/services/streetLightsImport.service.js';
+import { parseImportSource } from '../../src/services/streetLightsImport.service.js';
 
 let server: ReturnType<typeof createServer> | undefined;
 let baseUrl = '';
@@ -80,7 +80,7 @@ describe('streamed street-light export', () => {
   it('round-trips an exported CSV back through the import parser unchanged', async () => {
     baseUrl = await start('csv');
     const { body } = await fetchExport('csv');
-    const rows = parseImportBuffer(Buffer.from(body), 'text/csv', 'export.csv');
+    const rows = parseImportSource(Buffer.from(body), 'text/csv', 'export.csv');
     expect(rows.map((parsed) => parsed.payload)).toEqual([
       { inventory_number: 'LP-2', latitude: 48.1, longitude: 17.1 },
       { inventory_number: 'SOL 001, Aténska', latitude: 48.758672, longitude: 21.262478 },
