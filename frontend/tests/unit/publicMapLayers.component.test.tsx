@@ -116,6 +116,38 @@ describe('lamps', () => {
     expect(clusters()[0].classList).toContain(`marker-cluster-${size}`);
   });
 
+  describe('in a long list', () => {
+    const points = Array.from({ length: 4500 }, (_, index) => lamp(index + 1));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('are added in parts, so that the page can answer in between', () => {
+      render(show({ points }));
+      expect(clusters().map((cluster) => cluster.textContent)).toEqual(['2000']);
+      vi.runAllTimers();
+      expect(clusters().map((cluster) => cluster.textContent)).toEqual(['4500']);
+    });
+
+    it('do not come back when the page is left before the last part', () => {
+      const view = render(show({ points }));
+      view.unmount();
+      expect(() => vi.runAllTimers()).not.toThrow();
+      expect(clusters()).toHaveLength(0);
+    });
+
+    it('are replaced by a newer list also before the last part', () => {
+      const view = render(show({ points }));
+      view.rerender(show({ points: points.slice(0, 7) }));
+      vi.runAllTimers();
+      expect(clusters().map((cluster) => cluster.textContent)).toEqual(['7']);
+    });
+  });
+
   it('are not drawn again when only something else on the page changed', () => {
     const points = [lamp(1)];
     const view = render(show({ points }));

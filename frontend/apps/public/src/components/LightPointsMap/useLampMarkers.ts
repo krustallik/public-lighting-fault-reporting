@@ -33,6 +33,9 @@ function useMarkerSizes(map: L.Map | null): MapMarkerSizesPx | null {
   return sizes;
 }
 
+/** The page can answer after each part of a long list. */
+const LAMPS_AT_ONCE = 2000;
+
 interface LampActions {
   labels: LampLabels;
   onSelect: (point: LightPoint) => void;
@@ -95,16 +98,23 @@ export function useLampMarkers(
       showCoverageOnHover: false,
       maxClusterRadius: 50,
       disableClusteringAtZoom: 18,
-      // The page answers between the parts of a long list.
-      chunkedLoading: true,
-      chunkInterval: 50,
-      chunkDelay: 10,
       iconCreateFunction: (cluster) => clusterIcon(cluster.getChildCount(), sizes),
     });
-    lamps.addLayers(points.map((point) => new LampMarker(point, icon, actions)));
+    // First on the map: a group that is not there yet compares every lamp with all the others.
     map.addLayer(lamps);
     drawn.current = lamps;
+    // `chunkedLoading` of the plugin does the same, but fails when the map is left before the last part.
+    let added = 0;
+    let nextPart: number | undefined;
+    const addPart = () => {
+      const part = points.slice(added, added + LAMPS_AT_ONCE);
+      lamps.addLayers(part.map((point) => new LampMarker(point, icon, actions)));
+      added += LAMPS_AT_ONCE;
+      if (added < points.length) nextPart = window.setTimeout(addPart);
+    };
+    addPart();
     return () => {
+      window.clearTimeout(nextPart);
       drawn.current = null;
       map.removeLayer(lamps);
     };
