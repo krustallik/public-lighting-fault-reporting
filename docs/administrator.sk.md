@@ -80,5 +80,7 @@ zmazanie človeka ihneď odhlásia. Zabudnuté heslo prvého administrátora obn
 |---|---|
 | Priveľa pokusov o prihlásenie | Počkajte 15 minút |
 | Lampa nie je na mape | Skontrolujte jej súradnice. Obnovte stránku s mapou |
+| Poloha je mimo územia Košíc | Najčastejšie preklep v súradniciach. Ak sú správne, zvoľte *Uložiť aj tak* |
+| Svetelný bod medzitým zmenil niekto iný | Zvoľte *Načítať aktuálne údaje* a zmenu zopakujte. Nič sa neprepísalo |
 | Lampa sa nedá nahlásiť | Leží mimo územia Košíc |
 | Stránka sa neotvorí vôbec | Zavolajte správcu servera, postup má v [Problems and care](maintenance.md) |

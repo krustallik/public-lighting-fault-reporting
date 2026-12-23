@@ -9,6 +9,8 @@
 | Sending to AUSEMIO | Off until switched on in two places | On from the start | A report cannot be taken back, and the interface is not confirmed |
 | When it is sent | While the resident waits | Later from a queue | Contacts would have to be stored for later |
 | No answer from the city | "Unconfirmed", repeat after 10 minutes | A failure, or an automatic repeat | A failure loses the report, an automatic repeat doubles it |
+| Telephone | Any country; without the code it is Slovak, and the form shows the result | Only the form +421… | Most people write 0901…, and a refused number is a lost report |
+| Attachments | Photos and PDF, recognised by their content | Any file, as the form of the city | They go on to people who open them |
 | Import | Recognises the format, asks only when unsure | A fixed template | An official should not have to rewrite a file |
 | Database access | SQL by hand | ORM | Spatial queries, locks and the import in one statement |
 | Rights in the database | A role for each job | One owner | A mistake in the server cannot change tables or rewrite logs |
@@ -19,7 +21,8 @@
 
 - No report has been sent to the real AUSEMIO, no code through a real mail provider.
 - While sending is off, the application only counts reports. Somebody has to look into the administration.
-- The map loads all lamps at once. 50,000 were tried on a computer, not on phones.
+- The map loads all lamps at once. With 50,000 of them a computer slowed down to the speed of a phone showed the map in a second; a
+  real phone was not tried.
 - The browser tests run in Chromium only. Safari and Firefox are not tested.
 - The administration is only in Slovak. The boundary of Košice is part of the code
   ([another city](development.md#how-to)).
