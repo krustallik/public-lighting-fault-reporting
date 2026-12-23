@@ -63,9 +63,9 @@ page "$PUBLIC_HOST" '/report?step=1' | grep -qi '^X-Robots-Tag: noindex'
 page "$ADMIN_HOST" /login | grep -qi '^X-Robots-Tag: noindex'
 
 echo "The page, its script and the list of lamps are compressed."
-script="$(page "$PUBLIC_HOST" /map | grep -o '/assets/[^"]*\.js' | head -n 1)"
+script="$(page "$PUBLIC_HOST" /map | sed -n 's|.*src="\(/assets/[^"]*\.js\)".*|\1|p')"
 for path in /map "$script" /api/light-points; do
-  headers="$(compose exec -T web curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' -H "Host: $PUBLIC_HOST" "http://$name-web:8080$path")"
+  headers="$(compose exec -T web curl -s -I -H 'Accept-Encoding: gzip' -H "Host: $PUBLIC_HOST" "http://$name-web:8080$path")"
   grep -qi '^Content-Encoding: gzip' <<< "$headers" || { echo "$path is not compressed." >&2; exit 1; }
 done
 
