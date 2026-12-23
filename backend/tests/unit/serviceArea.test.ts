@@ -135,6 +135,15 @@ describe('committed service-area artifact', () => {
     expect(classify({ latitude: 48.7164, longitude: 22 })).toBe('outside');
   });
 
+  it('checks a list of 50 000 lamps in a moment, so that an import does not stop the server', () => {
+    const classify = loadServiceAreaArtifact();
+    const started = performance.now();
+    for (let i = 0; i < 50_000; i += 1) {
+      classify({ latitude: 48.6 + (i % 250) / 1000, longitude: 21.1 + Math.floor(i / 250) / 1000 });
+    }
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it('treats an exact exterior vertex of the committed Košice boundary as inside', () => {
     const boundary = JSON.parse(
       readFileSync(new URL('../../src/data/service-area/kosice-city.geojson', import.meta.url), 'utf8'),

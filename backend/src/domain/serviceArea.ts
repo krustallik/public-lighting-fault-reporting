@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import IndexedPointInAreaLocator from 'jsts/org/locationtech/jts/algorithm/locate/IndexedPointInAreaLocator.js';
 import Coordinate from 'jsts/org/locationtech/jts/geom/Coordinate.js';
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js';
+import Location from 'jsts/org/locationtech/jts/geom/Location.js';
 import IsValidOp from 'jsts/org/locationtech/jts/operation/valid/IsValidOp.js';
 import RelateOp from 'jsts/org/locationtech/jts/operation/relate/RelateOp.js';
 import type Polygon from 'jsts/org/locationtech/jts/geom/Polygon.js';
@@ -95,6 +97,18 @@ export function loadServiceAreaArtifact(
   }
 }
 
+/** Slow, and needed only for a point exactly on a line: the outer edge belongs to the area, the edge of a hole does not. */
+function classifyEdge(geometry: Polygon, coordinate: Coordinate): ServiceAreaClassification {
+  const point = geometryFactory.createPoint(coordinate);
+  for (let polygonIndex = 0; polygonIndex < geometry.getNumGeometries(); polygonIndex += 1) {
+    const polygon = geometry.getGeometryN(polygonIndex);
+    for (let ringIndex = 0; ringIndex < polygon.getNumInteriorRing(); ringIndex += 1) {
+      if (RelateOp.intersects(polygon.getInteriorRingN(ringIndex), point)) return 'outside';
+    }
+  }
+  return 'inside';
+}
+
 export function createServiceAreaClassifier(boundary: unknown): (point: unknown) => ServiceAreaClassification {
   let geometry: Polygon;
   try {
@@ -102,6 +116,8 @@ export function createServiceAreaClassifier(boundary: unknown): (point: unknown)
   } catch {
     return () => 'unavailable';
   }
+  // The border has thousands of corners. The locator sorts them once, so that a check reads only a few of them.
+  const locator = new IndexedPointInAreaLocator(geometry);
 
   return (value: unknown): ServiceAreaClassification => {
     if (!value || typeof value !== 'object' || !('latitude' in value) || !('longitude' in value)) {
@@ -122,15 +138,10 @@ export function createServiceAreaClassifier(boundary: unknown): (point: unknown)
       return 'invalid-coordinate';
 
     try {
-      const point = geometryFactory.createPoint(new Coordinate(longitude, latitude));
-      const polygonCount = geometry.getGeometryType() === 'Polygon' ? 1 : geometry.getNumGeometries();
-      for (let polygonIndex = 0; polygonIndex < polygonCount; polygonIndex += 1) {
-        const polygon = geometry.getGeometryType() === 'Polygon' ? geometry : geometry.getGeometryN(polygonIndex);
-        for (let ringIndex = 0; ringIndex < polygon.getNumInteriorRing(); ringIndex += 1) {
-          if (RelateOp.intersects(polygon.getInteriorRingN(ringIndex), point)) return 'outside';
-        }
-      }
-      return RelateOp.covers(geometry, point) ? 'inside' : 'outside';
+      const coordinate = new Coordinate(longitude, latitude);
+      const location = locator.locate(coordinate);
+      if (location === Location.BOUNDARY) return classifyEdge(geometry, coordinate);
+      return location === Location.INTERIOR ? 'inside' : 'outside';
     } catch {
       return 'unavailable';
     }

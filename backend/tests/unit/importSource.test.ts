@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readImportSource } from '../../src/services/importSource/readImportSource.js';
 import { ImportColumnsError } from '../../src/services/importSource/readResult.js';
 import { parseImportSource } from '../support/streetLightsImport.js';
@@ -202,6 +202,31 @@ describe('JSON and GeoJSON', () => {
     expect(() => read('{"type":"FeatureCollection"}', 'x.json')).toThrow('musí obsahovať pole features');
   });
 
+  it.each([
+    ['endless nesting', '['.repeat(200_000) + ']'.repeat(200_000)],
+    ['millions of empty objects', `[${'{},'.repeat(1_000_000)}{}]`],
+  ])('refuses %s before building it in memory', (_name, text) => {
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      expect(() => read(text, 'x.json')).toThrow('Súbor JSON má priveľa záznamov alebo vnorených údajov');
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('does not count brackets inside a text as nesting', () => {
+    const number = `\\"${'['.repeat(60)}`;
+    expect(read(`[{"cislo":"${number}","lat":48.7,"lon":21.2}]`, 'x.json').rows[0].payload).toMatchObject({
+      latitude: 48.7,
+    });
+  });
+
+  it('refuses objects with hundreds of different keys', () => {
+    const wide = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`k${i}`, i]));
+    expect(() => read(JSON.stringify([wide]), 'x.json')).toThrow('Súbor má priveľa stĺpcov');
+  });
+
   it('reports invalid JSON', () => {
     expect(() => read('{"items":[', 'x.json')).toThrow('Súbor nie je platný JSON');
   });
@@ -269,6 +294,23 @@ describe('row problems', () => {
 
   it.each(['', '  \n ', 'cislo;lat;lon\n'])('reports the empty file %j', (text) => {
     expect(() => read(text)).toThrow(/Súbor je prázdny|neobsahuje žiadne dátové riadky/);
+  });
+
+  it('refuses a file with an endless cell, whether quoted or not, and names the line', () => {
+    const endless = 'x'.repeat(10_001);
+    expect(() => read(`cislo;lat;lon\n${endless};48,7;21,2`)).toThrow('Riadok 2 obsahuje príliš dlhý text');
+    expect(() => read(`cislo;lat;lon\n"${endless}";48,7;21,2`)).toThrow('Riadok 2 obsahuje príliš dlhý text');
+    expect(() => read(`cislo;lat;lon\n1;48,7;21,2;${'y'.repeat(10_000)}`)).not.toThrow();
+  });
+
+  it('refuses a row with hundreds of columns', () => {
+    expect(() => read(`cislo;lat;lon\n${';'.repeat(500)}`)).toThrow('Riadok 2 má priveľa stĺpcov');
+  });
+
+  it('stops reading as soon as there are more rows than an import may have', () => {
+    // The broken quoting comes after the limit: only a reader that did not stop would complain about it.
+    const text = `cislo;lat;lon\n${'1;2;3\n'.repeat(50_100)}"broken"x;1;2`;
+    expect(() => read(text)).toThrow('Súbor presahuje limit 50000 riadkov');
   });
 
   it('keeps parseImportSource returning the same rows', () => {
