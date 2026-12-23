@@ -1,18 +1,46 @@
-# Once a month one pull request with the updates of each part. The tests of CI decide whether it can be merged.
+# Once a month one pull request for each group below. When all its checks are green, it can be merged.
+# The updates under "ignore" need more than that. Look at them once a year, and take a line out when its reason is gone.
 version: 2
 updates:
   - package-ecosystem: npm
     directories: ['/', /backend, /frontend]
     schedule: { interval: monthly }
+    # A bad or stolen version is usually found and withdrawn within days.
+    cooldown: { default-days: 7 }
     groups:
       packages: { patterns: ['*'], update-types: [minor, patch] }
+      # Big steps of packages that work only together.
+      build: { patterns: [vite, '@vitejs/*', vitest, '@vitest/*'] }
+      quality: { patterns: [eslint, '@eslint/*', eslint-plugin-*, typescript-eslint] }
+    ignore:
+      # The checks of the code (typescript-eslint) do not support a newer one yet.
+      - { dependency-name: typescript, versions: ['>=6.1.0'] }
+      # The same version as Node.js in the images.
+      - { dependency-name: '@types/node', update-types: ['version-update:semver-major'] }
+      # These need changes of the code. Express 4 gets fixes until December 2027; React 18 gets only security fixes.
+      - { dependency-name: express, update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/express', update-types: ['version-update:semver-major'] }
+      - { dependency-name: react, update-types: ['version-update:semver-major'] }
+      - { dependency-name: react-dom, update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/react', update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/react-dom', update-types: ['version-update:semver-major'] }
+      - { dependency-name: leaflet.markercluster, update-types: ['version-update:semver-major'] }
   - package-ecosystem: docker
     directories: [/backend, /frontend, /database/production]
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     groups:
       images: { patterns: ['*'] }
+    ignore:
+      # Version 24 gets fixes until April 2028.
+      - { dependency-name: node, update-types: ['version-update:semver-major'] }
+      # A newer PostgreSQL cannot read the files of version 16, which gets fixes until November 2028.
+      - { dependency-name: postgis/postgis, update-types: ['version-update:semver-major'] }
+      # Odd versions of Nginx are in development, the even ones are stable.
+      - { dependency-name: nginx, versions: ['~> 1.31.0', '~> 1.33.0', '~> 1.35.0'] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     groups:
       actions: { patterns: ['*'] }

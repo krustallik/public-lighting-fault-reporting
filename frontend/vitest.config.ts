@@ -6,9 +6,9 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'apps/public/src'),
-      '@admin': path.resolve(__dirname, 'apps/admin/src'),
-      '@shared': path.resolve(__dirname, 'shared'),
+      '@': path.resolve(import.meta.dirname, 'apps/public/src'),
+      '@admin': path.resolve(import.meta.dirname, 'apps/admin/src'),
+      '@shared': path.resolve(import.meta.dirname, 'shared'),
     },
   },
   test: {

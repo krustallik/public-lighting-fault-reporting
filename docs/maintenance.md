@@ -91,6 +91,8 @@ report up in AUSEMIO by its code. If the city refuses every report, its form has
 | Every month | Dependabot opens pull requests with updates. If all checks are green, merge them |
 | Every month | Update the system of the server (`apt upgrade`) and restart it |
 | Every half year | Try to restore a copy on another computer |
+| Every year | Look at the updates that [`dependabot.yml`](../.github/dependabot.yml) leaves out; the reasons stand there |
+| By December 2027 | Move to Express 5; version 4 stops getting fixes |
 | By April 2028 | Move to a newer Node.js; version 24 stops getting fixes |
 | By November 2028 | Move to a newer PostgreSQL; the same for version 16 |
 

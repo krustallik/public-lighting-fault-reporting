@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import { createMigrationPool } from '../db/migrationPool.js';
 import { runMigrations } from '../db/migrate.js';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const migrationPool = createMigrationPool(process.env);
 try {

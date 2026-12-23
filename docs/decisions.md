@@ -5,6 +5,7 @@
 | What a lamp is | Number and position | Also address, type, state | The city export has nothing more, and the rest would grow old |
 | Choosing a place | A lamp from the list | Any point or an address | A pole number is exact for the repair crew |
 | Two sites | Two applications on two addresses | One with a hidden part | Residents do not get the code or the cookie of the administration |
+| Oldest browsers | From the autumn of 2022 | The choice of the build tool | The tool leaves out more of them with every big version, and an older iPhone would get the page of a computer |
 | Personal data | Only passed on | Stored here | What is not stored cannot leak. The price: without sending to the city nobody can contact the resident |
 | Sending to AUSEMIO | Off until switched on in two places | On from the start | A report cannot be taken back, and the interface is not confirmed |
 | When it is sent | While the resident waits | Later from a queue | Contacts would have to be stored for later |

@@ -15,11 +15,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["apps/public/src/*"],
-      "@admin/*": ["apps/admin/src/*"],
-      "@shared/*": ["shared/*"]
+      "@/*": ["./apps/public/src/*"],
+      "@admin/*": ["./apps/admin/src/*"],
+      "@shared/*": ["./shared/*"]
     }
   }
 }
