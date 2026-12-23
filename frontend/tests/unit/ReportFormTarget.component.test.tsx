@@ -58,10 +58,9 @@ describe('report form: selected lamp and restored draft', () => {
     await advanceToContactStep(user);
 
     const oldFileInput = screen.getByLabelText('Prílohy') as HTMLInputElement;
-    const attachment = new File(['synthetic'], 'synthetic.txt', { type: 'text/plain' });
+    const attachment = new File(['synthetic'], 'synthetic.jpg', { type: 'image/jpeg' });
     await user.upload(oldFileInput, attachment);
-    expect(oldFileInput.files?.length).toBe(1);
-    expect(screen.getByText(/synthetic\.txt/)).not.toBeNull();
+    expect(screen.getByText(/synthetic\.jpg/)).not.toBeNull();
 
     await user.type(screen.getByLabelText(/E-mail/), 'not-an-email');
     await user.click(screen.getByRole('checkbox'));
@@ -74,7 +73,7 @@ describe('report form: selected lamp and restored draft', () => {
     expect((screen.getByLabelText(/Bližší popis/) as HTMLTextAreaElement).value).toBe('');
     expect((screen.getByLabelText(/Tel\. kontakt na Vás/) as HTMLInputElement).value).toBe('');
     expect((screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }) as HTMLInputElement).checked).toBe(false);
-    expect(screen.queryByText(/synthetic\.txt/)).toBeNull();
+    expect(screen.queryByText(/synthetic\.jpg/)).toBeNull();
 
     await advanceToContactStep(user);
     expect((screen.getByLabelText(/E-mail/) as HTMLInputElement).value).toBe('');
@@ -92,15 +91,14 @@ describe('report form: selected lamp and restored draft', () => {
     await advanceToContactStep(user);
 
     const oldFileInput = screen.getByLabelText('Prílohy') as HTMLInputElement;
-    const tooLarge = new File(['x'], 'oversized.txt', { type: 'text/plain' });
+    const tooLarge = new File(['x'], 'oversized.jpg', { type: 'image/jpeg' });
     Object.defineProperty(tooLarge, 'size', { configurable: true, value: 10 * 1024 * 1024 + 1 });
     await user.upload(oldFileInput, tooLarge);
     expect(await screen.findByText('Súbor môže mať najviac 10 MiB')).not.toBeNull();
     expect(oldFileInput.files?.length).toBe(0);
     expect(oldFileInput.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(oldFileInput.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'Súbor môže mať najviac 10 MiB',
-    );
+    expect(oldFileInput.getAttribute('aria-describedby')).toContain('files-error');
+    expect(document.getElementById('files-error')?.textContent).toBe('Súbor môže mať najviac 10 MiB');
 
     await user.click(screen.getByRole('button', { name: 'Target B' }));
     await waitForLamp('LP-2');
@@ -220,10 +218,10 @@ describe('report form: selected lamp and restored draft', () => {
       await user.click(screen.getByRole('button', { name: 'Target B' }));
       await waitFor(() => expect(getLightPointMock).toHaveBeenCalledWith(2));
       await act(async () => {
-        delayedRestore.resolve([new File(['stale attachment'], 'old-target.txt', { type: 'text/plain' })]);
+        delayedRestore.resolve([new File(['stale attachment'], 'old-target.jpg', { type: 'image/jpeg' })]);
       });
 
-      expect(screen.queryByText('old-target.txt')).toBeNull();
+      expect(screen.queryByText('old-target.jpg')).toBeNull();
     } finally {
       attachmentReader.mockRestore();
     }

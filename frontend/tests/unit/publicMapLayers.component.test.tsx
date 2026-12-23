@@ -125,6 +125,36 @@ describe('lamps', () => {
   });
 });
 
+describe('a change of the language or of the page around the map', () => {
+  it('renames the lamps and an open popup in place', () => {
+    const points = [lamp(1)];
+    const view = render(show({ points }));
+    const marker = screen.getByRole('button', { name: 'Lamp: INV-1. Choose' });
+    fireEvent.click(marker);
+    const labels = { ...props.labels, inventory: 'Lampa', choose: 'Vybrať' };
+    const selected = vi.fn();
+    view.rerender(show({ points, labels, onSelect: selected }));
+
+    expect(screen.getByRole('button', { name: 'Lampa: INV-1. Vybrať' })).toBe(marker);
+    expect(marker.title).toBe('Lampa: INV-1. Vybrať');
+    expect(document.querySelector('.leaflet-popup')!.textContent).toContain('Lampa: INV-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Vybrať' }));
+    expect(selected.mock.calls).toEqual([[lamp(1)]]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('names also the lamps that appear only later', () => {
+    const points = Array.from({ length: 5 }, (_, index) => lamp(index + 1, 48.71 + index / 1000));
+    const view = render(show({ points }));
+    expect(screen.queryByRole('button', { name: /INV-3/ })).toBeNull();
+    view.rerender(show({ points, labels: { ...props.labels, inventory: 'Lampa' } }));
+    act(() => {
+      map!.setView([48.712, 21.26], 18, { animate: false });
+    });
+    expect(screen.getByRole('button', { name: 'Lampa: INV-3. Choose' })).toBeTruthy();
+  });
+});
+
 describe('position of the device', () => {
   const position = { latitude: 48.7, longitude: 21.25, accuracy: 40 };
   const drawn = () => [

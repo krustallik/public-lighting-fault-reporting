@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import type { LightPoint } from '@/types/lightPoint';
@@ -33,6 +33,44 @@ function useMarkerSizes(map: L.Map | null): MapMarkerSizesPx | null {
   return sizes;
 }
 
+interface LampActions {
+  labels: LampLabels;
+  onSelect: (point: LightPoint) => void;
+}
+
+/** A marker of one lamp. Its texts are made only when it appears: of 50,000 lamps the map shows a few hundred. */
+class LampMarker extends L.Marker {
+  constructor(
+    private readonly point: LightPoint,
+    icon: L.DivIcon,
+    private readonly current: Readonly<{ current: LampActions }>,
+  ) {
+    super([point.latitude, point.longitude], { icon });
+  }
+
+  override onAdd(map: L.Map): this {
+    super.onAdd(map);
+    if (!this.getPopup()) this.bindPopup(() => this.popup());
+    this.getElement()?.setAttribute('role', 'button');
+    this.rename();
+    return this;
+  }
+
+  rename(): void {
+    const element = this.getElement();
+    if (!element) return;
+    const { inventory, choose } = this.current.current.labels;
+    element.title = `${inventory}: ${this.point.inventory_number}. ${choose}`;
+    element.setAttribute('aria-label', element.title);
+    if (this.isPopupOpen()) this.getPopup()?.update();
+  }
+
+  private popup(): HTMLElement {
+    const { labels } = this.current.current;
+    return createLightPointPopup(this.point, labels, () => this.current.current.onSelect(this.point));
+  }
+}
+
 /** One marker for each lamp; lamps close to each other are drawn as one circle with their count. */
 export function useLampMarkers(
   map: L.Map | null,
@@ -41,6 +79,14 @@ export function useLampMarkers(
   onSelect: (point: LightPoint) => void,
 ): void {
   const sizes = useMarkerSizes(map);
+  const drawn = useRef<L.MarkerClusterGroup | null>(null);
+  // Another language must not draw all the lamps again, so the markers look here for what is valid now.
+  const actions = useRef<LampActions>({ labels: { inventory, choose }, onSelect });
+
+  useEffect(() => {
+    actions.current = { labels: { inventory, choose }, onSelect };
+    drawn.current?.eachLayer((marker) => (marker as LampMarker).rename());
+  }, [inventory, choose, onSelect]);
 
   useEffect(() => {
     if (!map || !sizes) return;
@@ -49,23 +95,18 @@ export function useLampMarkers(
       showCoverageOnHover: false,
       maxClusterRadius: 50,
       disableClusteringAtZoom: 18,
+      // The page answers between the parts of a long list.
+      chunkedLoading: true,
+      chunkInterval: 50,
+      chunkDelay: 10,
       iconCreateFunction: (cluster) => clusterIcon(cluster.getChildCount(), sizes),
     });
-    lamps.addLayers(
-      points.map((point) => {
-        const label = `${inventory}: ${point.inventory_number}. ${choose}`;
-        return L.marker([point.latitude, point.longitude], { icon, title: label })
-          .bindPopup(() => createLightPointPopup(point, { inventory, choose }, () => onSelect(point)))
-          .on('add', (event) => {
-            const element = (event.target as L.Marker).getElement();
-            element?.setAttribute('role', 'button');
-            element?.setAttribute('aria-label', label);
-          });
-      }),
-    );
+    lamps.addLayers(points.map((point) => new LampMarker(point, icon, actions)));
     map.addLayer(lamps);
+    drawn.current = lamps;
     return () => {
+      drawn.current = null;
       map.removeLayer(lamps);
     };
-  }, [map, sizes, points, inventory, choose, onSelect]);
+  }, [map, sizes, points]);
 }

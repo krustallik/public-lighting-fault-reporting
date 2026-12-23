@@ -6,7 +6,7 @@ import {
 } from '@/config/ausemioForm';
 import type { ReportFormLocale } from '@/i18n/reportFormLocale';
 import type { ReportFormValues } from '@/schemas/reportSchema';
-import { formatInternationalPhone } from '@/utils/internationalPhone';
+import { normalizePhone } from '@/utils/phone';
 
 /**
  * Builds the multipart body for the local report endpoint. The only location
@@ -41,7 +41,7 @@ export function buildReportFormData(
   if (faultType === AUSEMIO_FAULT_TYPE_OTHER && otherFaultText) {
     formData.append(AUSEMIO_FIELDS.otherFault, otherFaultText);
   }
-  formData.append(AUSEMIO_FIELDS.phone, formatInternationalPhone(values.phone));
+  formData.append(AUSEMIO_FIELDS.phone, normalizePhone(values.phone) ?? values.phone);
 
   for (const file of files) {
     formData.append(AUSEMIO_FIELDS.files, file);

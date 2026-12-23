@@ -3,6 +3,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { AUSEMIO_FAULT_TYPE_CODES, AUSEMIO_FAULT_TYPE_OTHER } from '@/config/ausemioForm';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
 import { shouldShowOtherFault, type ReportFormValues } from '@/schemas/reportSchema';
+import { normalizePhone } from '@/utils/phone';
 import type { SelectedLampState } from '../hooks/useSelectedLamp';
 import styles from '../fields.module.css';
 import { errorAttributes, FieldError } from './FieldError';
@@ -29,6 +30,8 @@ export function FaultStep({ form, messages, lamp }: FaultStepProps) {
       if (event.target.value !== AUSEMIO_FAULT_TYPE_OTHER) setValue('otherFaultText', '', { shouldDirty: true });
     },
   });
+  const enteredPhone = watch('phone').trim();
+  const understoodPhone = normalizePhone(enteredPhone);
   const phone = register('phone', {
     onChange: () => {
       if (errors.phone) void trigger('phone');
@@ -74,10 +77,11 @@ export function FaultStep({ form, messages, lamp }: FaultStepProps) {
 
       {shouldShowOtherFault(watch('faultType')) && (
         <div className={styles.field}>
-          <label htmlFor="otherFaultText">{t.otherFaultLabel}</label>
+          <label htmlFor="otherFaultText">{t.otherFaultLabel} *</label>
           <textarea
             id="otherFaultText"
             rows={3}
+            aria-required="true"
             {...errorAttributes('otherFaultText', errors.otherFaultText)}
             {...register('otherFaultText')}
           />
@@ -98,6 +102,9 @@ export function FaultStep({ form, messages, lamp }: FaultStepProps) {
         />
         <p className={styles.hint} id="phone-hint">
           {t.phoneHint}
+        </p>
+        <p className={styles.status} role="status">
+          {understoodPhone && understoodPhone !== enteredPhone ? t.phoneUnderstood(understoodPhone) : ''}
         </p>
         <FieldError field="phone" message={errors.phone?.message} />
       </div>

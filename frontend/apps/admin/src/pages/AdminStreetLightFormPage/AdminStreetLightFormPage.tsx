@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { adminPath } from '@admin/config/adminRoutes';
 import { adminApi } from '@admin/services/adminApi';
+import { AdminApiError } from '@admin/services/adminHttp';
 import {
   streetLightSchema,
   type StreetLightFormInput,
@@ -18,6 +19,9 @@ export function AdminStreetLightFormPage() {
   const navigate = useNavigate();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(!isEdit);
+  const [updatedAt, setUpdatedAt] = useState('');
+  /** Why the server did not save, when the administrator can decide what to do about it. */
+  const [refusal, setRefusal] = useState<'LAMP_CHANGED' | 'LAMP_OUTSIDE_CITY' | null>(null);
 
   const {
     register,
@@ -34,11 +38,13 @@ export function AdminStreetLightFormPage() {
     },
   });
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!id) return;
     adminApi
       .getStreetLight(Number(id))
       .then((row) => {
+        setUpdatedAt(row.updated_at);
+        setRefusal(null);
         reset({
           inventoryNumber: row.inventory_number,
           latitude: Number(row.latitude),
@@ -48,17 +54,21 @@ export function AdminStreetLightFormPage() {
       })
       .catch((err) => setLoadError(errorMessage(err, 'Načítanie zlyhalo')));
   }, [id, reset]);
+  useEffect(load, [load]);
 
-  const onSubmit = async (values: StreetLightFormValues) => {
+  const save = async (values: StreetLightFormValues, allowOutside?: true) => {
+    setRefusal(null);
     try {
       if (isEdit && id) {
-        await adminApi.updateStreetLight(Number(id), values);
+        await adminApi.updateStreetLight(Number(id), { ...values, updatedAt, allowOutside });
         void navigate(adminPath('street-lights', id));
       } else {
-        const created = await adminApi.createStreetLight(values);
+        const created = await adminApi.createStreetLight({ ...values, allowOutside });
         void navigate(adminPath('street-lights', created.id));
       }
     } catch (err) {
+      const code = err instanceof AdminApiError ? err.code : undefined;
+      if (code === 'LAMP_CHANGED' || code === 'LAMP_OUTSIDE_CITY') setRefusal(code);
       setError('root', {
         message: errorMessage(err, 'Uloženie zlyhalo'),
       });
@@ -88,7 +98,12 @@ export function AdminStreetLightFormPage() {
         </Link>
       </header>
 
-      <form className={`${styles.card} ${styles.form}`} onSubmit={handleSubmit(onSubmit)} noValidate>
+      <form
+        className={`${styles.card} ${styles.form}`}
+        onSubmit={handleSubmit((values) => save(values))}
+        onChange={() => setRefusal(null)}
+        noValidate
+      >
         <div className={styles.field}>
           <label htmlFor="inventoryNumber">Číslo stožiara *</label>
           <input
@@ -142,6 +157,21 @@ export function AdminStreetLightFormPage() {
           <p className={styles.error} role="alert">
             {errors.root.message}
           </p>
+        )}
+        {refusal === 'LAMP_CHANGED' && (
+          <button type="button" className={styles.buttonSecondary} onClick={load}>
+            Načítať aktuálne údaje
+          </button>
+        )}
+        {refusal === 'LAMP_OUTSIDE_CITY' && (
+          <button
+            type="button"
+            className={styles.buttonSecondary}
+            disabled={isSubmitting}
+            onClick={() => void handleSubmit((values) => save(values, true))()}
+          >
+            Uložiť aj tak
+          </button>
         )}
 
         <button type="submit" className={styles.button} disabled={isSubmitting}>

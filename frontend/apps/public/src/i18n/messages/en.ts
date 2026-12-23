@@ -14,9 +14,13 @@ export const en: ReportFormMessages = {
   },
   validation: {
     invalidEmail: 'Invalid email address',
-    invalidPhone: 'Enter an international number such as +421901234567 (8–15 digits).',
+    invalidPhone: 'Enter a valid phone number, e.g. 0901 234 567 or +44 20 7946 0958.',
     consentRequired: 'You must agree to personal data processing',
     invalidFile: 'Invalid file',
+    fileType: (name) => `The file ${name} is neither a photo nor a PDF.`,
+    emptyFile: (name) => `The file ${name} is empty.`,
+    maxTextLength: (max) => `The text may have at most ${max} characters`,
+    otherFaultRequired: 'Describe the other fault',
     invalidOption: 'Select a valid VO option',
     faultTypeRequired: 'Select a fault type',
     maxFileSize: (maxMiB) => `Each file must be no larger than ${maxMiB} MiB`,
@@ -36,7 +40,8 @@ export const en: ReportFormMessages = {
     faultTypeLabel: 'Fault type',
     otherFaultLabel: 'Other type of fault',
     attachmentsLabel: 'Attachments',
-    attachmentsHint: `You can attach up to ${REPORT_FILE_MAX_COUNT} files: each up to ${REPORT_FILE_MAX_MIB} MiB, ${REPORT_FILES_MAX_TOTAL_MIB} MiB in total.`,
+    attachmentsHint: `You can attach up to ${REPORT_FILE_MAX_COUNT} photos or PDF files: each up to ${REPORT_FILE_MAX_MIB} MiB, ${REPORT_FILES_MAX_TOTAL_MIB} MiB in total.`,
+    removeAttachment: (name) => `Remove the attachment ${name}`,
     attachmentsSaving: 'Saving attachments in this browser…',
     attachmentsRestoring: 'Restoring attachments for this unfinished report…',
     attachmentsRestoreFailed: 'Attachments could not be restored. Select them again before continuing.',
@@ -48,8 +53,8 @@ export const en: ReportFormMessages = {
       'This unfinished report could not be saved in this browser. Reloading may clear the entered data.',
     contactLegend: 'Contact',
     phoneLabel: 'Phone number',
-    phoneHint:
-      'Enter an international number with + and its country code, e.g. +421901234567. Use 8–15 digits; a country code is never added automatically.',
+    phoneHint: 'For example +44 20 7946 0958. A number without the country code is taken as Slovak, e.g. 0901 234 567.',
+    phoneUnderstood: (number) => `Your number: ${number}`,
     emailLabel: 'Email',
     emailVerificationLegend: 'Email verification',
     emailVerificationChecking: 'Checking the email verification setting…',
@@ -169,6 +174,8 @@ export const en: ReportFormMessages = {
       tooMany:
         'Too many reports came from this network in a short time. Try again in a few minutes; what you filled in is kept.',
       tooLarge: 'The text or the attachments are too large. Return to the report and make them smaller.',
+      fileType:
+        'One of the attachments is neither a photo nor a PDF, or is damaged. Return to the report and remove it.',
       lampGone:
         'The selected street light is no longer in the inventory or cannot be reported. Choose another one on the map.',
       refused: 'The server did not accept the report. Return to it and check what you filled in.',

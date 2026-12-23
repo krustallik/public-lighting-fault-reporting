@@ -14,7 +14,7 @@ const validForm = {
 };
 
 function fileWithSize(size: number): File {
-  const file = new File(['x'], 'synthetic.bin', { type: 'application/octet-stream' });
+  const file = new File(['x'], 'synthetic.jpg', { type: 'image/jpeg' });
   Object.defineProperty(file, 'size', { configurable: true, value: size });
   return file;
 }
@@ -46,16 +46,33 @@ describe('city report schemas', () => {
     expect(schema.safeParse({ ...validForm, consent: false }).success).toBe(false);
   });
 
-  it('requires explicit international digits and allows long free text', () => {
+  it('accepts free text up to the limit of the server and a phone the way people write it', () => {
     const schema = createReportFormSchema(messages);
-    expect(schema.safeParse({ ...validForm, detailDescription: 'd'.repeat(2501) }).success).toBe(true);
-    expect(schema.safeParse({ ...validForm, faultType: 'Q99', otherFaultText: 'o'.repeat(2501) }).success).toBe(true);
-    expect(schema.safeParse({ ...validForm, phone: '0901234567' }).success).toBe(false);
-    expect(schema.safeParse({ ...validForm, phone: '+421 901234567' }).success).toBe(false);
+    const tooLong = 'The text may have at most 2000 characters';
+    const problems = (changes: object) =>
+      schema.safeParse({ ...validForm, ...changes }).error?.issues.map(({ path, message }) => [path[0], message]) ?? [];
+    expect(problems({ detailDescription: 'd'.repeat(2000) })).toEqual([]);
+    expect(problems({ detailDescription: 'd'.repeat(2001) })).toEqual([['detailDescription', tooLong]]);
+    expect(problems({ faultType: 'Q99', otherFaultText: 'o'.repeat(2000) })).toEqual([]);
+    expect(problems({ faultType: 'Q99', otherFaultText: 'o'.repeat(2001) })).toEqual([['otherFaultText', tooLong]]);
+    expect(problems({ phone: '0901 234 567' })).toEqual([]);
+    expect(problems({ phone: '123' })).toHaveLength(1);
+  });
+
+  it('wants to know what the other fault is, also while the rest of the form is empty', () => {
+    const schema = createReportFormSchema(messages);
+    for (const rest of [validForm, { ...validForm, email: '', consent: false, phone: '' }]) {
+      const issues = schema.safeParse({ ...rest, faultType: 'Q99', otherFaultText: '  ' }).error?.issues ?? [];
+      expect(issues).toContainEqual(
+        expect.objectContaining({ path: ['otherFaultText'], message: 'Describe the other fault' }),
+      );
+    }
   });
 
   it.each(['Q', 'Q1', 'Q2', 'Q3', 'Q4', 'Q6', 'Q10', 'Q61', 'Q99'])('accepts the public fault code %s', (faultType) => {
-    expect(createReportFormSchema(messages).safeParse({ ...validForm, faultType }).success).toBe(true);
+    expect(
+      createReportFormSchema(messages).safeParse({ ...validForm, faultType, otherFaultText: 'Hums' }).success,
+    ).toBe(true);
   });
 
   it.each(['Q5', 'Q8', 'Q20', '16', 'CSS', 'q10', 'Q 10'])('rejects the non-public fault value %s', (faultType) => {
@@ -83,7 +100,6 @@ describe('city report schemas', () => {
     const schema = createReportFilesSchema(messages);
     expect(schema.safeParse(Array.from({ length: 5 }, () => fileWithSize(1))).success).toBe(true);
     expect(schema.safeParse(Array.from({ length: 6 }, () => fileWithSize(1))).success).toBe(false);
-    expect(schema.safeParse([new File([], 'empty.unknown', { type: 'application/x-synthetic' })]).success).toBe(true);
   });
 
   it('allows a file of exactly 10 MiB and rejects one byte more, as the server does', () => {
@@ -101,8 +117,8 @@ describe('city report schemas', () => {
   });
 
   it.each([
-    ['en', 'You can attach up to 5 files: each up to 10 MiB, 16 MiB in total.'],
-    ['sk', 'Môžete priložiť najviac 5 súborov: každý do 10 MiB, spolu do 16 MiB.'],
+    ['en', 'You can attach up to 5 photos or PDF files: each up to 10 MiB, 16 MiB in total.'],
+    ['sk', 'Môžete priložiť najviac 5 fotografií alebo PDF súborov: každý do 10 MiB, spolu do 16 MiB.'],
   ] as const)('tells the resident the enforced limits (%s)', (locale, hint) => {
     expect(getReportFormMessages(locale).form.attachmentsHint).toBe(hint);
   });

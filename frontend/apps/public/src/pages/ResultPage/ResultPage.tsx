@@ -8,6 +8,7 @@ const FAILURE_REASONS: Record<string, ReportFailureReason> = {
   REPORT_CONNECTION_FAILED: 'connection',
   REPORT_RATE_LIMITED: 'tooMany',
   REPORT_TOO_LARGE: 'tooLarge',
+  REPORT_FILE_TYPE: 'fileType',
   REPORT_INVALID_LAMP: 'lampGone',
   REPORT_INVALID: 'refused',
 };

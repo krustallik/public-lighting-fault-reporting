@@ -59,7 +59,13 @@ describe('admin API client', () => {
     });
     await adminApi.getStreetLight(18);
     await adminApi.createStreetLight({ inventoryNumber: 'INV-18', latitude: 48.7, longitude: 21.2 });
-    await adminApi.updateStreetLight(18, { inventoryNumber: 'INV-18A' });
+    await adminApi.updateStreetLight(18, {
+      inventoryNumber: 'INV-18A',
+      latitude: 48.7,
+      longitude: 21.2,
+      allowOutside: true,
+      updatedAt: '2026-10-01T10:00:00.000Z',
+    });
     await adminApi.deleteStreetLight(18);
 
     const listUrl = new URL(fetchMock.mock.calls[0][0] as string, 'http://site.test');
@@ -78,7 +84,13 @@ describe('admin API client', () => {
       latitude: 48.7,
       longitude: 21.2,
     });
-    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({ inventory_number: 'INV-18A' });
+    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({
+      inventory_number: 'INV-18A',
+      latitude: 48.7,
+      longitude: 21.2,
+      allow_outside: true,
+      updated_at: '2026-10-01T10:00:00.000Z',
+    });
     expect(fetchMock.mock.calls[4][1]?.method).toBe('DELETE');
   });
 

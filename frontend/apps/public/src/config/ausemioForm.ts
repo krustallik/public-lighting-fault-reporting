@@ -35,3 +35,16 @@ export const LIGHT_POINT_ID_FIELD = 'lightPointId';
 export const REPORT_FILE_MAX_COUNT = 5;
 export const REPORT_FILE_MAX_MIB = 10;
 export const REPORT_FILES_MAX_TOTAL_MIB = 16;
+
+/** Longer texts are refused by the server. */
+export const REPORT_TEXT_MAX_LENGTH = 2000;
+
+/** For the file dialog. Windows does not know the type of a HEIC photo, so its endings are listed as well. */
+export const REPORT_FILE_TYPES =
+  'image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,image/avif,application/pdf,.heic,.heif';
+
+/** A quick check of what the browser says about a file; the server looks at the content. */
+export function isReportFileType({ name, type }: File): boolean {
+  const ending = /\.[^.]+$/.exec(name.toLowerCase())?.[0];
+  return REPORT_FILE_TYPES.split(',').some((known) => known === type || known === ending);
+}

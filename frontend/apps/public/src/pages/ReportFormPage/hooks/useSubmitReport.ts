@@ -28,6 +28,7 @@ interface SubmitReportOptions {
 /**
  * Sends the report. It is locked in the draft before the request leaves, so when the answer gets
  * lost, only the same report with the same id can be sent again and the server recognises it.
+ * In a browser that forbids storage the lock lasts as long as the page; the id stays in its address.
  */
 export function useSubmitReport(options: SubmitReportOptions) {
   const { lightPointId, step, lastStep, setStep, draft, attachments, verification, forwarding, submission } = options;
@@ -168,11 +169,7 @@ export function useSubmitReport(options: SubmitReportOptions) {
       retryNotBefore: pending?.retryNotBefore ?? null,
       retryBlocked: false,
     };
-    if (!draft.save({ pending: locked })) {
-      sending.current = false;
-      setError(t.draftStorageFailed);
-      return;
-    }
+    draft.save({ pending: locked });
     submission.changePending(locked);
 
     try {
