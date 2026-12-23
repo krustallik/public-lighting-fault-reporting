@@ -137,11 +137,12 @@ describe('committed service-area artifact', () => {
 
   it('checks a list of 50 000 lamps in a moment, so that an import does not stop the server', () => {
     const classify = loadServiceAreaArtifact();
-    const started = performance.now();
+    // Time of the processor, not of the clock: other programs on the computer must not decide the result.
+    const started = process.cpuUsage();
     for (let i = 0; i < 50_000; i += 1) {
       classify({ latitude: 48.6 + (i % 250) / 1000, longitude: 21.1 + Math.floor(i / 250) / 1000 });
     }
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(process.cpuUsage(started).user / 1000).toBeLessThan(2_000);
   });
 
   it('treats an exact exterior vertex of the committed Košice boundary as inside', () => {
