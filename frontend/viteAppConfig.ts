@@ -2,10 +2,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { loadEnv, type UserConfig } from 'vite';
-import { assertFrontendModuleGraph } from './scripts/assertFrontendModuleGraph';
-import { assertProductionBuildConfig, type FrontendApplication } from './scripts/productionBuildConfig';
+import { assertFrontendModuleGraph } from './scripts/assertFrontendModuleGraph.ts';
+import { assertProductionBuildConfig, type FrontendApplication } from './scripts/productionBuildConfig.ts';
 
 const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
+
+/** Browsers from 2022 on. Named here, because the default of Vite drops older ones with every major version. */
+const OLDEST_BROWSERS = ['chrome107', 'edge107', 'firefox104', 'safari16', 'ios16'];
 
 /** The public site and the admin are two separate apps built the same way. */
 export function viteAppConfig(
@@ -39,6 +42,7 @@ export function viteAppConfig(
       fs: { allow: [frontendRoot] },
     },
     build: {
+      target: OLDEST_BROWSERS,
       outDir: path.resolve(frontendRoot, 'dist', app),
       emptyOutDir: true,
     },

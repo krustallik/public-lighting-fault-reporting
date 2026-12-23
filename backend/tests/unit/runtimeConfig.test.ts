@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeConfig } from '../../src/config/index.js';
 
 const PUBLIC_ORIGIN = 'https://mapa.example.sk';
@@ -149,6 +149,13 @@ describe('production runtime configuration boundary', () => {
     ])('is permitted by AUSEMIO_LIVE_CONFIRM=%s: %s', (value, allowed) => {
       expect(createRuntimeConfig(productionEnv({ AUSEMIO_LIVE_CONFIRM: value })).ausemio.allowed).toBe(allowed);
     });
+  });
+
+  it('reads the settings without writing into the log of the server', async () => {
+    const outputs = [vi.spyOn(console, 'log'), vi.spyOn(console, 'error'), vi.spyOn(process.stderr, 'write')];
+    vi.resetModules();
+    await import('../../src/config/index.js');
+    for (const output of outputs) expect(output).not.toHaveBeenCalled();
   });
 
   it('allows development configuration without applying production-only gates', () => {

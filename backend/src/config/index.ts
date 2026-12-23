@@ -3,7 +3,7 @@ import { parseTrustedProxyCidrs } from '../security/clientAddress.js';
 import { port, required, secret, type Env } from './env.js';
 import { smtpSettings, type SmtpSettings } from './smtp.js';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const DEFAULT_JWT_SECRET = 'dev-only-change-in-production';
 const DEFAULT_AUSEMIO_SUBMIT_URL = 'https://kosice.ausem.io/public_issues';
