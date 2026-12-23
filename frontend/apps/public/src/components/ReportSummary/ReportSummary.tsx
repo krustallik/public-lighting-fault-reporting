@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
 import { shouldShowOtherFault, type ReportFormValues } from '@/schemas/reportSchema';
+import { normalizePhone } from '@/utils/phone';
 import styles from './ReportSummary.module.css';
 
 interface ReportSummaryProps {
@@ -22,7 +23,7 @@ export function ReportSummary({ messages, values, lamp, fileNames, emailLabel }:
     [t.reviewDescription, values.detailDescription?.trim()],
     [t.reviewAttachments, fileNames.join(', ') || t.reviewNoAttachments],
     [emailLabel, values.email.trim()],
-    [t.reviewPhone, values.phone.trim()],
+    [t.reviewPhone, normalizePhone(values.phone) ?? values.phone],
   ];
   return (
     <dl className={styles.list}>

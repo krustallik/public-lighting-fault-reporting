@@ -16,7 +16,7 @@
 | Strangers before the opening | Both sites can be [closed by a secret link](deployment.md#4-first-release) |
 | Administration through the public site | Every route checks the host |
 | Another site using the administrator's cookie | `SameSite`, and a changing request must come from the administration itself |
-| Guessing passwords | 20 attempts in 15 minutes per address; an unknown name takes as long as a wrong password |
+| Guessing passwords | 20 failed attempts in 15 minutes for one name from one address, 100 for all names; an unknown name takes as long as a wrong password |
 | False reports by a script | 20 in 10 minutes per address; e-mail codes when switched on |
 | Injected scripts | Content-Security-Policy allows only own files and map pictures; React escapes texts |
 | SQL injection | Parameters only |

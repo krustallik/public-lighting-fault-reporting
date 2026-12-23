@@ -116,12 +116,74 @@ describe('lamps', () => {
     expect(clusters()[0].classList).toContain(`marker-cluster-${size}`);
   });
 
+  describe('in a long list', () => {
+    const points = Array.from({ length: 4500 }, (_, index) => lamp(index + 1));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('are added in parts, so that the page can answer in between', () => {
+      render(show({ points }));
+      expect(clusters().map((cluster) => cluster.textContent)).toEqual(['2000']);
+      vi.runAllTimers();
+      expect(clusters().map((cluster) => cluster.textContent)).toEqual(['4500']);
+    });
+
+    it('do not come back when the page is left before the last part', () => {
+      const view = render(show({ points }));
+      view.unmount();
+      expect(() => vi.runAllTimers()).not.toThrow();
+      expect(clusters()).toHaveLength(0);
+    });
+
+    it('are replaced by a newer list also before the last part', () => {
+      const view = render(show({ points }));
+      view.rerender(show({ points: points.slice(0, 7) }));
+      vi.runAllTimers();
+      expect(clusters().map((cluster) => cluster.textContent)).toEqual(['7']);
+    });
+  });
+
   it('are not drawn again when only something else on the page changed', () => {
     const points = [lamp(1)];
     const view = render(show({ points }));
     const marker = screen.getByRole('button', { name: /INV-1/ });
     view.rerender(show({ points, labels: { ...props.labels } }));
     expect(screen.getByRole('button', { name: /INV-1/ })).toBe(marker);
+  });
+});
+
+describe('a change of the language or of the page around the map', () => {
+  it('renames the lamps and an open popup in place', () => {
+    const points = [lamp(1)];
+    const view = render(show({ points }));
+    const marker = screen.getByRole('button', { name: 'Lamp: INV-1. Choose' });
+    fireEvent.click(marker);
+    const labels = { ...props.labels, inventory: 'Lampa', choose: 'Vybrať' };
+    const selected = vi.fn();
+    view.rerender(show({ points, labels, onSelect: selected }));
+
+    expect(screen.getByRole('button', { name: 'Lampa: INV-1. Vybrať' })).toBe(marker);
+    expect(marker.title).toBe('Lampa: INV-1. Vybrať');
+    expect(document.querySelector('.leaflet-popup')!.textContent).toContain('Lampa: INV-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Vybrať' }));
+    expect(selected.mock.calls).toEqual([[lamp(1)]]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('names also the lamps that appear only later', () => {
+    const points = Array.from({ length: 5 }, (_, index) => lamp(index + 1, 48.71 + index / 1000));
+    const view = render(show({ points }));
+    expect(screen.queryByRole('button', { name: /INV-3/ })).toBeNull();
+    view.rerender(show({ points, labels: { ...props.labels, inventory: 'Lampa' } }));
+    act(() => {
+      map!.setView([48.712, 21.26], 18, { animate: false });
+    });
+    expect(screen.getByRole('button', { name: 'Lampa: INV-3. Choose' })).toBeTruthy();
   });
 });
 

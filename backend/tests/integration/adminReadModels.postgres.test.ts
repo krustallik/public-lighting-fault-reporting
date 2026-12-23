@@ -16,12 +16,7 @@ import {
   type ListStreetLightsQuery,
 } from '../../src/services/adminStreetLights.service.js';
 import { PostgresFaultHistoryStore } from '../../src/services/faultHistory/faultHistoryStore.js';
-import {
-  deleteLightPoint,
-  getLightPointById,
-  getLightPointsInViewport,
-  updateLightPoint,
-} from '../../src/services/lightPoints.service.js';
+import { deleteLightPoint, getLightPointById, updateLightPoint } from '../../src/services/lightPoints.service.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 
 const tag = `READ-${process.pid}-${Date.now()}`;
@@ -199,13 +194,6 @@ describe.skipIf(!databaseTestsEnabled)('what the admin panel reads from PostgreS
     expect(await found(`${tag.toLowerCase()}-OL`)).toEqual([lamp.old]);
     expect(await found(String(lamp.recent))).toContain(lamp.recent);
     expect(await found(`${tag}-nothing`)).toEqual([]);
-  });
-
-  it('returns only the lamps inside the visible part of the map', async () => {
-    const visible = await getLightPointsInViewport([21.205, 48.69, 21.225, 48.71]);
-    const mine = visible.filter((row) => row.inventory_number.startsWith(tag));
-    expect(mine.map((row) => row.id)).toEqual([lamp.old, lamp.recent]);
-    expect(mine[0]).toMatchObject({ latitude: '48.7', longitude: '21.22' });
   });
 
   it('changes and deletes exactly the chosen lamp', async () => {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAP_THEME_STORAGE_KEY, usePrefersColorScheme } from '@/hooks/usePrefersColorScheme';
+import { usePrefersColorScheme } from '@/hooks/usePrefersColorScheme';
+import { THEME_STORAGE_KEY } from '@/utils/colorScheme';
 
 let systemMatchesDark = false;
 const listeners = new Set<EventListenerOrEventListenerObject>();
@@ -60,11 +61,11 @@ describe('usePrefersColorScheme', () => {
     act(() => result.current[1]('light'));
     act(() => dispatchSystemPreference(true));
     expect(result.current[0]).toBe('light');
-    expect(localStorage.getItem(MAP_THEME_STORAGE_KEY)).toBe('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
   });
 
   it('prefers a previously selected theme over the current system preference', () => {
-    localStorage.setItem(MAP_THEME_STORAGE_KEY, 'dark');
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
     systemMatchesDark = false;
 
     const { result } = renderHook(() => usePrefersColorScheme());
@@ -90,5 +91,12 @@ describe('usePrefersColorScheme', () => {
 
     expect(result.current[0]).toBe('dark');
     setItem.mockRestore();
+  });
+
+  it('takes over a theme chosen on another page when the browser goes back', () => {
+    const { result } = renderHook(() => usePrefersColorScheme());
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    expect(result.current[0]).toBe('dark');
   });
 });

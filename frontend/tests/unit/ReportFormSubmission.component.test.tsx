@@ -78,7 +78,7 @@ describe('report form: sending and repeating', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.upload(
       screen.getByLabelText('Prílohy'),
-      new File(['synthetic'], 'synthetic.txt', { type: 'text/plain' }),
+      new File(['synthetic'], 'synthetic.jpg', { type: 'image/jpeg' }),
     );
     await user.type(screen.getByLabelText(/E-mail/), 'uat-synthetic@example.invalid');
     await user.click(screen.getByRole('checkbox'));
@@ -115,7 +115,7 @@ describe('report form: sending and repeating', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     await user.upload(
       screen.getByLabelText('Prílohy'),
-      new File(['synthetic'], 'synthetic.txt', { type: 'text/plain' }),
+      new File(['synthetic'], 'synthetic.jpg', { type: 'image/jpeg' }),
     );
     await user.type(screen.getByLabelText(/E-mail/), 'uat-synthetic@example.invalid');
     await user.click(screen.getByRole('checkbox'));
@@ -168,7 +168,7 @@ describe('report form: sending and repeating', () => {
     await user.type(screen.getByLabelText(/Email/), 'reporter@example.test');
     await user.click(screen.getByRole('checkbox'));
 
-    const attachment = new File(['synthetic'], 'synthetic.txt', { type: 'text/plain' });
+    const attachment = new File(['synthetic'], 'synthetic.jpg', { type: 'image/jpeg' });
     await user.upload(screen.getByLabelText('Attachments'), attachment);
     await reviewAndSend(user, 'Save report locally');
 
@@ -199,7 +199,7 @@ describe('report form: sending and repeating', () => {
     expect(submitted.get('properties[tel_cislo]')).toBe('+421901234567');
     expect(submitted.get('email')).toBe('reporter@example.test');
     expect(submitted.get('locale')).toBe('en');
-    expect((submitted.get('files[]') as File).name).toBe('synthetic.txt');
+    expect((submitted.get('files[]') as File).name).toBe('synthetic.jpg');
     for (const removed of [
       'reportTarget',
       'automaticAddress',

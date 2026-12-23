@@ -16,7 +16,8 @@ later.** In return there is no store of residents' personal data to protect.
 `backend/src/routes/reports.routes.ts` and `services/faultHistory/recordSubmission.ts`:
 
 1. At most 20 reports from one address in 10 minutes.
-2. Files are counted while they arrive: 5 files, 10 MiB each, 16 MiB together. They stay only in memory.
+2. Files are counted while they arrive: 5 files, 10 MiB each, 16 MiB together. Each has to begin like a photo or a PDF; its name
+   and the type from the browser prove nothing. They stay only in memory.
 3. Only known fields are allowed. Telephone, e-mail, language and the kind of fault are checked again on the server.
 4. If sending is on, the form must carry the resident's consent. This catches a form opened before the switch was turned on.
 5. In one transaction: the lamp is locked, the e-mail code is used up if it is required, notes about earlier reports are written,

@@ -1,15 +1,13 @@
+import { readLampList } from '../services/lampList.js';
 import * as lightPointsService from '../services/lightPoints.service.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
-export const getAll = asyncHandler(async (_req, res) => {
-  const rawBbox = _req.query.bbox;
-  const data =
-    rawBbox === undefined
-      ? await lightPointsService.getAllLightPoints()
-      : typeof rawBbox === 'string'
-        ? await lightPointsService.getLightPointsInViewport(rawBbox.split(',').map(Number))
-        : await lightPointsService.getLightPointsInViewport([]);
-  res.json({ success: true, data });
+export const getAll = asyncHandler(async (req, res) => {
+  const { plain, gzip } = await readLampList();
+  const compressed = req.acceptsEncodings('gzip') === 'gzip';
+  res.type('json').vary('Accept-Encoding');
+  if (compressed) res.setHeader('Content-Encoding', 'gzip');
+  res.end(compressed ? gzip : plain);
 });
 
 export const getById = asyncHandler(async (req, res) => {

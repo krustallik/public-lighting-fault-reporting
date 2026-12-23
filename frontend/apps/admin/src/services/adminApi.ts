@@ -30,12 +30,20 @@ interface LampFields {
   inventoryNumber: string;
   latitude: number;
   longitude: number;
+  /** Save the lamp also outside the city, where nobody can report it. */
+  allowOutside?: boolean;
+}
+interface LampChange extends LampFields {
+  /** `updated_at` of the lamp the form was filled from; the server refuses to overwrite a newer one. */
+  updatedAt: string;
 }
 
-const lampBody = ({ inventoryNumber, latitude, longitude }: Partial<LampFields>) => ({
+const lampBody = ({ inventoryNumber, latitude, longitude, allowOutside, updatedAt }: Partial<LampChange>) => ({
   inventory_number: inventoryNumber,
   latitude,
   longitude,
+  allow_outside: allowOutside,
+  updated_at: updatedAt,
 });
 
 /** Every request the administration sends, by the part of the API it belongs to. */
@@ -57,7 +65,7 @@ export const adminApi = {
     ),
   getStreetLight: (id: number) => http.get<AdminStreetLightRow>(`/admin/street-lights/${id}`),
   createStreetLight: (lamp: LampFields) => http.post<AdminStreetLightRow>('/admin/street-lights', lampBody(lamp)),
-  updateStreetLight: (id: number, lamp: Partial<LampFields>) =>
+  updateStreetLight: (id: number, lamp: LampChange) =>
     http.put<AdminStreetLightRow>(`/admin/street-lights/${id}`, lampBody(lamp)),
   deleteStreetLight: (id: number) => http.delete<{ message: string }>(`/admin/street-lights/${id}`),
   exportStreetLights: (format: ExportFormat, { search }: Pick<StreetLightsListParams, 'search'> = {}) =>

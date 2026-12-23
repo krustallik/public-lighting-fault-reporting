@@ -300,7 +300,7 @@ describe('forwarding to the city', () => {
       'Resident words\n\n— Automaticky doplnené aplikáciou —\nID stožiara: SOL 001, Aténska\nSúradnice: 48.743176, 21.267890\nKód hlásenia: 7F3A-21',
     );
     const photo = value('files[]') as File;
-    expect([photo.name, photo.size, photo.type]).toEqual(['a.jpg', 5, 'application/octet-stream']);
+    expect([photo.name, photo.size, photo.type]).toEqual(['a.jpg', 5, 'image/jpeg']);
     expect(await (await fetch(`${url}/submission/status`)).json()).toEqual({ forwarding: true });
   });
 

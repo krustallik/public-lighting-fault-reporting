@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { AdminApiError } from '@admin/services/adminHttp';
 import { AdminStreetLightFormPage } from '@admin/pages/AdminStreetLightFormPage/AdminStreetLightFormPage';
 
 const { api } = vi.hoisted(() => ({
@@ -119,7 +120,54 @@ describe('AdminStreetLightFormPage', () => {
         inventoryNumber: 'SYN-LP-19-EDIT',
         latitude: 48.7164,
         longitude: 21.2611,
+        updatedAt: light.updated_at,
       }),
+    );
+    expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
+  });
+
+  it('does not overwrite a change made by somebody else and loads the lamp as it is now', async () => {
+    api.updateStreetLight.mockRejectedValueOnce(new AdminApiError('Lampu zmenil niekto iný.', 409, 'LAMP_CHANGED'));
+    const changed = { ...light, latitude: '48.72', updated_at: '2026-10-02T10:00:00.000Z' };
+    const user = userEvent.setup();
+    renderForm('/street-lights/19/edit');
+    await screen.findByLabelText('Číslo stožiara *');
+    api.getStreetLight.mockResolvedValue(changed);
+    await user.click(screen.getByRole('button', { name: 'Uložiť' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Lampu zmenil niekto iný.');
+
+    await user.click(screen.getByRole('button', { name: 'Načítať aktuálne údaje' }));
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Zemepisná šírka *').value).toBe('48.72'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Uložiť' }));
+    await waitFor(() =>
+      expect(api.updateStreetLight).toHaveBeenLastCalledWith(
+        19,
+        expect.objectContaining({ latitude: 48.72, updatedAt: changed.updated_at }),
+      ),
+    );
+  });
+
+  it('asks before it saves a lamp outside the city, and asks again for other coordinates', async () => {
+    api.createStreetLight.mockRejectedValueOnce(new AdminApiError('Poloha je mimo územia.', 422, 'LAMP_OUTSIDE_CITY'));
+    const user = userEvent.setup();
+    renderForm();
+    await fillValidForm(user);
+    expect(screen.queryByRole('button', { name: 'Uložiť aj tak' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Uložiť' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Poloha je mimo územia.');
+    expect(screen.getByRole('button', { name: 'Uložiť aj tak' })).toBeTruthy();
+
+    await user.type(screen.getByLabelText('Zemepisná šírka *'), '1');
+    expect(screen.queryByRole('button', { name: 'Uložiť aj tak' })).toBeNull();
+
+    api.createStreetLight.mockRejectedValueOnce(new AdminApiError('Poloha je mimo územia.', 422, 'LAMP_OUTSIDE_CITY'));
+    await user.click(screen.getByRole('button', { name: 'Uložiť' }));
+    await user.click(await screen.findByRole('button', { name: 'Uložiť aj tak' }));
+    await waitFor(() =>
+      expect(api.createStreetLight).toHaveBeenLastCalledWith(
+        expect.objectContaining({ latitude: 48.71641, allowOutside: true }),
+      ),
     );
     expect(await screen.findByText('Detail svetelného bodu')).toBeTruthy();
   });

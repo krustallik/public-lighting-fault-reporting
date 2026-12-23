@@ -124,6 +124,7 @@ describe('result page', () => {
     ['REPORT_CONNECTION_FAILED', /Could not reach the server/, true],
     ['REPORT_RATE_LIMITED', /Too many reports came from this network/, true],
     ['REPORT_TOO_LARGE', /attachments are too large/, true],
+    ['REPORT_FILE_TYPE', /neither a photo nor a PDF/, true],
     ['REPORT_INVALID_LAMP', /no longer in the inventory/, false],
     ['REPORT_INVALID', /did not accept the report/, true],
     ['REPORT_RESPONSE_INVALID', /on our side/, true],

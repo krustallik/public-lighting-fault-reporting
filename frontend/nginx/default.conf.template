@@ -3,6 +3,13 @@ server_tokens off;
 client_max_body_size 17m;
 absolute_redirect off;
 
+# The list of all lamps and the scripts compress to a quarter. The backend compresses the list itself.
+gzip on;
+gzip_types text/css text/javascript application/javascript application/json image/svg+xml text/csv;
+gzip_min_length 1000;
+gzip_proxied any;
+gzip_vary on;
+
 # With an ACCESS_KEY both sites answer only to a browser that has opened /vstup/<key> once; everybody else gets 404.
 map "${ACCESS_KEY}|$cookie_access|$uri" $closed {
   default 1;
@@ -15,6 +22,13 @@ map "${ACCESS_KEY}|$cookie_access|$uri" $closed {
 map $host$request_uri $robots {
   "~^${ADMIN_HOST}/" noindex;
   "~^[^/]+/(report|result)([?]|$)" noindex;
+}
+
+# The pages drawn by the applications. Any other address without a file is a 404.
+map $host$uri $page {
+  default /404;
+  "~^${PUBLIC_HOST}/(map|report|result)?/?$" /index.html;
+  "~^${ADMIN_HOST}/(login|street-lights(/new|/[0-9]+(/edit)?)?|reports|logs|accounts|statistics|import|settings)?/?$" /index.html;
 }
 
 server {

@@ -32,22 +32,22 @@ describe('report form: fields and validation', () => {
     await user.click(screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }));
 
     const phone = screen.getByLabelText(/Tel\. kontakt na Vás/) as HTMLInputElement;
-    await user.type(phone, '0901234567');
+    await user.type(phone, '601234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
-    expect(await screen.findByText(/medzinárodnom formáte/)).not.toBeNull();
+    expect(await screen.findByText(/platné telefónne číslo/)).not.toBeNull();
 
     await user.clear(phone);
     await user.type(phone, '+421951449039');
-    await waitFor(() => expect(screen.queryByText(/medzinárodnom formáte/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/platné telefónne číslo/)).toBeNull());
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     expect(screen.getByText('Krok 2 z 2')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Späť' }));
     const phoneAfterBack = screen.getByLabelText(/Tel\. kontakt na Vás/) as HTMLInputElement;
     await user.clear(phoneAfterBack);
-    await user.type(phoneAfterBack, '0901234567');
+    await user.type(phoneAfterBack, '601234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
-    expect(await screen.findByText(/medzinárodnom formáte/)).not.toBeNull();
+    expect(await screen.findByText(/platné telefónne číslo/)).not.toBeNull();
     expect(screen.getByText('Krok 1 z 2')).not.toBeNull();
   });
 
@@ -64,14 +64,15 @@ describe('report form: fields and validation', () => {
     await waitForLamp('LP-1');
 
     await user.click(screen.getByRole('radio', { name: 'Iný druh poruchy' }));
-    const otherFault = screen.getByRole('textbox', { name: 'Iný druh poruchy' }) as HTMLTextAreaElement;
+    const otherFault = screen.getByRole('textbox', { name: 'Iný druh poruchy *' }) as HTMLTextAreaElement;
     await user.type(otherFault, 'Synthetic custom fault');
     expect(otherFault.value).toBe('Synthetic custom fault');
 
     await user.click(screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }));
-    expect(screen.queryByRole('textbox', { name: 'Iný druh poruchy' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Iný druh poruchy *' })).toBeNull();
     await user.click(screen.getByRole('radio', { name: 'Iný druh poruchy' }));
-    expect((screen.getByRole('textbox', { name: 'Iný druh poruchy' }) as HTMLTextAreaElement).value).toBe('');
+    expect((screen.getByRole('textbox', { name: 'Iný druh poruchy *' }) as HTMLTextAreaElement).value).toBe('');
+    await user.type(screen.getByRole('textbox', { name: 'Iný druh poruchy *' }), 'Bzučí');
 
     await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
@@ -82,7 +83,7 @@ describe('report form: fields and validation', () => {
     expect(await screen.findByText('Hlásenie uložené lokálne — nie je oficiálne prijaté')).not.toBeNull();
     const submitted = submitReportMock.mock.calls[0][0];
     expect(submitted.get('properties[typ_poruchy]')).toBe('Q99');
-    expect(submitted.has('properties[iny_druh_poruchy]')).toBe(false);
+    expect(submitted.get('properties[iny_druh_poruchy]')).toBe('Bzučí');
   });
 
   it('renders only the allowed fields: lamp, optional description, fault type, phone', async () => {
@@ -164,9 +165,8 @@ describe('report form: fields and validation', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
 
     const attachments = screen.getByLabelText<HTMLInputElement>('Prílohy');
-    // Several files of any type: a phone photo, a video, a PDF.
     expect(attachments.multiple).toBe(true);
-    expect(attachments.accept).toBe('');
+    expect(attachments.accept.split(',')).toEqual(expect.arrayContaining(['image/jpeg', '.heic', 'application/pdf']));
     const email = screen.getByLabelText('E-mail *');
     const verification = screen.getByRole('group', { name: 'Overenie e-mailu' });
     const consent = screen.getByRole('checkbox');
@@ -184,7 +184,7 @@ describe('report form: fields and validation', () => {
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
 
     const faultError = 'Vyberte typ poruchy';
-    const phoneError = 'Zadajte číslo v medzinárodnom formáte, napr. +421901234567 (8 až 15 číslic).';
+    const phoneError = 'Zadajte platné telefónne číslo, napr. 0901 234 567 alebo +420 601 234 567.';
     expect(await screen.findByText(faultError)).not.toBeNull();
     expect(screen.getByText(phoneError)).not.toBeNull();
     expect(screen.getByText('Krok 1 z 2')).not.toBeNull();
@@ -198,6 +198,41 @@ describe('report form: fields and validation', () => {
     ).toBe(true);
   });
 
+  it('shows how a phone without the country code was understood, also in the summary', async () => {
+    getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+    const user = userEvent.setup();
+    render(<ReportFormTestRouter />);
+    await waitForLamp('LP-1');
+    const phone = screen.getByLabelText(/Tel\. kontakt na Vás/);
+    await user.type(phone, '+421901234567');
+    expect(screen.queryByText(/Vaše číslo/)).toBeNull();
+    await user.clear(phone);
+    await user.type(phone, '0901 234 567');
+    expect(screen.getByText('Vaše číslo: +421901234567')).not.toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }));
+    await user.click(screen.getByRole('button', { name: 'Ďalej' }));
+    await user.type(screen.getByLabelText(/E-mail/), 'synthetic@example.test');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
+    expect((await screen.findByRole('dialog')).textContent).toContain('+421901234567');
+  });
+
+  it('does not go on until the other fault is described', async () => {
+    getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+    const user = userEvent.setup();
+    render(<ReportFormTestRouter />);
+    await waitForLamp('LP-1');
+    await user.click(screen.getByRole('radio', { name: 'Iný druh poruchy' }));
+    await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '0901234567');
+    await user.click(screen.getByRole('button', { name: 'Ďalej' }));
+    expect(await screen.findByText('Opíšte, o aký iný druh poruchy ide')).not.toBeNull();
+    expect(screen.getByText('Krok 1 z 2')).not.toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Iný druh poruchy *' }), 'Bzučí');
+    await user.click(screen.getByRole('button', { name: 'Ďalej' }));
+    expect(await screen.findByText('Krok 2 z 2')).not.toBeNull();
+  });
+
   it('preserves step-one selections on Back/Next and keeps submit disabled until consent', async () => {
     getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
     const user = userEvent.setup();
@@ -209,15 +244,15 @@ describe('report form: fields and validation', () => {
 
     const submit = screen.getByRole('button', { name: 'Pokračovať na kontrolu' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
-    const attachment = new File(['synthetic'], 'back-next.txt', { type: 'text/plain' });
+    const attachment = new File(['synthetic'], 'back-next.jpg', { type: 'image/jpeg' });
     await user.upload(screen.getByLabelText('Prílohy'), attachment);
-    expect(screen.getByText(/back-next\.txt/)).not.toBeNull();
+    expect(screen.getByText(/back-next\.jpg/)).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Späť' }));
     expect((screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(/Tel\. kontakt na Vás/) as HTMLInputElement).value).toBe('+421901234567');
     await user.click(screen.getByRole('button', { name: 'Ďalej' }));
     expect(screen.getByText('Krok 2 z 2')).not.toBeNull();
-    expect(screen.getByText(/back-next\.txt/)).not.toBeNull();
+    expect(screen.getByText(/back-next\.jpg/)).not.toBeNull();
     const submitAfterNext = screen.getByRole('button', { name: 'Pokračovať na kontrolu' }) as HTMLButtonElement;
     expect(submitAfterNext.disabled).toBe(true);
 
@@ -232,7 +267,7 @@ describe('report form: fields and validation', () => {
     await reviewAndSend(user);
     await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
     const formData = submitReportMock.mock.calls[0][0];
-    expect((formData.get('files[]') as File).name).toBe('back-next.txt');
+    expect((formData.get('files[]') as File).name).toBe('back-next.jpg');
   });
 
   it('keeps invalid email on the contact step and requires explicit consent before sending', async () => {

@@ -9,14 +9,19 @@ function isReportFormLocale(value: string): value is ReportFormLocale {
 }
 
 export function readStoredReportFormLocale(): ReportFormLocale {
-  if (typeof sessionStorage === 'undefined') {
+  try {
+    const stored = sessionStorage.getItem(REPORT_FORM_LOCALE_STORAGE_KEY);
+    return stored && isReportFormLocale(stored) ? stored : 'sk';
+  } catch {
     return 'sk';
   }
-
-  const stored = sessionStorage.getItem(REPORT_FORM_LOCALE_STORAGE_KEY);
-  return stored && isReportFormLocale(stored) ? stored : 'sk';
 }
 
+/** A browser with storage switched off keeps the choice only on the open page. */
 export function storeReportFormLocale(locale: ReportFormLocale): void {
-  sessionStorage.setItem(REPORT_FORM_LOCALE_STORAGE_KEY, locale);
+  try {
+    sessionStorage.setItem(REPORT_FORM_LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // Nothing else to do.
+  }
 }

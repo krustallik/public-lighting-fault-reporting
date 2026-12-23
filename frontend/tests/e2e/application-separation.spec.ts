@@ -27,7 +27,27 @@ test('the guide is readable without JavaScript and leads back to the map', async
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await plain.goto('http://127.0.0.1:5173/ako-nahlasit-poruchu');
   await expect(plain.getByText('+421 55 640 7345')).toBeVisible();
+  await expect(plain.getByRole('button')).toHaveCount(0);
+  await plain.getByRole('link', { name: 'EN', exact: true }).click();
+  await expect(plain.getByRole('heading', { level: 1 })).toHaveText('How to report a street light fault in Košice');
   await plain.goto('http://127.0.0.1:5173/');
   await expect(plain.getByRole('heading', { name: 'Nahlásiť poruchu verejného osvetlenia v Košiciach' })).toBeVisible();
   await plain.context().close();
+});
+
+test('the guide and the map share the language and the theme', async ({ page }) => {
+  await page.goto('/ako-nahlasit-poruchu');
+  await page.getByRole('button', { name: 'Prepnúť tému: Tmavá' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('link', { name: 'EN', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Switch theme: Light' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.getByRole('link', { name: 'Open the map and report a fault' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: /Light map/ }).click();
+  await page.getByRole('link', { name: 'How it works' }).click();
+  await expect(page).toHaveURL(/\/how-to-report-a-fault$/);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

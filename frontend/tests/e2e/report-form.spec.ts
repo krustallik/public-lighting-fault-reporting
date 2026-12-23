@@ -62,11 +62,11 @@ test('valid Q flow sends the lamp id and files and shows the receipt on desktop'
   await scanAccessibility(page, 'step two');
   await fillContact(page);
   await page.getByLabel('Prílohy').setInputFiles([
-    { name: 'fixture-one.txt', mimeType: 'text/plain', buffer: Buffer.from('synthetic one') },
-    { name: 'fixture-two.bin', mimeType: 'application/octet-stream', buffer: Buffer.from([0, 1, 2]) },
+    { name: 'fixture-one.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('ffd8ffe000104a4649460001', 'hex') },
+    { name: 'fixture-two.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 synthetic') },
   ]);
-  await expect(page.getByText('fixture-one.txt')).toBeVisible();
-  await expect(page.getByText('fixture-two.bin')).toBeVisible();
+  await expect(page.getByText('fixture-one.jpg')).toBeVisible();
+  await expect(page.getByText('fixture-two.pdf')).toBeVisible();
 
   let payload = '';
   await page.route(SUBMIT_URL, async (route) => {
@@ -125,9 +125,9 @@ test('restores the in-progress report and selected files after a browser reload'
   await page
     .getByLabel('Prílohy')
     .setInputFiles([
-      { name: 'reload-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('reload-safe fixture') },
+      { name: 'reload-fixture.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('reload-safe fixture') },
     ]);
-  await expect(page.getByText('reload-fixture.txt')).toBeVisible();
+  await expect(page.getByText('reload-fixture.jpg')).toBeVisible();
 
   const savedUrl = page.url();
   expect(new URL(savedUrl).searchParams.get('draft')).toMatch(/^[0-9a-f-]{36}$/i);
@@ -151,7 +151,7 @@ test('restores the in-progress report and selected files after a browser reload'
   await expect(
     page.getByRole('checkbox', { name: 'Súhlasím s ďalším spracovávaním mojich osobných údajov' }),
   ).toBeChecked();
-  await expect(page.getByText('reload-fixture.txt')).toBeVisible();
+  await expect(page.getByText('reload-fixture.jpg')).toBeVisible();
   const restoredAttachmentContents = await page.evaluate(async (draftId) => {
     if (!draftId) throw new Error('The report draft ID is missing after reload.');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -312,7 +312,7 @@ test('required-field errors are associated, recover after correction, and work a
   await page.getByRole('button', { name: 'Ďalej' }).click();
   const phone = page.getByLabel('Tel. kontakt na Vás *');
   await expect(page.locator('#faultType-error')).toContainText('Vyberte typ poruchy');
-  await expect(page.locator('#phone-error')).toContainText('medzinárodnom formáte');
+  await expect(page.locator('#phone-error')).toContainText('platné telefónne číslo');
   await expect(phone).toHaveAttribute('aria-invalid', 'true');
   await expect(phone).toHaveAttribute('aria-describedby', /phone-error.*phone-hint/);
   await scanAccessibility(page, 'mobile validation errors');
@@ -532,9 +532,9 @@ test('a report that is too large is refused with an explanation', async ({ page 
   await fillStepOne(page);
   await fillContact(page);
   await page.getByLabel('Prílohy').setInputFiles({
-    name: 'over-local-cap.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.alloc(65, 65),
+    name: 'over-local-cap.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(65, 65)]),
   });
 
   const response = await submitReport(page);
@@ -542,6 +542,22 @@ test('a report that is too large is refused with an explanation', async ({ page 
   await expect(page.getByRole('heading', { name: 'Hlásenie sa nepodarilo odoslať' })).toBeVisible();
   await expect(page.getByText('REPORT_TOO_LARGE', { exact: true })).toHaveCount(0);
   await scanAccessibility(page, 'resource-limit result');
+});
+
+test('a file that only pretends to be a photo is refused with an explanation', async ({ page }) => {
+  await openLamp(page);
+  await fillStepOne(page);
+  await fillContact(page);
+  await page
+    .getByLabel('Prílohy')
+    .setInputFiles({ name: 'program.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('MZ this is a program') });
+
+  const response = await submitReport(page);
+  expect(response.status()).toBe(400);
+  await expect(page.getByText(/Niektorá príloha nie je fotografia ani PDF/)).toBeVisible();
+  await page.getByRole('link', { name: 'Vrátiť sa k hláseniu a skúsiť znova' }).click();
+  await page.getByRole('button', { name: 'Odstrániť prílohu program.jpg' }).click();
+  await expect(page.getByText('program.jpg')).toHaveCount(0);
 });
 
 test('an unavailable server is reported and the report is not sent a second time', async ({ page, requestLedger }) => {
@@ -574,31 +590,43 @@ test('direct result navigation keeps the current missing-state fallback', async 
   await scanAccessibility(page, 'direct result fallback');
 });
 
-test('international phone rules are strict and localized', async ({ page, requestLedger }) => {
+test('a phone may be written in the usual ways and the resident sees how it was understood', async ({
+  page,
+  requestLedger,
+}) => {
   await openLamp(page, { width: 390, height: 844 });
   await page.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }).check();
   const phone = page.getByLabel('Tel. kontakt na Vás *');
-  await phone.fill('0901234567');
-  await page.getByRole('button', { name: 'Ďalej' }).click();
-  await expect(page.locator('#phone-error')).toContainText('medzinárodnom formáte');
-  await expect(page.getByText('Krok 1 z 2')).toBeVisible();
-
-  for (const invalid of ['421901234567', '+421 901 234 567', '+4219012345678901', '+021234567']) {
+  const next = page.getByRole('button', { name: 'Ďalej' });
+  for (const invalid of ['601234567', '+4219012345678901', '+021234567', 'telefón']) {
     await phone.fill(invalid);
-    await page.getByRole('button', { name: 'Ďalej' }).click();
-    await expect(page.locator('#phone-error')).toContainText('medzinárodnom formáte');
+    await next.click();
+    await expect(page.locator('#phone-error')).toContainText('platné telefónne číslo');
     await expect(phone).toHaveValue(invalid);
   }
-  await phone.fill('+421951449039');
+  await phone.fill('+420 601 234 567');
+  await expect(page.getByText('Vaše číslo: +420601234567')).toBeVisible();
+  await phone.fill('0901 234 567');
   await expect(page.locator('#phone-error')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Ďalej' }).click();
+  await expect(page.getByText('Vaše číslo: +421901234567')).toBeVisible();
+  await next.click();
   await expect(page.getByText('Krok 2 z 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Späť' }).click();
-  await phone.fill('0901234567');
-  await page.getByRole('button', { name: 'Ďalej' }).click();
-  await expect(page.locator('#phone-error')).toContainText('medzinárodnom formáte');
-  await expect(page.getByText('Krok 1 z 2')).toBeVisible();
   expect(requestLedger.filter((entry) => !entry.permitted)).toEqual([]);
+});
+
+test('a browser that forbids storage still opens the map and the form', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage', 'indexedDB']) {
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      });
+    }
+  });
+  await openLamp(page);
+  await expect(page.getByRole('heading', { name: 'Formulár nahlásenia poruchy' })).toBeVisible();
+  await expect(page.getByText(/nepodarilo uložiť do tohto prehliadača/)).toBeVisible();
 });
 
 test('English locale translates all public form labels, options and validation and preserves chosen data', async ({
@@ -613,11 +641,11 @@ test('English locale translates all public form labels, options and validation a
   await expect(page.getByRole('group', { name: 'Fault type *' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Street light does not turn on' })).toBeVisible();
   await expect(page.getByLabel('Phone number *')).toBeVisible();
-  await expect(page.getByText(/country code is never added automatically/)).toBeVisible();
+  await expect(page.getByText(/without the country code is taken as Slovak/)).toBeVisible();
 
-  await page.getByLabel('Phone number *').fill('0901234567');
+  await page.getByLabel('Phone number *').fill('601234567');
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText(/international number such as \+421901234567/)).toBeVisible();
+  await expect(page.getByText(/Enter a valid phone number/)).toBeVisible();
   await expect(page.getByText('Select a fault type')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Public lighting fault report form' })).toBeVisible();
 });

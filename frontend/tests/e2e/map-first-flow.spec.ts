@@ -113,7 +113,7 @@ test('fullscreen map is minimal, localized, and renders accessible provider attr
   await expect(page.getByText('Vyberte svetelný bod na mape a nahláste jeho poruchu.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'SK – Slovenčina' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'EN – Angličtina' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Moja poloha' })).toBeEnabled();
   // The only report target is a recorded lamp: no manual / custom-location path exists.
   await expect(page.getByRole('button', { name: /Pokračovať bez výberu|Otvoriť formulár/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Evidované svetelné body|Recorded light points/ })).toHaveCount(0);
@@ -251,7 +251,7 @@ test('device location can be retried after browser permission changes from denie
   await page.context().grantPermissions([], { origin });
   await page.goto('/map');
 
-  const recenter = page.getByRole('button', { name: 'Vycentrovať mapu na polohu zariadenia' });
+  const recenter = page.getByRole('button', { name: 'Moja poloha' });
   await expect(recenter).toBeEnabled();
   // Nothing is requested on entry, so a blocked permission is not reported until the visitor taps.
   await expect(page.getByRole('status').filter({ hasText: 'Poloha nie je povolená.' })).toHaveCount(0);

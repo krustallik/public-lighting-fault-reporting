@@ -102,7 +102,7 @@ export function LightPointsMap() {
       {!mapUnavailable && (
         <div className={styles.bottomControls} data-testid="map-controls-bottom">
           <p className={styles.mapHint}>
-            {messages.hint} <a href="/ako-nahlasit-poruchu">{messages.guideLink}</a>
+            {messages.hint} <a href={messages.guideAddress}>{messages.guideLink}</a>
           </p>
         </div>
       )}

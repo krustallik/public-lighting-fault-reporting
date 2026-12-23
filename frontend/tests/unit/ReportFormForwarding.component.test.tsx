@@ -147,7 +147,7 @@ describe('report form: sending to the city and the summary', () => {
     async function openSummary(user: ReturnType<typeof userEvent.setup>) {
       await user.type(screen.getByLabelText(/Bližší popis/), 'Lampa bliká');
       await user.click(screen.getByRole('radio', { name: 'Iný druh poruchy' }));
-      await user.type(screen.getByRole('textbox', { name: 'Iný druh poruchy' }), 'Bzučí');
+      await user.type(screen.getByRole('textbox', { name: 'Iný druh poruchy *' }), 'Bzučí');
       await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
       await user.click(screen.getByRole('button', { name: 'Ďalej' }));
       await user.upload(screen.getByLabelText('Prílohy'), new File(['x'], 'lampa.jpg', { type: 'image/jpeg' }));

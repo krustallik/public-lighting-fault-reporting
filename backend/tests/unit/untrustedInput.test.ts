@@ -110,6 +110,35 @@ describe('a lamp entered by hand', () => {
   });
 });
 
+describe('a lamp outside Košice', () => {
+  const paris = { latitude: 48.8566, longitude: 2.3522 };
+  const refusal = { status: 422, code: 'LAMP_OUTSIDE_CITY', message: expect.stringContaining('mimo územia Košíc') };
+
+  it('is not added before the operator confirms it', async () => {
+    await expect(createLightPoint({ ...good, ...paris })).rejects.toMatchObject(refusal);
+    expect(inTransaction).not.toHaveBeenCalled();
+    await expect(createLightPoint({ ...good, ...paris, allow_outside: true })).rejects.toThrow(
+      'the database was asked',
+    );
+  });
+
+  it('counts only the literal confirmation of the form', async () => {
+    const body = { ...good, ...paris };
+    expect(await send(controller.create, { body: { ...body, allow_outside: 'false' } })).toMatchObject(refusal);
+    expect(await send(controller.create, { body: { ...body, allow_outside: true } })).toMatchObject({
+      message: 'the database was asked',
+    });
+  });
+
+  it('is asked about when an edit moves the lamp there, not when only its number changes', async () => {
+    storedLamp('48.7', '21.2');
+    await expect(updateLightPoint(5, paris)).rejects.toMatchObject(refusal);
+    const client = storedLamp(String(paris.latitude), String(paris.longitude));
+    await expect(updateLightPoint(5, { ...paris, inventory_number: 'L-2' })).resolves.toBeDefined();
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE light_points'), expect.anything());
+  });
+});
+
 describe('numbers a database column cannot hold', () => {
   it.each([TOO_BIG, '1e2', '0x10', '1.5', '-1', '0', 'abc'])('treats lamp %s as no lamp', async (id) => {
     await expect(getStreetLightDetail(id)).rejects.toMatchObject({ status: 400 });

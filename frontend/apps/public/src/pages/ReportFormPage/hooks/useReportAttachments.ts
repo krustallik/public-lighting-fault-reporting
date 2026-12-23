@@ -5,6 +5,8 @@ import { readReportAttachments, saveReportAttachments, type StoredReportDraft } 
 import { inAttachmentQueue } from '../attachmentQueue';
 import type { ReportDraft } from './useReportDraft';
 
+export const fileKey = ({ name, size, lastModified }: File) => `${name}-${size}-${lastModified}`;
+
 interface ReportAttachmentsOptions {
   draft: ReportDraft;
   storedDraft: StoredReportDraft | null;
@@ -55,30 +57,48 @@ export function useReportAttachments({ draft, storedDraft, messages, focusField 
       });
   };
 
-  /** Shows what is wrong with the files; `null` when nothing is. */
-  const accept = (selected: File[]): File[] | null => {
-    const checked = schema.safeParse(selected);
-    if (checked.success) {
-      setError(null);
-      return checked.data;
-    }
-    setError(checked.error.issues[0]?.message ?? messages.validation.invalidFile);
-    focusField('files');
-    return null;
+  const problemOf = (selected: File[]): string | null => schema.safeParse(selected).error?.issues[0]?.message ?? null;
+
+  const show = (problem: string | null) => {
+    setError(problem);
+    if (problem) focusField('files');
   };
 
+  /** Adds to the files chosen before, because a phone camera gives one at a time. A wrong file is left out alone. */
   const choose = (event: ChangeEvent<HTMLInputElement>) => {
-    const accepted = accept(Array.from(event.target.files ?? []));
-    if (!accepted) event.target.value = '';
-    keep(accepted ?? []);
+    let accepted = files;
+    let problem: string | null = null;
+    for (const file of Array.from(event.target.files ?? [])) {
+      if (accepted.some((other) => fileKey(other) === fileKey(file))) continue;
+      const refused = problemOf([...accepted, file]);
+      if (refused) problem ??= refused;
+      else accepted = [...accepted, file];
+    }
+    // The same file may be chosen again after it was removed.
+    event.target.value = '';
+    show(problem);
+    keep(accepted);
+  };
+
+  const remove = (file: File) => {
+    setError(null);
+    focusField('files');
+    keep(files.filter((other) => other !== file));
+  };
+
+  const isValid = (): boolean => {
+    const problem = problemOf(files);
+    show(problem);
+    return problem === null;
   };
 
   return {
     files,
     choose,
-    isValid: () => accept(files) !== null,
+    remove,
+    isValid,
     clearError: () => setError(null),
-    ready: activity === 'idle',
+    restoring: activity === 'restoring',
     saving: activity === 'saving',
     complete: activity === 'idle' && !restoreFailed,
     saveFailed,

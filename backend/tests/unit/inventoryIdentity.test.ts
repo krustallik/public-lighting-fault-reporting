@@ -27,6 +27,14 @@ describe('P3 inventory identity canonicalization', () => {
     expect(canonicalizeInventoryNumber('\u0085ABC\u0085')).toBe('\u0085ABC\u0085');
   });
 
+  it('drops the characters nobody can see, so that the same pole cannot exist twice', () => {
+    // A zero-width space, a soft hyphen and marks that turn the direction of the text.
+    expect(canonicalizeInventoryNumber('20\u200b5\u00ad57')).toBe('20557');
+    expect(canonicalizeInventoryNumber('\u202e20557\u202c')).toBe('20557');
+    expect(canonicalizeInventoryNumber(' \u2067 20557 \u2069 ')).toBe('20557');
+    expect(canonicalizeInventoryNumber('\u200b')).toBe('');
+  });
+
   it('normalizes NFC but preserves case, leading zeroes, and internal whitespace', () => {
     expect(canonicalizeInventoryNumber('Cafe\u0301')).toBe('Café');
     expect(canonicalizeInventoryNumber('A\t B')).toBe('A\t B');

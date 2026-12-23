@@ -44,17 +44,33 @@ expect 200 "$ADMIN_HOST" /login
 expect 401 "$ADMIN_HOST" /api/admin/street-lights
 expect 403 "$ADMIN_HOST" /api/light-points
 expect 404 unknown.example /
+expect 200 "$ADMIN_HOST" /street-lights/5/edit
+for host in "$PUBLIC_HOST" "$ADMIN_HOST"; do
+  expect 404 "$host" /.env
+  expect 404 "$host" /nonsense
+  expect 404 "$host" /assets/nonsense.js
+done
 
 echo "Search engines get full addresses of the public pages and stay out of the admin."
 page() { compose exec -T web curl -s -i -H "Host: $1" "http://$name-web:8080$2"; }
-for path in / /ako-nahlasit-poruchu; do
-  page "$PUBLIC_HOST" "$path" | grep -q "rel=\"canonical\" href=\"https://$PUBLIC_HOST$path\""
-  page "$PUBLIC_HOST" /sitemap.xml | grep -q "<loc>https://$PUBLIC_HOST$path</loc>"
+# Reads the whole answer first. A grep in the pipe would leave at the first match and break it: the test would then
+# fail at random, or not notice a text that must not be there.
+page_has() { local answer; answer="$(page "$1" "$2")"; grep -qi -- "$3" <<< "$answer"; }
+for path in / /ako-nahlasit-poruchu /how-to-report-a-fault; do
+  page_has "$PUBLIC_HOST" "$path" "rel=\"canonical\" href=\"https://$PUBLIC_HOST$path\""
+  page_has "$PUBLIC_HOST" /sitemap.xml "<loc>https://$PUBLIC_HOST$path</loc>"
 done
-page "$PUBLIC_HOST" /robots.txt | grep -q "Sitemap: https://$PUBLIC_HOST/sitemap.xml"
-if page "$PUBLIC_HOST" / | grep -qi '^X-Robots-Tag'; then exit 1; fi
-page "$PUBLIC_HOST" '/report?step=1' | grep -qi '^X-Robots-Tag: noindex'
-page "$ADMIN_HOST" /login | grep -qi '^X-Robots-Tag: noindex'
+page_has "$PUBLIC_HOST" /robots.txt "Sitemap: https://$PUBLIC_HOST/sitemap.xml"
+if page_has "$PUBLIC_HOST" / '^X-Robots-Tag'; then exit 1; fi
+page_has "$PUBLIC_HOST" '/report?step=1' '^X-Robots-Tag: noindex'
+page_has "$ADMIN_HOST" /login '^X-Robots-Tag: noindex'
+
+echo "The page, its script and the list of lamps are compressed."
+script="$(page "$PUBLIC_HOST" /map | sed -n 's|.*src="\(/assets/[^"]*\.js\)".*|\1|p')"
+for path in /map "$script" /api/light-points; do
+  headers="$(compose exec -T web curl -s -I -H 'Accept-Encoding: gzip' -H "Host: $PUBLIC_HOST" "http://$name-web:8080$path")"
+  grep -qi '^Content-Encoding: gzip' <<< "$headers" || { echo "$path is not compressed." >&2; exit 1; }
+done
 
 echo "A deleted lamp comes back from the copy made before an update."
 sql() { compose exec -T db psql -v ON_ERROR_STOP=1 -qAt -U postgres -d "$DB_NAME" -c "$1"; }

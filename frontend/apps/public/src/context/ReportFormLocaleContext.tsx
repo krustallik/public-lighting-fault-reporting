@@ -18,6 +18,15 @@ export function ReportFormLocaleProvider({ children }: { children: ReactNode }) 
     storeReportFormLocale(next);
   }, []);
 
+  // "Back" in the browser may show the page as it was before the language was changed on the guide.
+  useEffect(() => {
+    const onRestored = (event: PageTransitionEvent) => {
+      if (event.persisted) setLocaleState(readStoredReportFormLocale());
+    };
+    window.addEventListener('pageshow', onRestored);
+    return () => window.removeEventListener('pageshow', onRestored);
+  }, []);
+
   const value = useMemo(
     () => ({
       locale,

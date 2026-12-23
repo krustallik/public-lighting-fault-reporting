@@ -74,9 +74,9 @@ describe('buildReportFormData for the lamp-id-only report', () => {
     },
   );
 
-  it('preserves international phone bytes and never infers a Slovak prefix', () => {
-    const data = buildReportFormData({ ...validValues, phone: '0901234567' }, [], 'en', 1, submissionAttemptId);
-    expect(data.get('properties[tel_cislo]')).toBe('0901234567');
+  it('sends the international form of the phone the resident wrote', () => {
+    const data = buildReportFormData({ ...validValues, phone: ' 0901 234 567 ' }, [], 'en', 1, submissionAttemptId);
+    expect(data.get('properties[tel_cislo]')).toBe('+421901234567');
   });
 
   it('includes other-fault text only for selected Q99 and appends repeated files[] in order', () => {

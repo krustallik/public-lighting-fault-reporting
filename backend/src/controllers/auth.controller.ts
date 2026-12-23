@@ -4,9 +4,9 @@ import type { LoginInput } from '../types/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const login = asyncHandler(async (req, res) => {
-  const { username, password } = req.body as LoginInput;
-  if (!username?.trim() || !password) {
-    res.status(400).json({ success: false, message: 'Username and password required' });
+  const { username, password } = (req.body ?? {}) as Partial<Record<keyof LoginInput, unknown>>;
+  if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
+    res.status(400).json({ success: false, message: 'Zadajte používateľské meno a heslo' });
     return;
   }
   const admin = await authService.login({ username: username.trim(), password }, res);

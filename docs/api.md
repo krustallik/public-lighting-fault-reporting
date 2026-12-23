@@ -11,7 +11,7 @@ On a server the public addresses answer only on the public host and `/admin` onl
 | Address | Parameters | Answer |
 |---|---|---|
 | `GET /health` | | 200 when the server and the database work; on both hosts |
-| `GET /light-points` | `bbox=west,south,east,north`, optional | Lamps: `id`, `inventory_number`, `latitude`, `longitude` |
+| `GET /light-points` | | All lamps: `id`, `inventory_number`, `latitude`, `longitude` |
 | `GET /light-points/:id` | | One lamp, or 404 |
 | `GET /reports/submission/status` | | `forwarding`: are reports sent to the city |
 | `GET /reports/email-verification/status` | | `enabled` |
@@ -26,20 +26,21 @@ On a server the public addresses answer only on the public host and `/admin` onl
 | `properties[vyber_sluzby]` | yes | `2` |
 | `lightPointId` | yes | id of the lamp |
 | `properties[typ_poruchy]` | yes | [code of the fault](reports.md#the-request) |
-| `properties[iny_druh_poruchy]` | no | only with `Q99` |
-| `properties[detail_decription]` | no | description |
-| `properties[tel_cislo]` | yes | `+421901234567` |
+| `properties[iny_druh_poruchy]` | with `Q99` | description of the other fault, up to 2000 characters |
+| `properties[detail_decription]` | no | description, up to 2000 characters |
+| `properties[tel_cislo]` | yes | a number of any country: `+421 901 234 567`, `00420…`; without the country code it is Slovak |
 | `email`, `locale` | yes | `sk` or `en` |
 | `submissionAttemptId` | yes | UUID, the same when the report is repeated |
 | `forwardingConsent` | when sending is on | `true` |
 | `emailVerificationIntentId`, `emailVerificationToken` | when codes are on | from `verify` |
-| `files[]` | no | 5 files, 10 MiB each, 16 MiB together |
+| `files[]` | no | 5 photos (JPEG, PNG, GIF, WebP, HEIC, AVIF) or PDF, recognised by their content; 10 MiB each, 16 MiB together |
 
 | Status | Code | Meaning |
 |---|---|---|
 | 200 | | Stored, or recognised as a repeat (`duplicate: true`) |
 | 202 | | Sent, but the city did not confirm it. May be repeated after `retryAfterSeconds` |
 | 400 | `REPORT_INVALID`, `REPORT_INVALID_LAMP` | Wrong or unknown field |
+| 400 | `REPORT_FILE_TYPE` | An attachment is neither a photo nor a PDF, or is empty |
 | 403 | `EMAIL_VERIFICATION_REQUIRED` | |
 | 404, 422 | `REPORT_INVALID_LAMP` | The lamp does not exist, or is outside the city |
 | 409 | `REPORT_FORWARDING_CONSENT_REQUIRED` | |
@@ -57,7 +58,7 @@ administration (403).
 
 | Address | Parameters | Notes |
 |---|---|---|
-| `POST /admin/auth/login` | `username`, `password` | Sets the cookies; 429 after 20 attempts in 15 minutes |
+| `POST /admin/auth/login` | `username`, `password` | Sets the cookies; 429 after 20 failed attempts with one name, or 100 from one address, in 15 minutes |
 | `POST /admin/auth/refresh` | cookie | Renews the session |
 | `POST /admin/auth/logout` | cookie | |
 | `GET /admin/auth/me` | cookie | The administrator or `null`; 401 when the session should be renewed |
@@ -66,8 +67,8 @@ administration (403).
 | `PUT /admin/accounts/:id/password` | `password` | First administrator only |
 | `DELETE /admin/accounts/:id` | | First administrator only |
 | `GET /admin/street-lights` | `page`, `limit`, `search`, `sortBy`, `sortOrder`, `period`, `reportedOnly` | List with counts of reports |
-| `POST /admin/street-lights` | `inventory_number`, `latitude`, `longitude` | 201, or 409 when the number is taken |
-| `GET`, `PUT`, `DELETE /admin/street-lights/:id` | as above | |
+| `POST /admin/street-lights` | `inventory_number`, `latitude`, `longitude`, `allow_outside` | 201, or 409 when the number is taken; 422 `LAMP_OUTSIDE_CITY` until `allow_outside` is `true` |
+| `GET`, `PUT`, `DELETE /admin/street-lights/:id` | as above | `PUT` with the `updated_at` of the opened lamp: 409 `LAMP_CHANGED` when somebody changed it since |
 | `GET /admin/street-lights/export` | `format` = `csv`, `json`, `geojson`; `search` | A file |
 | `POST /admin/street-lights/import/preview` | `file`; `columns=number,latitude,longitude` | 422 `IMPORT_COLUMNS_UNKNOWN` with the columns to choose from |
 | `GET /admin/street-lights/import/preview/:previewId` | `page`, `limit`, `sortBy`, `sortOrder` | |

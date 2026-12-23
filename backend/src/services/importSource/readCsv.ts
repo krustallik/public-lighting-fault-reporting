@@ -9,6 +9,7 @@ import {
   DELIMITERS,
   ImportColumnsError,
   isComplete,
+  MAX_IMPORT_ROWS,
   type ReadResult,
 } from './readResult.js';
 import { buildRow, failedRow } from './rows.js';
@@ -19,7 +20,11 @@ export function readCsv(input: string, encoding: ImportEncoding, chosen?: Column
   const declared = DELIMITERS.find((delimiter) => delimiter === separatorLine?.[1]);
   if (separatorLine) text = text.slice(separatorLine[0].length);
   const delimiter = declared ?? detectDelimiter(text);
-  const records = parseCsvRecords(text, delimiter).filter((record) => !isBlank(record));
+  // A few more than allowed: the title and the header. Reading stops there, however long the file is.
+  const maxRecords = MAX_IMPORT_ROWS + 20;
+  const everyRecord = parseCsvRecords(text, delimiter, maxRecords);
+  if (everyRecord.length >= maxRecords) assertRowCount(everyRecord.length);
+  const records = everyRecord.filter((record) => !isBlank(record));
   if (!records.length) throw new AppError(400, 'Súbor neobsahuje žiadne dátové riadky');
 
   // A title line may sit above the header.

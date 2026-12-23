@@ -142,7 +142,7 @@ describe('map-first lamp selection', () => {
     expect(document.querySelector('.device-location-marker')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('list', { name: /svetelné body/i })).toBeNull();
-    const recenter = screen.getByRole('button', { name: /Vycentrovať mapu/ });
+    const recenter = screen.getByRole('button', { name: skMap.recenterShortLabel });
     expect(recenter.className).toContain('recenterButton');
   });
 
@@ -176,7 +176,7 @@ describe('map-first lamp selection', () => {
     await waitFor(() => expect(geoSuccess).toBeDefined());
     await act(async () => geoSuccess?.(position(48.7164, 21.2611)));
 
-    const recenter = screen.getByRole('button', { name: skMap.recenterLabel }) as HTMLButtonElement;
+    const recenter = screen.getByRole('button', { name: skMap.recenterShortLabel }) as HTMLButtonElement;
     expect(recenter.disabled).toBe(false);
     await user.click(recenter);
 
@@ -194,7 +194,7 @@ describe('map-first lamp selection', () => {
     const user = userEvent.setup();
     render(<MapTestRouter />);
 
-    const recenter = (await screen.findByRole('button', { name: skMap.recenterLabel })) as HTMLButtonElement;
+    const recenter = (await screen.findByRole('button', { name: skMap.recenterShortLabel })) as HTMLButtonElement;
     await act(async () => {
       await Promise.resolve();
     });
@@ -218,7 +218,7 @@ describe('map-first lamp selection', () => {
     const user = userEvent.setup();
     render(<MapTestRouter />);
 
-    const recenter = await screen.findByRole('button', { name: skMap.recenterLabel });
+    const recenter = await screen.findByRole('button', { name: skMap.recenterShortLabel });
     expect(screen.queryByText(skMap.locationMessages.denied)).toBeNull();
     await user.click(recenter);
     expect(await screen.findByText(skMap.locationMessages.denied)).toBeTruthy();
@@ -239,7 +239,7 @@ describe('map-first lamp selection', () => {
     const user = userEvent.setup();
     render(<MapTestRouter />);
 
-    const recenter = screen.getByRole('button', { name: skMap.recenterLabel }) as HTMLButtonElement;
+    const recenter = screen.getByRole('button', { name: skMap.recenterShortLabel }) as HTMLButtonElement;
     await waitFor(() => expect(calls).toBe(1));
     await waitFor(() => expect(recenter.disabled).toBe(false));
     expect(recenter.title).toBe(skMap.recenterRetryLabel);

@@ -6,10 +6,13 @@ import {
   isValidSubmitLocale,
   type AusemioSubmitLocale,
 } from '../../config/ausemioForm.js';
+import { normalizePhone } from '../../utils/phone.js';
 import { isUuid, parseRecordId } from '../../utils/requestNumbers.js';
 
 /** The longest address e-mail can deliver to. */
 const MAX_EMAIL_LENGTH = 254;
+/** The public form promises the same. */
+const MAX_TEXT_LENGTH = 2000;
 
 /** Fields of our own form that the city never receives. */
 const OWN_FIELDS = {
@@ -62,7 +65,8 @@ export function readReportDraft(body: Record<string, unknown>): ReportDraftResul
     // A repeated field arrives as an array.
     if (!ALLOWED_FIELDS.has(key) || typeof value !== 'string')
       return invalid('The report contains an unexpected field.');
-    fields.set(key, value);
+    // A browser sends every line break of a text as two characters.
+    fields.set(key, value.replace(/\r\n?/g, '\n'));
   }
   const text = (name: string) => fields.get(name) || undefined;
 
@@ -74,11 +78,8 @@ export function readReportDraft(body: Record<string, unknown>): ReportDraftResul
   const lightPointId = parseRecordId(text(OWN_FIELDS.lightPointId));
   if (lightPointId === null) return invalid('Select a lamp on the map.');
 
-  // The same rule as in the public form (`isValidInternationalPhone`).
-  const telephone = text(AUSEMIO_FIELDS.phone);
-  if (!telephone || !/^\+[1-9]\d{7,14}$/.test(telephone.trim())) {
-    return invalid('A telephone number in the international format is required.');
-  }
+  const telephone = normalizePhone(text(AUSEMIO_FIELDS.phone) ?? '');
+  if (!telephone) return invalid('A telephone number is required.');
 
   const email = text(AUSEMIO_FIELDS.email)?.trim();
   if (!email || email.length > MAX_EMAIL_LENGTH || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -94,15 +95,22 @@ export function readReportDraft(body: Record<string, unknown>): ReportDraftResul
     return invalid('The other-fault text belongs only to the fault type "other".');
   }
 
+  const otherFaultText = text(AUSEMIO_FIELDS.otherFault);
+  if (faultType === AUSEMIO_FAULT_TYPE_OTHER && !otherFaultText?.trim()) return invalid('Describe the other fault.');
+  const detailDescription = text(AUSEMIO_FIELDS.detailDescription);
+  if ([detailDescription, otherFaultText].some((words) => words && words.length > MAX_TEXT_LENGTH)) {
+    return invalid('The description is too long.');
+  }
+
   return {
     ok: true,
     draft: {
       lightPointId,
       submissionAttemptId,
       forwardingConsent: text(OWN_FIELDS.forwardingConsent) === 'true',
-      detailDescription: text(AUSEMIO_FIELDS.detailDescription),
+      detailDescription,
       faultType,
-      otherFaultText: text(AUSEMIO_FIELDS.otherFault),
+      otherFaultText,
       telephone,
       email,
       locale,

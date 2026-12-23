@@ -59,10 +59,29 @@ describe('reading the submitted form', () => {
     });
   });
 
-  it('accepts a phone number from abroad and a long description', () => {
-    expect(
-      read({ 'properties[tel_cislo]': '+420777123456', 'properties[detail_decription]': 'd'.repeat(2501) }).ok,
-    ).toBe(true);
+  it.each([
+    ['0901234567', '+421901234567'],
+    ['+421 901 234 567', '+421901234567'],
+    ['00421901234567', '+421901234567'],
+    ['+421-901-234-567', '+421901234567'],
+    ['(+421) 901/234 567', '+421901234567'],
+    ['+421 (0)901 234 567', '+421901234567'],
+    ['421901234567', '+421901234567'],
+    ['055 123 45 67', '+421551234567'],
+    ['+420 777 123 456', '+420777123456'],
+    ['0036 30 123 4567', '+36301234567'],
+    ['+1 (212) 555-0100', '+12125550100'],
+  ])('understands the phone number %s', (written, sent) => {
+    const result = read({ 'properties[tel_cislo]': written });
+    expect(result.ok && result.draft.telephone).toBe(sent);
+  });
+
+  it('counts a line break once, however the browser sends it', () => {
+    const lines = `${'d'.repeat(999)}\r\n`.repeat(2);
+    expect(read({ 'properties[detail_decription]': lines })).toMatchObject({
+      ok: true,
+      draft: { detailDescription: `${'d'.repeat(999)}\n`.repeat(2) },
+    });
   });
 
   it.each([
@@ -79,13 +98,26 @@ describe('reading the submitted form', () => {
     ['a lamp the database cannot hold', { lightPointId: '3000000000' }, /lamp/],
     ['no phone', { 'properties[tel_cislo]': '   ' }, /telephone/],
     ['a phone made of letters', { 'properties[tel_cislo]': 'abc' }, /telephone/],
-    ['a phone without the country code', { 'properties[tel_cislo]': '0900123456' }, /telephone/],
+    ['a phone that is too short', { 'properties[tel_cislo]': '0901234' }, /telephone/],
+    ['a phone of an unknown country', { 'properties[tel_cislo]': '+0901234567' }, /telephone/],
     ['a phone with too many digits', { 'properties[tel_cislo]': '+4219001234567890' }, /telephone/],
     ['an invalid e-mail', { email: 'not-an-email' }, /e-mail/],
     ['an e-mail that is too long', { email: `${'a'.repeat(250)}@x.sk` }, /e-mail/],
     ['an unknown language', { locale: 'de' }, /language/],
     ['an unknown fault', { 'properties[typ_poruchy]': 'Q5' }, /fault type/],
     ['a fault of traffic lights', { 'properties[typ_poruchy]': 'Q20' }, /fault type/],
+    ['another fault without its description', { 'properties[typ_poruchy]': 'Q99' }, /Describe/],
+    [
+      'another fault described by spaces',
+      { 'properties[typ_poruchy]': 'Q99', 'properties[iny_druh_poruchy]': '  ' },
+      /Describe/,
+    ],
+    ['an endless description', { 'properties[detail_decription]': 'd'.repeat(2001) }, /too long/],
+    [
+      'an endless description of another fault',
+      { 'properties[typ_poruchy]': 'Q99', 'properties[iny_druh_poruchy]': 'd'.repeat(2001) },
+      /too long/,
+    ],
     [
       'other-fault text with another type',
       { 'properties[typ_poruchy]': 'Q1', 'properties[iny_druh_poruchy]': 'x' },

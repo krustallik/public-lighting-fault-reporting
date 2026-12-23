@@ -1,4 +1,6 @@
 import { AppError } from '../../utils/AppError.js';
+import { MAX_COLUMNS } from '../csvRecords.js';
+import { assertModestJson } from './assertModestJson.js';
 import { detectColumns, type ColumnMapping } from './columns.js';
 import type { ImportEncoding } from './decode.js';
 import { assertMapping, assertRowCount, ImportColumnsError, isComplete, type ReadResult } from './readResult.js';
@@ -11,6 +13,7 @@ const isObject = (value: unknown): value is JsonObject =>
 function keysOf(objects: unknown[]): string[] {
   const keys = new Set<string>();
   for (const object of objects) if (isObject(object)) for (const key of Object.keys(object)) keys.add(key);
+  if (keys.size > MAX_COLUMNS) throw new AppError(400, 'Súbor má priveľa stĺpcov');
   return [...keys];
 }
 
@@ -37,6 +40,7 @@ function keyResolver(columns: string[], chosen?: ColumnMapping) {
 }
 
 export function readJson(text: string, encoding: ImportEncoding, chosen?: ColumnMapping): ReadResult {
+  assertModestJson(text);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);

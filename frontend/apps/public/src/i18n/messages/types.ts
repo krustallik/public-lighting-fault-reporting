@@ -1,7 +1,8 @@
 import type { AUSEMIO_FAULT_TYPE_CODES } from '@/config/ausemioForm';
 
 /** Why a report was not sent, in words a resident can act on. */
-export type ReportFailureReason = 'connection' | 'tooMany' | 'tooLarge' | 'lampGone' | 'refused' | 'server';
+export type ReportFailureReason =
+  'connection' | 'tooMany' | 'tooLarge' | 'fileType' | 'lampGone' | 'refused' | 'server';
 
 export interface ReportFormMessages {
   page: { title: string; notFoundTitle: string; notFoundHint: string };
@@ -15,6 +16,10 @@ export interface ReportFormMessages {
     invalidPhone: string;
     consentRequired: string;
     invalidFile: string;
+    fileType: (name: string) => string;
+    emptyFile: (name: string) => string;
+    maxTextLength: (max: number) => string;
+    otherFaultRequired: string;
     invalidOption: string;
     faultTypeRequired: string;
     maxFileSize: (maxMiB: number) => string;
@@ -34,6 +39,7 @@ export interface ReportFormMessages {
     otherFaultLabel: string;
     attachmentsLabel: string;
     attachmentsHint: string;
+    removeAttachment: (name: string) => string;
     attachmentsSaving: string;
     attachmentsRestoring: string;
     attachmentsRestoreFailed: string;
@@ -43,6 +49,7 @@ export interface ReportFormMessages {
     contactLegend: string;
     phoneLabel: string;
     phoneHint: string;
+    phoneUnderstood: (number: string) => string;
     emailLabel: string;
     emailVerificationLegend: string;
     emailVerificationChecking: string;
@@ -101,6 +108,7 @@ export interface ReportFormMessages {
     regionLabel: string;
     hint: string;
     guideLink: string;
+    guideAddress: string;
     languageControlLabel: string;
     slovakLanguageLabel: string;
     englishLanguageLabel: string;

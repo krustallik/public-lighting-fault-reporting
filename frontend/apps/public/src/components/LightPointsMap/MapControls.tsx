@@ -30,7 +30,6 @@ export function MapControls({ messages, theme, onThemeChange, recenterTitle, can
       <button
         className={`${styles.iconButton} ${styles.recenterButton}`}
         type="button"
-        aria-label={messages.recenterLabel}
         title={recenterTitle}
         onClick={onRecenter}
         disabled={!canRecenter}

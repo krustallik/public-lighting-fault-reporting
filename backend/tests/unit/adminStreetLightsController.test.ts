@@ -129,6 +129,7 @@ describe('admin street-light HTTP controller contracts', () => {
         inventory_number: 'CAMEL-5',
         latitude: 48.7,
         longitude: 21.2,
+        allow_outside: false,
       },
       null,
       null,
@@ -149,7 +150,7 @@ describe('admin street-light HTTP controller contracts', () => {
     );
     expect(dependencies.updateLightPoint).toHaveBeenCalledWith(
       '5',
-      { inventory_number: 'CAMEL-5', latitude: 48.8 },
+      { inventory_number: 'CAMEL-5', latitude: 48.8, allow_outside: false },
       2,
       'operator',
     );

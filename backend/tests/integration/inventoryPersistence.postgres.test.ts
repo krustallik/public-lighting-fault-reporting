@@ -4,12 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { canonicalizeInventoryNumber } from '../../src/domain/inventoryIdentity.js';
-import {
-  getLightPointsInViewport,
-  createLightPoint,
-  deleteLightPoint,
-  updateLightPoint,
-} from '../../src/services/lightPoints.service.js';
+import { createLightPoint, deleteLightPoint, updateLightPoint } from '../../src/services/lightPoints.service.js';
 import {
   buildImportPreview,
   confirmImport,
@@ -22,6 +17,8 @@ import {
   startImportQueueWorker,
   stopImportQueueWorker,
 } from '../../src/services/streetLightsImport/importQueueWorker.js';
+import { readLampList } from '../../src/services/lampList.js';
+import { getStreetLightDetail } from '../../src/services/adminStreetLights.service.js';
 import { databaseTestsEnabled } from '../support/testDatabase.js';
 
 const prefix = `persistence-${process.pid}-${Date.now()}-`;
@@ -101,6 +98,19 @@ describe.skipIf(!databaseTestsEnabled)('inventory persistence and import jobs', 
     if (adminId) await pool.query('DELETE FROM admins WHERE id = $1', [adminId]);
   });
 
+  it('does not overwrite what somebody else changed since the form was opened', async () => {
+    const number = `${prefix}opened-twice`;
+    const { id } = await createLightPoint({ inventory_number: number, latitude: 48.7, longitude: 21.2 });
+    const seen = (await getStreetLightDetail(id)).updated_at.toISOString();
+    await updateLightPoint(id, { longitude: 21.21, updated_at: seen });
+    await expect(updateLightPoint(id, { inventory_number: `${number}-late`, updated_at: seen })).rejects.toMatchObject({
+      status: 409,
+      code: 'LAMP_CHANGED',
+      message: expect.stringContaining('niekto iný'),
+    });
+    expect(await getStreetLightDetail(id)).toMatchObject({ inventory_number: number, longitude: '21.21' });
+  });
+
   it('uses geometry for viewport reads and commits CRUD mutations with exactly-one atomic audit', async () => {
     const identity = `${prefix}crud`;
     const created = await createLightPoint(
@@ -114,11 +124,6 @@ describe.skipIf(!databaseTestsEnabled)('inventory persistence and import jobs', 
     );
     expect(Number(created.longitude)).toBeCloseTo(21.2, 6);
     expect(Number(created.latitude)).toBeCloseTo(48.7, 6);
-
-    const inside = await getLightPointsInViewport([21.19, 48.69, 21.21, 48.71]);
-    expect(inside.some((point) => point.inventory_number === identity)).toBe(true);
-    const outside = await getLightPointsInViewport([21.3, 48.8, 21.4, 48.9]);
-    expect(outside.some((point) => point.inventory_number === identity)).toBe(false);
 
     await updateLightPoint(created.id, { latitude: 48.7 }, adminId, 'integration admin');
     let audit = await pool.query<{ action: string; changed_fields: Record<string, unknown> }>(
@@ -237,7 +242,7 @@ describe.skipIf(!databaseTestsEnabled)('inventory persistence and import jobs', 
     await pool.query(`ALTER TABLE inventory_audit_events ADD CONSTRAINT test_update_audit_failure
       CHECK (inventory_number_snapshot <> '${prefix}update-audit-fail')`);
     try {
-      await expect(updateLightPoint(id, { latitude: 48.8 }, adminId, 'integration admin')).rejects.toMatchObject({
+      await expect(updateLightPoint(id, { latitude: 48.76 }, adminId, 'integration admin')).rejects.toMatchObject({
         constraint: 'test_update_audit_failure',
       });
       const after = await coordinatesOf(id);
@@ -375,8 +380,10 @@ describe.skipIf(!databaseTestsEnabled)('inventory persistence and import jobs', 
       { inventory_number: unchangedIdentity, longitude: 21.25, latitude: 48.75 },
       { inventory_number: `${prefix}created-on`, longitude: 21.26, latitude: 48.76 },
     ]);
+    expect((await readLampList()).plain.toString()).not.toContain(`${prefix}created-on`);
     const on = await confirmImport(adminId, onPreview.previewId, true);
     const onBatch = await waitForBatch(on.batchId);
+    await vi.waitFor(async () => expect((await readLampList()).plain.toString()).toContain(`${prefix}created-on`));
     expect(onBatch).toMatchObject({
       status: 'completed',
       total_rows: 3,

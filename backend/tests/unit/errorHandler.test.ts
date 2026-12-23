@@ -136,7 +136,19 @@ describe('Express error middleware response privacy', () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body).toEqual({ success: false, message: 'Invalid request body' });
+    expect(body).toEqual({ success: false, message: 'Neplatný obsah požiadavky' });
+  });
+
+  it('refuses a request that is too large as the mistake of the sender', async () => {
+    await startErrorServer();
+    const response = await fetch(`${baseUrl}/invalid-json`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'x'.repeat(200_000) }),
+    });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ success: false, message: 'Požiadavka je príliš veľká' });
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it('keeps non-Error thrown values generic and out of server logs', async () => {

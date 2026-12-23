@@ -22,7 +22,7 @@ import { useSubmitReport } from './hooks/useSubmitReport';
 import styles from './ReportForm.module.css';
 import fields from './fields.module.css';
 
-const FAULT_STEP_FIELDS = ['faultType', 'otherFaultText', 'phone'] as const;
+const FAULT_STEP_FIELDS = ['detailDescription', 'faultType', 'otherFaultText', 'phone'] as const;
 
 interface ReportFormProps {
   draftId: string;
@@ -100,7 +100,7 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
   const goToContactStep = async () => {
     clearError();
     attachments.clearError();
-    if (await trigger(['detailDescription', ...FAULT_STEP_FIELDS], { shouldFocus: true })) setStep(2);
+    if (await trigger(FAULT_STEP_FIELDS, { shouldFocus: true })) setStep(2);
   };
 
   const goBack = () => {
