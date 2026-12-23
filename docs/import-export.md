@@ -17,7 +17,8 @@ imported twice changes nothing the second time. Example files: [`database/import
 
 If the columns are not recognised, the page shows three rows and the administrator picks them.
 
-Limits: 16 MiB and 50,000 rows.
+Limits: 16 MiB, 50,000 rows, 500 columns and 10,000 characters in a cell. Reading stops at the first one that is exceeded, so no
+file can take all the memory of the server.
 
 | A row is | When |
 |---|---|

@@ -531,9 +531,6 @@ describe.skipIf(!databaseTestsEnabled)('production database-role and first-admin
         'synthetic.runtime',
       );
       expect((await inventory.getLightPointById(point.id))?.inventory_number).toBe(inventoryNumber);
-      expect(
-        (await inventory.getLightPointsInViewport([21.2, 48.6, 21.4, 48.8])).some((row) => row.id === point.id),
-      ).toBe(true);
       const updated = await inventory.updateLightPoint(
         point.id,
         { latitude: 48.7165 },

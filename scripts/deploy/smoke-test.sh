@@ -44,6 +44,12 @@ expect 200 "$ADMIN_HOST" /login
 expect 401 "$ADMIN_HOST" /api/admin/street-lights
 expect 403 "$ADMIN_HOST" /api/light-points
 expect 404 unknown.example /
+expect 200 "$ADMIN_HOST" /street-lights/5/edit
+for host in "$PUBLIC_HOST" "$ADMIN_HOST"; do
+  expect 404 "$host" /.env
+  expect 404 "$host" /nonsense
+  expect 404 "$host" /assets/nonsense.js
+done
 
 echo "Search engines get full addresses of the public pages and stay out of the admin."
 page() { compose exec -T web curl -s -i -H "Host: $1" "http://$name-web:8080$2"; }
@@ -55,6 +61,13 @@ page "$PUBLIC_HOST" /robots.txt | grep -q "Sitemap: https://$PUBLIC_HOST/sitemap
 if page "$PUBLIC_HOST" / | grep -qi '^X-Robots-Tag'; then exit 1; fi
 page "$PUBLIC_HOST" '/report?step=1' | grep -qi '^X-Robots-Tag: noindex'
 page "$ADMIN_HOST" /login | grep -qi '^X-Robots-Tag: noindex'
+
+echo "The page, its script and the list of lamps are compressed."
+script="$(page "$PUBLIC_HOST" /map | grep -o '/assets/[^"]*\.js' | head -n 1)"
+for path in /map "$script" /api/light-points; do
+  headers="$(compose exec -T web curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' -H "Host: $PUBLIC_HOST" "http://$name-web:8080$path")"
+  grep -qi '^Content-Encoding: gzip' <<< "$headers" || { echo "$path is not compressed." >&2; exit 1; }
+done
 
 echo "A deleted lamp comes back from the copy made before an update."
 sql() { compose exec -T db psql -v ON_ERROR_STOP=1 -qAt -U postgres -d "$DB_NAME" -c "$1"; }

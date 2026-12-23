@@ -11,6 +11,16 @@ export const REPORT_FIELDS = {
   submissionAttemptId: ATTEMPT_ID,
 };
 
+/** What a photo begins with. */
+const JPEG_START = [0xff, 0xd8, 0xff];
+
+/** As many bytes as asked for, looking like a photo. */
+export function photoBytes(length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  bytes.set(JPEG_START.slice(0, length));
+  return bytes;
+}
+
 /** A valid report; `undefined` leaves the field out. */
 export function reportForm(
   fields: Record<string, string | undefined> = {},
@@ -21,7 +31,7 @@ export function reportForm(
     if (value !== undefined) form.append(key, value);
   }
   for (const { name, bytes } of files) {
-    form.append('files[]', new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), name);
+    form.append('files[]', new Blob([photoBytes(bytes)], { type: 'image/jpeg' }), name);
   }
   return form;
 }

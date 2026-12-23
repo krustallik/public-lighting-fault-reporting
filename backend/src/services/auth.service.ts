@@ -152,10 +152,13 @@ function readRefreshToken(token: string): AdminJwtPayload | null {
 }
 
 export function verifyAccessToken(token: string): AdminJwtPayload {
-  const payload = jwt.verify(token, authConfig.jwtSecret) as unknown as AdminJwtPayload;
-  if (payload.type !== 'access') {
-    throw new AppError(401, 'Neplatný prístupový token');
+  let payload: AdminJwtPayload;
+  try {
+    payload = jwt.verify(token, authConfig.jwtSecret) as unknown as AdminJwtPayload;
+  } catch {
+    throw new AppError(401, 'Prihlásenie už neplatí');
   }
+  if (payload.type !== 'access') throw new AppError(401, 'Neplatný prístupový token');
   return payload;
 }
 

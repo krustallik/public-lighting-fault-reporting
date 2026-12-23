@@ -45,9 +45,9 @@ class ReportRejection extends Error {
 function toRejection(error: unknown, request: Request): ReportRejection {
   if (error instanceof ReportRejection) return error;
   if (error instanceof ReportUploadError) {
-    return error.tooLarge
+    return error.problem === 'too-large'
       ? new ReportRejection(413, 'REPORT_TOO_LARGE', error.message)
-      : new ReportRejection(400, 'REPORT_INVALID', error.message);
+      : new ReportRejection(400, error.problem === 'wrong-type' ? 'REPORT_FILE_TYPE' : 'REPORT_INVALID', error.message);
   }
   if (error instanceof FaultHistoryInputError || error instanceof ReportTargetError) {
     return new ReportRejection(

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { pool } from '../../src/db/pool.js';
+import { createLightPoint, deleteLightPoint, updateLightPoint } from '../../src/services/lightPoints.service.js';
 import {
   seededInventory,
   seededSubmissionAttemptIds,
@@ -21,8 +22,6 @@ describe.skipIf(!databaseTestsEnabled)('public HTTP API with a real database', (
     const publicList = await fetch(`${baseUrl}/api/light-points`);
     expect(publicList.status).toBe(200);
     expect(((await publicList.json()) as { success: boolean; data: unknown[] }).success).toBe(true);
-    expect((await fetch(`${baseUrl}/api/light-points?bbox=21.2%2C48.6%2C21.4%2C48.8`)).status).toBe(200);
-    expect((await fetch(`${baseUrl}/api/light-points?bbox=21.2&bbox=21.4`)).status).toBe(400);
     expect(await (await fetch(`${baseUrl}/api/light-points/not-a-number`)).json()).toMatchObject({
       success: false,
       message: 'Svetelný bod sa nenašiel',
@@ -34,6 +33,34 @@ describe.skipIf(!databaseTestsEnabled)('public HTTP API with a real database', (
     expect((await fetch(`${baseUrl}/api/admin/street-lights/1`, { method: 'DELETE' })).status).toBe(401);
     expect((await fetch(`${baseUrl}/api/admin/reports/history`)).status).toBe(401);
     expect((await fetch(`${baseUrl}/api/admin/reports/overview`)).status).toBe(401);
+  });
+
+  it('sends the lamps compressed, and shows every change of them at once', async () => {
+    await startApi();
+    const inventoryNumber = `COV-LIST-${randomUUID()}`;
+    seededInventory.push(inventoryNumber, `${inventoryNumber}-2`);
+    const listed = async (encoding: string) => {
+      const response = await fetch(`${baseUrl}/api/light-points`, { headers: { 'Accept-Encoding': encoding } });
+      const { data } = (await response.json()) as { data: Array<Record<string, unknown>> };
+      return {
+        encoding: response.headers.get('content-encoding'),
+        type: response.headers.get('content-type'),
+        vary: response.headers.get('vary'),
+        mine: data.filter((lamp) => String(lamp.inventory_number).startsWith(inventoryNumber)),
+      };
+    };
+    expect((await listed('gzip')).mine).toEqual([]);
+
+    const { id } = await createLightPoint({ inventory_number: inventoryNumber, latitude: 48.7164, longitude: 21.2611 });
+    const lamp = { id, inventory_number: inventoryNumber, latitude: '48.7164', longitude: '21.2611' };
+    const shape = { type: 'application/json; charset=utf-8', vary: 'Accept-Encoding', mine: [lamp] };
+    expect(await listed('gzip, br')).toEqual({ ...shape, encoding: 'gzip' });
+    expect(await listed('identity')).toEqual({ ...shape, encoding: null });
+
+    await updateLightPoint(id, { inventory_number: `${inventoryNumber}-2` });
+    expect((await listed('gzip')).mine).toEqual([{ ...lamp, inventory_number: `${inventoryNumber}-2` }]);
+    await deleteLightPoint(id);
+    expect((await listed('gzip')).mine).toEqual([]);
   });
 
   it('saves a report to PostgreSQL and exposes only metadata and notes in admin history', async () => {
@@ -66,7 +93,7 @@ describe.skipIf(!databaseTestsEnabled)('public HTTP API with a real database', (
 
     const privateDescription = `PRIVATE-SYNTHETIC-REPORT-${randomUUID()}`;
     const privateAttachmentName = `PRIVATE-SYNTHETIC-FILE-${randomUUID()}.txt`;
-    const privateAttachmentText = `PRIVATE-SYNTHETIC-ATTACHMENT-${randomUUID()}`;
+    const privateAttachmentText = `%PDF-1.7 PRIVATE-SYNTHETIC-ATTACHMENT-${randomUUID()}`;
     const submission = new FormData();
     submission.set('properties[vyber_sluzby]', '2');
     submission.set('lightPointId', String(point.data.id));

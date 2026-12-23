@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
+import { forgetLampList } from '../lampList.js';
 import { applyRows, claimBatch, completeBatch, failNextPendingRow, type ClaimedBatch } from './batchQueue.js';
 
 const WORKER_LOCK = 812_771_039;
@@ -55,7 +56,7 @@ async function loop(): Promise<void> {
   while (!stopped) {
     try {
       const batch = await claimBatch();
-      if (batch) await processBatch(batch);
+      if (batch) await processBatch(batch).finally(forgetLampList);
       else await delay(IDLE_DELAY_MS);
     } catch {
       console.warn('Import queue worker paused after a database error');

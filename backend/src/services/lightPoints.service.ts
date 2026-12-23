@@ -3,9 +3,11 @@ import { pool } from '../db/pool.js';
 import { inTransaction } from '../db/transaction.js';
 import { canonicalizeInventoryNumber } from '../domain/inventoryIdentity.js';
 import { inventoryNumberProblem, positionProblem } from '../domain/lampRules.js';
+import { kosiceServiceAreaClassifier } from '../domain/serviceArea.js';
 import type { CreateLightPointInput, LightPointRow, UpdateLightPointInput } from '../types/lightPoint.js';
 import { AppError } from '../utils/AppError.js';
 import { parseRecordId } from '../utils/requestNumbers.js';
+import { forgetLampList } from './lampList.js';
 
 const LIGHT_POINT_COLUMNS = `
   id, inventory_number,
@@ -24,6 +26,14 @@ function normalizeIdentity(value: unknown): string {
 function assertPosition(latitude: number, longitude: number): void {
   const problem = positionProblem(latitude, longitude);
   if (problem) throw new AppError(400, problem.message);
+}
+
+/** Most often a mistyped coordinate. The form shows the message and asks whether to save the lamp anyway. */
+function assertInsideCity(latitude: number, longitude: number): void {
+  if (kosiceServiceAreaClassifier({ latitude, longitude }) !== 'outside') return;
+  throw new AppError(422, 'Poloha je mimo územia Košíc – k takejto lampe sa nedá odoslať hlásenie.', {
+    code: 'LAMP_OUTSIDE_CITY',
+  });
 }
 
 /** A number that is already taken is the operator's to fix, so it must not surface as a server error. */
@@ -66,29 +76,6 @@ async function insertAudit(
   );
 }
 
-export async function getAllLightPoints(): Promise<LightPointRow[]> {
-  const { rows } = await pool.query<LightPointRow>(`SELECT ${LIGHT_POINT_COLUMNS} FROM light_points ORDER BY id`);
-  return rows;
-}
-
-export async function getLightPointsInViewport(bbox: readonly number[]): Promise<LightPointRow[]> {
-  if (bbox.length !== 4 || bbox.some((value) => !Number.isFinite(value))) {
-    throw new AppError(400, 'Invalid viewport bounds');
-  }
-  const [west, south, east, north] = bbox;
-  if (west < -180 || east > 180 || south < -90 || north > 90 || west >= east || south >= north) {
-    throw new AppError(400, 'Invalid viewport bounds');
-  }
-  const { rows } = await pool.query<LightPointRow>(
-    `SELECT ${LIGHT_POINT_COLUMNS}
-       FROM light_points
-      WHERE ST_Intersects(geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
-      ORDER BY inventory_number COLLATE "C", id`,
-    [west, south, east, north],
-  );
-  return rows;
-}
-
 export async function getLightPointById(id: string | number): Promise<LightPointRow | null> {
   const numericId = parseRecordId(id);
   if (numericId === null) return null;
@@ -105,6 +92,7 @@ export async function createLightPoint(
 ): Promise<LightPointRow> {
   const inventoryNumber = normalizeIdentity(input.inventory_number);
   assertPosition(input.latitude, input.longitude);
+  if (!input.allow_outside) assertInsideCity(input.latitude, input.longitude);
   const point = await inTransaction(pool, async (client) => {
     const { rows } = await client.query<{ id: number }>(
       `INSERT INTO light_points (inventory_number, geom)
@@ -124,6 +112,7 @@ export async function createLightPoint(
     );
     return result[0];
   }).catch(explainTakenNumber(inventoryNumber));
+  forgetLampList();
   if (!point) throw new AppError(500, 'Failed to load created light point');
   return point;
 }
@@ -137,12 +126,18 @@ export async function updateLightPoint(
   const numericId = parseRecordId(id);
   if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
   const point = await inTransaction(pool, async (client) => {
-    const { rows: found } = await client.query<LightPointRow>(
-      `SELECT ${LIGHT_POINT_COLUMNS} FROM light_points WHERE id = $1 FOR UPDATE`,
+    const { rows: found } = await client.query<LightPointRow & { updated_at: Date }>(
+      `SELECT ${LIGHT_POINT_COLUMNS}, updated_at FROM light_points WHERE id = $1 FOR UPDATE`,
       [numericId],
     );
-    const existing = found[0];
-    if (!existing) throw new AppError(404, 'Svetelný bod sa nenašiel');
+    if (!found[0]) throw new AppError(404, 'Svetelný bod sa nenašiel');
+    const { updated_at: changedAt, ...existing } = found[0];
+    // The form shows the lamp as it was when the page opened; somebody else may have changed it since.
+    if (input.updated_at !== undefined && new Date(input.updated_at).getTime() !== changedAt.getTime()) {
+      throw new AppError(409, 'Svetelný bod medzitým zmenil niekto iný. Načítajte stránku znova a zmenu zopakujte.', {
+        code: 'LAMP_CHANGED',
+      });
+    }
     const next: LightPointRow = {
       ...existing,
       inventory_number:
@@ -158,6 +153,8 @@ export async function updateLightPoint(
       next as unknown as Record<string, unknown>,
     );
     if (Object.keys(changedFields).length === 0) return existing;
+    const moved = 'latitude' in changedFields || 'longitude' in changedFields;
+    if (moved && !input.allow_outside) assertInsideCity(Number(next.latitude), Number(next.longitude));
     await client.query(
       `UPDATE light_points SET inventory_number = $2,
          geom = ST_SetSRID(ST_MakePoint($3, $4), 4326), updated_at = NOW()
@@ -179,6 +176,7 @@ export async function updateLightPoint(
     );
     return rows[0];
   }).catch(explainTakenNumber(String(input.inventory_number)));
+  forgetLampList();
   if (!point) throw new AppError(500, 'Failed to load updated light point');
   return point;
 }
@@ -190,7 +188,7 @@ export async function deleteLightPoint(
 ): Promise<{ id: number; deleted: true }> {
   const numericId = parseRecordId(id);
   if (numericId === null) throw new AppError(400, 'Neplatné ID svetelného bodu');
-  return inTransaction(pool, async (client) => {
+  const deleted = await inTransaction(pool, async (client) => {
     const { rows } = await client.query<{ id: number; inventory_number: string; geom: string }>(
       `SELECT id, inventory_number, ST_AsText(geom) AS geom
          FROM light_points WHERE id = $1 FOR UPDATE`,
@@ -205,4 +203,6 @@ export async function deleteLightPoint(
     await client.query('DELETE FROM light_points WHERE id = $1', [numericId]);
     return { id: numericId, deleted: true as const };
   });
+  forgetLampList();
+  return deleted;
 }

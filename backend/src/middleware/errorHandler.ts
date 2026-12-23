@@ -4,40 +4,38 @@ import { AppError } from '../utils/AppError.js';
 import { logUnhandledError } from '../utils/logUnhandledError.js';
 
 export function notFoundHandler(_req: Request, res: Response): void {
-  res.status(404).json({
-    success: false,
-    message: 'Route not found',
-  });
+  res.status(404).json({ success: false, message: 'Route not found' });
 }
 
-export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
-  const isInvalidJsonBody = Boolean(
-    err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed',
-  );
-  if (!(err instanceof AppError && err.status < 500) && !(err instanceof MulterError) && !isInvalidJsonBody) {
-    logUnhandledError(err, req);
+/** Requests the framework itself refuses are the sender's mistake and must not look like ours. */
+function explain(error: unknown): AppError | null {
+  if (error instanceof AppError) return error.status < 500 ? error : null;
+  if (error instanceof MulterError) {
+    return error.code === 'LIMIT_FILE_SIZE'
+      ? new AppError(413, 'Súbor presahuje limit 16 MiB')
+      : new AppError(400, 'Súbor sa nepodarilo nahrať');
   }
+  const { type, status, code } = (error ?? {}) as { type?: unknown; status?: unknown; code?: unknown };
+  if (type === 'entity.too.large') return new AppError(413, 'Požiadavka je príliš veľká');
+  // PostgreSQL cannot store the character with the number zero.
+  if (type === 'entity.parse.failed' || code === '22021' || code === '22P05') {
+    return new AppError(400, 'Neplatný obsah požiadavky');
+  }
+  if (typeof status === 'number' && status >= 400 && status < 500) return new AppError(status, 'Neplatná požiadavka');
+  return null;
+}
 
-  const isUploadLimit = err instanceof MulterError && err.code === 'LIMIT_FILE_SIZE';
-  const isInvalidUpload = err instanceof MulterError && !isUploadLimit;
-  const status =
-    err instanceof AppError ? err.status : isInvalidJsonBody || isInvalidUpload ? 400 : isUploadLimit ? 413 : 500;
-  const message = isInvalidJsonBody
-    ? 'Invalid request body'
-    : err instanceof MulterError
-      ? isUploadLimit
-        ? 'Súbor presahuje limit 16 MiB'
-        : 'Súbor sa nepodarilo nahrať'
-      : status >= 500
-        ? 'Internal server error'
-        : err instanceof Error
-          ? err.message
-          : 'Internal server error';
-
-  res.status(status).json({
+export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction): void {
+  const known = explain(err);
+  if (!known) logUnhandledError(err, req);
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  res.status(known?.status ?? (err instanceof AppError ? err.status : 500)).json({
     success: false,
-    message,
-    ...(err instanceof AppError && err.status < 500 && err.code ? { code: err.code } : {}),
-    ...(err instanceof AppError && err.status < 500 && err.details !== undefined ? { details: err.details } : {}),
+    message: known?.message ?? 'Internal server error',
+    ...(known?.code ? { code: known.code } : {}),
+    ...(known?.details !== undefined ? { details: known.details } : {}),
   });
 }
