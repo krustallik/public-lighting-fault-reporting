@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adminApi } from '@admin/services/adminApi';
 import type { AusemioForwardingSetting } from '@admin/types/admin';
 
-const CHANGED = 'admin:ausemio-forwarding-changed';
-
-/** The AUSEMIO switch as the server sees it. Every user of the hook follows a change made by any other. */
+/** Read-only view of whether the backend currently forwards reports to the city system. */
 export function useAusemioForwarding() {
   const [setting, setSetting] = useState<AusemioForwardingSetting | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -17,20 +14,12 @@ export function useAusemioForwarding() {
         if (!cancelled) setSetting(next);
       })
       .catch(() => {
-        if (!cancelled) setLoadFailed(true);
+        /* Banner simply stays hidden if the status check fails. */
       });
-    const follow = (event: Event) => setSetting((event as CustomEvent<AusemioForwardingSetting>).detail);
-    window.addEventListener(CHANGED, follow);
     return () => {
       cancelled = true;
-      window.removeEventListener(CHANGED, follow);
     };
   }, []);
 
-  const change = useCallback(async (enabled: boolean, confirmation?: string) => {
-    const next = await adminApi.setAusemioForwardingSetting(enabled, confirmation);
-    window.dispatchEvent(new CustomEvent(CHANGED, { detail: next }));
-  }, []);
-
-  return { setting, loadFailed, change };
+  return { setting };
 }

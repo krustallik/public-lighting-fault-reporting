@@ -4,6 +4,7 @@ import type {
   AdminStreetLightRow,
   AdminUser,
   AusemioForwardingSetting,
+  ContactVerificationSettings,
   EmailVerificationSetting,
   FaultReportHistoryPage,
   ImportBatchHistoryPage,
@@ -16,6 +17,7 @@ import type {
   PaginatedAdminActivityLogs,
   PaginatedInventoryAuditLogs,
   PaginatedStreetLights,
+  PhoneVerificationSetting,
   StreetLightsListParams,
 } from '@admin/types/admin';
 import { buildQuery, http } from './adminHttp';
@@ -87,12 +89,12 @@ export const adminApi = {
   getImportRows: (id: number, params: PageParams & { outcome?: string; cursor?: number } = {}) =>
     http.get<ImportBatchRowPage>(`/admin/street-lights/imports/${id}/rows${buildQuery({ ...params })}`),
 
-  getEmailVerificationSetting: () => http.get<EmailVerificationSetting>('/admin/settings/email-verification'),
+  getContactVerificationSettings: () => http.get<ContactVerificationSettings>('/admin/settings/contact-verification'),
   setEmailVerificationSetting: (enabled: boolean) =>
     http.put<EmailVerificationSetting>('/admin/settings/email-verification', { enabled }),
+  setPhoneVerificationSetting: (enabled: boolean) =>
+    http.put<PhoneVerificationSetting>('/admin/settings/phone-verification', { enabled }),
   getAusemioForwardingSetting: () => http.get<AusemioForwardingSetting>('/admin/settings/ausemio-forwarding'),
-  setAusemioForwardingSetting: (enabled: boolean, confirmation?: string) =>
-    http.put<AusemioForwardingSetting>('/admin/settings/ausemio-forwarding', { enabled, confirmation }),
 
   getActivityLogs: (params: PageParams = {}) =>
     http.get<PaginatedAdminActivityLogs>(`/admin/logs/activity${buildQuery({ ...params })}`),

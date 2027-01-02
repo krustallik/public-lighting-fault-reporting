@@ -91,6 +91,12 @@ Requires `PUBLIC_HOST` in production, no auth.
 
 Requires `PUBLIC_HOST` in production, no auth.
 
+### `GET /api/reports/phone-verification/status`, `POST /api/reports/phone-verification/request`, `POST /api/reports/phone-verification/verify`
+- **Purpose:** Same 6-digit OTP lifecycle as e-mail verification, delivered over SMS (`phone` normalized to international E.164 format). Uses HMAC domain-separated digests in the same verification tables.
+- **Request (`request`):** `{ "phone": "+421901234567", "locale": "sk", "intentId": "<optional-uuidv4>" }`
+- **Request (`verify`):** `{ "intentId": "<uuidv4>", "phone": "+421901234567", "code": "123456" }`
+- **Errors:** `PHONE_VERIFICATION_*` equivalents of the e-mail verification error codes.
+
 ### `GET /api/reports/submission/status`
 - **Purpose:** Reports whether live AUSEMIO forwarding is currently active.
 - **Response (`200`):** `{ "forwarding": false }`
@@ -111,7 +117,8 @@ Requires `PUBLIC_HOST` in production, no auth.
 | `properties[iny_druh_poruchy]` | Only if `typ_poruchy=Q99` | <= 2,000 chars; forbidden for other fault types |
 | `properties[detail_decription]` | No | <= 2,000 chars (AUSEMIO field spelling `decription`) |
 | `forwardingConsent` | If forwarding is on | Must be `"true"` |
-| `emailVerificationIntentId`, `emailVerificationToken` | If OTP is on | Returned by `/api/reports/email-verification/*` |
+| `emailVerificationIntentId`, `emailVerificationToken` | If e-mail OTP is on | Returned by `/api/reports/email-verification/*` |
+| `phoneVerificationIntentId`, `phoneVerificationToken` | If SMS OTP is on | Returned by `/api/reports/phone-verification/*` |
 | `files[]` | No | 0–5 attachments |
 
 - **Response (`200` confirmed/local, or `202` unconfirmed AUSEMIO delivery):**
@@ -181,7 +188,10 @@ Requires `ADMIN_HOST` and admin session.
 | `GET /api/admin/logs/inventory` | Manual lamp CRUD audit log (`import_batch_id IS NULL`) | Same | `200 { success: true, data: { items, total, limit, offset } }` | `400` |
 | `GET /api/admin/logs/imports` | Bulk import batch log | Same | `200 { success: true, data: { items, total, limit, offset, page, totalPages } }` | `400` |
 | `GET /api/admin/logs/integration` | Latest 100 redacted AUSEMIO delivery logs (no pagination params) | — | `200 { success: true, data: [{ id, reference_code, integration_type, status, error_message, created_at }] }` | — |
+| `GET /api/admin/settings/contact-verification` | Combined e-mail and SMS OTP switches with live SMTP and SMS health checks | — | `200 { success: true, data: { email, phone } }` | — |
 | `GET /api/admin/settings/email-verification` | Current e-mail OTP switch and SMTP readiness | — | `200 { success: true, data: { enabled, mailConfigured } }` | — |
 | `PUT /api/admin/settings/email-verification` | Toggle e-mail OTP verification | Exact body `{ enabled: boolean }` | `200 { success: true, data: { enabled, mailConfigured } }` | `400`, `409` if `!mailConfigured` |
+| `GET /api/admin/settings/phone-verification` | Current SMS OTP switch and SMS gateway readiness | — | `200 { success: true, data: { enabled, smsConfigured } }` | — |
+| `PUT /api/admin/settings/phone-verification` | Toggle SMS OTP verification | Exact body `{ enabled: boolean }` | `200 { success: true, data: { enabled, smsConfigured } }` | `400`, `409` if `!smsConfigured` |
 | `GET /api/admin/settings/ausemio-forwarding` | Current AUSEMIO switch, server permission, and target URL | — | `200 { success: true, data: { enabled, allowed, target } }` | — |
 | `PUT /api/admin/settings/ausemio-forwarding` | Toggle real AUSEMIO forwarding | `{ enabled: boolean, confirmation?: "ODOSLAT" }` (`confirmation` required when enabling) | `200 { success: true, data: { enabled, allowed, target } }` | `400`, `409` if `!allowed` |

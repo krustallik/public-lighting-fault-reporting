@@ -19,11 +19,12 @@ export async function confirmImport(
       rows: [batch],
     } = await client.query<{
       id: number;
+      filename: string | null;
       status: string;
       total_rows: number;
       preview_expires_at: Date | null;
     }>(
-      `SELECT id, status, total_rows, preview_expires_at FROM import_batches
+      `SELECT id, filename, status, total_rows, preview_expires_at FROM import_batches
         WHERE confirmation_key = $1 AND uploaded_by_admin_id = $2 FOR UPDATE`,
       [previewId, adminId],
     );
@@ -37,6 +38,11 @@ export async function confirmImport(
          failed_rows = (SELECT COUNT(*) FROM import_batch_rows WHERE batch_id = $1 AND outcome = 'failed')
        WHERE id = $1`,
       [batch.id, allowUpdate],
+    );
+    await client.query(
+      `INSERT INTO admin_activity_logs (admin_id, actor_username_snapshot, action, entity_type, entity_id, details)
+       VALUES ($1, (SELECT username FROM admins WHERE id = $1), 'import_confirmed', 'import_batch', $2, $3::jsonb)`,
+      [adminId, batch.id, JSON.stringify({ filename: batch.filename, totalRows: batch.total_rows, allowUpdate })],
     );
     return { batchId: batch.id, status: 'queued', totalRows: batch.total_rows };
   });

@@ -25,10 +25,10 @@ const { api } = vi.hoisted(() => ({
     importConfirm: vi.fn(),
     getImportStatus: vi.fn(),
     getImportRows: vi.fn(),
-    getEmailVerificationSetting: vi.fn(),
+    getContactVerificationSettings: vi.fn(),
     setEmailVerificationSetting: vi.fn(),
+    setPhoneVerificationSetting: vi.fn(),
     getAusemioForwardingSetting: vi.fn(async () => ({ enabled: false, allowed: false, target: '' })),
-    setAusemioForwardingSetting: vi.fn(),
     getInventoryAuditLogs: vi.fn(),
     getActivityLogs: vi.fn(),
     getImportBatches: vi.fn(),
@@ -136,8 +136,16 @@ beforeEach(() => {
     pagination: { page: 1, limit: 25, totalPages: 1 },
     summary: { toCreate: 1, toUpdate: 0, unchanged: 0, skipped: 0, errors: 0 },
   });
-  api.getEmailVerificationSetting.mockResolvedValue({ enabled: false, mailConfigured: true });
+  api.getContactVerificationSettings.mockResolvedValue({
+    email: { enabled: false, configured: true, health: { works: true, from: 'noreply@example.test', error: null } },
+    phone: {
+      enabled: false,
+      configured: true,
+      health: { works: true, balance: 0.5, currency: 'EUR', from: 'Kosice', error: null },
+    },
+  });
   api.setEmailVerificationSetting.mockResolvedValue({ enabled: true, mailConfigured: true });
+  api.setPhoneVerificationSetting.mockResolvedValue({ enabled: true, smsConfigured: true });
   api.getActivityLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getInventoryAuditLogs.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   api.getImportBatches.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0, page: 1, totalPages: 1 });

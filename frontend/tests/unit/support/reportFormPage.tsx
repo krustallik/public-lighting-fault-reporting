@@ -11,6 +11,7 @@ import type { LightPoint } from '@/types/lightPoint';
 
 export const getLightPointMock = vi.mocked(getLightPoint);
 export let getEmailVerificationStatusMock: MockInstance<typeof api.getEmailVerificationStatus>;
+export let getPhoneVerificationStatusMock: MockInstance<typeof api.getPhoneVerificationStatus>;
 export let getForwardingMock: MockInstance<typeof api.getSubmissionForwarding>;
 export let submitReportMock: MockInstance<typeof api.submitReport>;
 
@@ -154,12 +155,14 @@ export function setUpReportForm(): void {
   beforeEach(() => {
     vi.restoreAllMocks();
     getEmailVerificationStatusMock = vi.spyOn(api, 'getEmailVerificationStatus');
+    getPhoneVerificationStatusMock = vi.spyOn(api, 'getPhoneVerificationStatus');
     submitReportMock = vi.spyOn(api, 'submitReport');
     getForwardingMock = vi.spyOn(api, 'getSubmissionForwarding').mockResolvedValue(false);
     localStorage.clear();
     sessionStorage.clear();
     getLightPointMock.mockReset();
     getEmailVerificationStatusMock.mockReset().mockResolvedValue({ enabled: false });
+    getPhoneVerificationStatusMock.mockReset().mockResolvedValue({ enabled: false });
     submitReportMock.mockReset();
   });
 

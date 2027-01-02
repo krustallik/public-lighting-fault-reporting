@@ -21,6 +21,8 @@ const OWN_FIELDS = {
   forwardingConsent: 'forwardingConsent',
   verificationIntent: 'emailVerificationIntentId',
   verificationToken: 'emailVerificationToken',
+  phoneVerificationIntent: 'phoneVerificationIntentId',
+  phoneVerificationToken: 'phoneVerificationToken',
 } as const;
 
 const { files: _files, ...CITY_TEXT_FIELDS } = AUSEMIO_FIELDS;
@@ -39,6 +41,8 @@ export interface ReportDraft {
   locale: AusemioSubmitLocale;
   verificationIntentId?: string;
   verificationToken?: string;
+  phoneVerificationIntentId?: string;
+  phoneVerificationToken?: string;
 }
 
 export type ReportDraftResult = { ok: true; draft: ReportDraft } | { ok: false; message: string };
@@ -116,6 +120,8 @@ export function readReportDraft(body: Record<string, unknown>): ReportDraftResul
       locale,
       verificationIntentId: text(OWN_FIELDS.verificationIntent),
       verificationToken: text(OWN_FIELDS.verificationToken),
+      phoneVerificationIntentId: text(OWN_FIELDS.phoneVerificationIntent),
+      phoneVerificationToken: text(OWN_FIELDS.phoneVerificationToken),
     },
   };
 }

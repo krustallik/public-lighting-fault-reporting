@@ -15,6 +15,7 @@ import { useEmailVerification } from './hooks/useEmailVerification';
 import { useFocusAfterRender } from './hooks/useFocusAfterRender';
 import { useForwarding } from './hooks/useForwarding';
 import { usePendingSubmission } from './hooks/usePendingSubmission';
+import { usePhoneVerification } from './hooks/usePhoneVerification';
 import { useReportAttachments } from './hooks/useReportAttachments';
 import { useReportDraft, type ReportStep } from './hooks/useReportDraft';
 import { useSelectedLamp } from './hooks/useSelectedLamp';
@@ -64,6 +65,13 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
     onVerified: useCallback(() => setStep(3), []),
     onLost: useCallback(() => setStep(2), []),
   });
+  const phoneVerification = usePhoneVerification({
+    draftId,
+    form,
+    locale,
+    messages,
+    onLost: useCallback(() => setStep(1), []),
+  });
   const lastStep = verification.enabled ? 3 : 2;
   const {
     submit,
@@ -78,6 +86,7 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
     draft,
     attachments,
     verification,
+    phoneVerification,
     forwarding,
     submission,
   });
@@ -100,7 +109,20 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
   const goToContactStep = async () => {
     clearError();
     attachments.clearError();
-    if (await trigger(FAULT_STEP_FIELDS, { shouldFocus: true })) setStep(2);
+    if (!(await trigger(FAULT_STEP_FIELDS, { shouldFocus: true }))) return;
+    if (phoneVerification.enabled === true) {
+      const proof = phoneVerification.checkProof();
+      if (proof === 'missing') {
+        phoneVerification.setError(t.phoneVerificationRequired);
+        return;
+      }
+      if (proof === 'expired') {
+        phoneVerification.dropToken();
+        phoneVerification.setError(t.emailVerificationExpired);
+        return;
+      }
+    }
+    setStep(2);
   };
 
   const goBack = () => {
@@ -175,7 +197,9 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
             </Link>
           )}
 
-          {step === 1 && <FaultStep form={form} messages={messages} lamp={lamp} />}
+          {step === 1 && (
+            <FaultStep form={form} messages={messages} lamp={lamp} phoneVerification={phoneVerification} />
+          )}
           {step === 2 && (
             <ContactStep form={form} messages={messages} attachments={attachments} verification={verification} />
           )}
@@ -200,7 +224,7 @@ export function ReportForm({ draftId, lightPointId, storedDraft }: ReportFormPro
             )}
           </fieldset>
         )}
-        {verification.statusFailed && (
+        {(verification.statusFailed || phoneVerification.statusFailed) && (
           <p className={fields.error} role="alert">
             {t.emailVerificationStatusUnavailable}
           </p>

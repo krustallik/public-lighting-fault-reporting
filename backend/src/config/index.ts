@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { parseTrustedProxyCidrs } from '../security/clientAddress.js';
 import { port, required, secret, type Env } from './env.js';
+import { smsSettings, type SmsSettings } from './sms.js';
 import { smtpSettings, type SmtpSettings } from './smtp.js';
 
 dotenv.config({ quiet: true });
@@ -20,6 +21,8 @@ export interface RuntimeConfig {
   db: { host: string; port: number; database: string; user: string; password: string };
   /** `enabled` is only the value before an administrator uses the switch. */
   emailVerification: { enabled: boolean; smtp?: SmtpSettings };
+  /** `enabled` is only the value before an administrator uses the switch. */
+  phoneVerification: { enabled: boolean; sms?: SmsSettings };
   /** `allowed` permits the admin switch to send for real; the switch itself is off by default. */
   ausemio: { submitUrl: string; allowed: boolean };
 }
@@ -101,6 +104,16 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
     if (!smtp) throw new Error('SMTP_HOST is required when email verification is enabled.');
   }
 
+  if (env.PHONE_VERIFICATION_ENABLED && !['true', 'false'].includes(env.PHONE_VERIFICATION_ENABLED)) {
+    throw new Error('PHONE_VERIFICATION_ENABLED must be exactly true or false.');
+  }
+  const phoneVerificationEnabled = env.PHONE_VERIFICATION_ENABLED === 'true';
+  const sms = smsSettings(env);
+  if (phoneVerificationEnabled) {
+    assertJwtSecret(jwtSecret);
+    if (!sms) throw new Error('SMS_API_KEY is required when phone verification is enabled.');
+  }
+
   const submitUrl = env.AUSEMIO_SUBMIT_URL?.trim() || DEFAULT_AUSEMIO_SUBMIT_URL;
   if (!/^https:\/\/[^\s/]+(\/\S*)?$/.test(submitUrl)) {
     throw new Error('AUSEMIO_SUBMIT_URL must be an https URL.');
@@ -124,6 +137,7 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
       password: dbPassword,
     },
     emailVerification: { enabled: emailVerificationEnabled, smtp },
+    phoneVerification: { enabled: phoneVerificationEnabled, sms },
     ausemio: { submitUrl, allowed: env.AUSEMIO_LIVE_CONFIRM === AUSEMIO_LIVE_CONFIRMATION },
   };
 }

@@ -321,15 +321,31 @@ describe('admin API client', () => {
     expect(fetchMock.mock.calls[2][0]).toMatch(/\/admin\/auth\/refresh$/);
   });
 
-  it('reads and writes the email-verification switch through the admin settings endpoint', async () => {
-    fetchMock.mockImplementation(async () =>
-      response({ success: true, data: { enabled: true, mailConfigured: true } }),
-    );
-    expect(await adminApi.getEmailVerificationSetting()).toEqual({ enabled: true, mailConfigured: true });
-    await adminApi.setEmailVerificationSetting(false);
+  it('reads and writes the contact-verification switches through the admin settings endpoints', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          success: true,
+          data: {
+            email: { enabled: true, configured: true, health: null },
+            phone: { enabled: false, configured: true, health: null },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(response({ success: true, data: { enabled: false, mailConfigured: true } }))
+      .mockResolvedValueOnce(response({ success: true, data: { enabled: true, smsConfigured: true } }));
 
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/admin\/settings\/email-verification$/);
+    expect(await adminApi.getContactVerificationSettings()).toEqual({
+      email: { enabled: true, configured: true, health: null },
+      phone: { enabled: false, configured: true, health: null },
+    });
+    await adminApi.setEmailVerificationSetting(false);
+    await adminApi.setPhoneVerificationSetting(true);
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/admin\/settings\/contact-verification$/);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/settings\/email-verification$/);
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ enabled: false }) });
+    expect(fetchMock.mock.calls[2][0]).toMatch(/\/admin\/settings\/phone-verification$/);
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ enabled: true }) });
   });
 });

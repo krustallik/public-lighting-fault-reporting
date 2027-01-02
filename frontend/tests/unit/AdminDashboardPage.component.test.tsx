@@ -6,13 +6,12 @@ import { afterEach } from 'vitest';
 import type { FaultReportHistoryRow } from '@admin/types/admin';
 import { AdminDashboardPage } from '@admin/pages/AdminDashboardPage/AdminDashboardPage';
 
-const { getDashboardOverview, getEmailVerificationSetting, getAusemioForwardingSetting } = vi.hoisted(() => ({
+const { getDashboardOverview, getContactVerificationSettings } = vi.hoisted(() => ({
   getDashboardOverview: vi.fn(),
-  getEmailVerificationSetting: vi.fn(),
-  getAusemioForwardingSetting: vi.fn(),
+  getContactVerificationSettings: vi.fn(),
 }));
 vi.mock('@admin/services/adminApi', () => ({
-  adminApi: { getDashboardOverview, getEmailVerificationSetting, getAusemioForwardingSetting },
+  adminApi: { getDashboardOverview, getContactVerificationSettings },
 }));
 
 afterEach(cleanup);
@@ -25,11 +24,13 @@ beforeEach(() => {
     reports30d: 12,
     recent: [],
   });
-  getEmailVerificationSetting.mockResolvedValue({ enabled: true, mailConfigured: true });
-  getAusemioForwardingSetting.mockResolvedValue({
-    enabled: false,
-    allowed: false,
-    target: 'https://city.test/public_issues',
+  getContactVerificationSettings.mockResolvedValue({
+    email: { enabled: true, configured: true, health: { works: true, from: 'noreply@example.test', error: null } },
+    phone: {
+      enabled: false,
+      configured: true,
+      health: { works: true, balance: 0.5, currency: 'EUR', from: 'Kosice', error: null },
+    },
   });
 });
 
@@ -59,6 +60,8 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByRole('button', { name: /^Export/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Import svetelných bodov' })).toBeTruthy();
     expect(await screen.findByRole('checkbox', { name: /Overovať e-mail/ })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /Overovať telefónne číslo/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Odosielanie do AUSEMIO' })).toBeNull();
   });
 
   it('renders inventory, custom-coordinate and manual locations without exposing public details', async () => {

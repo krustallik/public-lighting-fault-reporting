@@ -111,6 +111,10 @@ Copy `.env.example` for local port/map overrides, or `.env.production.example` f
 | `SMTP_USER` | SMTP username (leave empty for unauthenticated relay) | No | `otp@example.sk` |
 | `SMTP_PASSWORD` (or `_FILE`) | SMTP password | If `SMTP_USER` set | `<smtp-password>` |
 | `MAIL_FROM` | Sender e-mail address (<= 254 chars) | If `SMTP_HOST` set | `otp@example.sk` |
+| `PHONE_VERIFICATION_ENABLED` | Initial default (`true`/`false`) for SMS OTP before toggled in admin settings | No | `false` |
+| `SMS_API_KEY` (or `_FILE`) | API key for the SMS gateway (`seven.io`) used for phone OTP codes | If SMS OTP enabled | `<sms-api-key>` |
+| `SMS_FROM` | Alphanumeric SMS sender ID (up to 11 GSM-7 chars) | No | `Kosice` |
+| `SMS_API_URL` | SMS gateway endpoint URL | No | `https://gateway.seven.io/api/sms` |
 | `AUSEMIO_SUBMIT_URL` | Municipal reporting endpoint (`https://...`; defaults to `https://kosice.ausem.io/public_issues`) | No | `https://kosice.ausem.io/public_issues` |
 | `AUSEMIO_LIVE_CONFIRM` | Must equal exact literal `SEND_REAL_REPORTS` to allow enabling real AUSEMIO forwarding in admin | No | `SEND_REAL_REPORTS` |
 | `BACKUP_DIR` | Host directory mounted at `/backups` in `backup` | No | `/srv/lighting/backups` |

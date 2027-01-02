@@ -44,13 +44,15 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
   gap: var(--space-md);
-  align-items: start;
+  align-items: stretch;
 }
 
 .settings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-md);
   min-width: 0;
+  height: 100%;
 }
 .activity {
   margin-top: var(--space-lg);

@@ -68,6 +68,14 @@ export interface ReportFormMessages {
     emailVerificationCodeInvalid: string;
     emailVerificationRateLimited: string;
     emailVerificationGenericError: string;
+    phoneVerificationLegend: string;
+    phoneVerificationHint: string;
+    phoneVerificationSend: string;
+    phoneVerificationVerify: string;
+    phoneVerificationVerified: string;
+    phoneVerificationSent: string;
+    phoneVerificationRequired: string;
+    phoneVerificationGenericError: string;
     reviewTitle: string;
     reviewEmail: string;
     reviewLocation: string;

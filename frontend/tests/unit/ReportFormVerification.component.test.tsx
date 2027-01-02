@@ -8,6 +8,7 @@ import { saveReportDraft, saveReportVerification } from '@/utils/reportDraftStor
 import {
   getLightPointMock,
   getEmailVerificationStatusMock,
+  getPhoneVerificationStatusMock,
   submitReportMock,
   ReportFormTestRouter,
   ReportDraftReloadRouter,
@@ -372,5 +373,56 @@ describe('report form: e-mail verification', () => {
     expect(screen.getByText('E-mail je overený.')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Pokračovať na kontrolu' }));
     expect(screen.getByText('Zhrnutie hlásenia')).not.toBeNull();
+  });
+
+  it('requires SMS phone verification on step 1 when enabled and attaches the phone token on submit', async () => {
+    getLightPointMock.mockResolvedValue(point(1, 'LP-1'));
+    getPhoneVerificationStatusMock.mockResolvedValue({ enabled: true });
+    const requestSms = vi.spyOn(api, 'requestPhoneVerificationCode').mockResolvedValue({
+      success: true,
+      intentId: '66c9af58-a37b-4f89-9039-bcc3737cd302',
+      expiresInSeconds: 600,
+      retryAfterSeconds: 60,
+    });
+    const verifySms = vi.spyOn(api, 'verifyPhoneCode').mockResolvedValue({
+      success: true,
+      verificationToken: 'B'.repeat(43),
+      expiresInSeconds: 570,
+    });
+    submitReportMock.mockResolvedValue({
+      success: true,
+      duplicate: false,
+      filesReceived: 0,
+      receiptId: '77c9af58-a37b-4f89-9039-bcc3737cd302',
+    });
+
+    const user = userEvent.setup();
+    render(<ReportFormTestRouter />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Poslať SMS kód' })).toBeTruthy());
+
+    await user.click(screen.getByRole('radio', { name: 'Svietidlo vôbec nesvieti' }));
+    await user.type(screen.getByLabelText(/Tel\. kontakt na Vás/), '+421901234567');
+    await user.click(screen.getByRole('button', { name: 'Ďalej' }));
+    expect(screen.getByText('Pred pokračovaním overte telefónne číslo SMS kódom.')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Poslať SMS kód' }));
+    await waitFor(() => expect(requestSms).toHaveBeenCalledWith('+421901234567', 'sk', undefined));
+    await user.type(await screen.findByLabelText('Jednorazový kód'), '654321');
+    await user.click(screen.getByRole('button', { name: 'Overiť telefón' }));
+    await waitFor(() =>
+      expect(verifySms).toHaveBeenCalledWith('66c9af58-a37b-4f89-9039-bcc3737cd302', '+421901234567', '654321'),
+    );
+    expect(await screen.findByText('Telefónne číslo je overené.')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Ďalej' }));
+    expect(screen.getByText('Krok 2 z 2')).toBeTruthy();
+    await user.type(screen.getByLabelText(/E-mail/), 'resident@example.test');
+    await user.click(screen.getByRole('checkbox'));
+    await reviewAndSend(user);
+
+    await waitFor(() => expect(submitReportMock).toHaveBeenCalledTimes(1));
+    const formData = submitReportMock.mock.calls[0][0];
+    expect(formData.get('phoneVerificationIntentId')).toBe('66c9af58-a37b-4f89-9039-bcc3737cd302');
+    expect(formData.get('phoneVerificationToken')).toBe('B'.repeat(43));
   });
 });

@@ -81,10 +81,7 @@ export function AdminLayout() {
       </header>
       {forwarding?.enabled && (
         <p className={styles.liveBanner} role="status">
-          <strong>Odosielanie do AUSEMIO je zapnuté.</strong> Hlásenia obyvateľov idú mestu.{' '}
-          <NavLink to={adminPath()} end>
-            Vypnúť na prehľade
-          </NavLink>
+          <strong>Odosielanie do AUSEMIO je zapnuté.</strong> Hlásenia obyvateľov idú mestu.
         </p>
       )}
       <main className={styles.content}>
