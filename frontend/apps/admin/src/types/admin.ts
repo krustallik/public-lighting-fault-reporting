@@ -127,9 +127,17 @@ export interface SmsHealth {
   error: 'auth' | 'credit' | 'connection' | 'other' | null;
 }
 
+export interface MapTilesHealth {
+  works: boolean;
+  provider: string;
+  error: 'http' | 'connection' | null;
+}
+
 export interface ContactVerificationSettings {
   email: { enabled: boolean; configured: boolean; health: MailHealth | null };
   phone: { enabled: boolean; configured: boolean; health: SmsHealth | null };
+  mapTiles?: MapTilesHealth | null;
+  alertEmailConfigured?: boolean;
 }
 
 export interface EmailVerificationSetting {

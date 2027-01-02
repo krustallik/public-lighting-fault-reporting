@@ -9,6 +9,7 @@ Serverové volania externých služieb idú iba z kontajnera `backend` cez Docke
 | Mapové dlaždice | Prehliadač návštevníka | Nezávislá od poskytovateľa (ľubovoľná URL `{z}/{x}/{y}`; predvolene OpenStreetMap) | `MAP_TILE_URL`, `MAP_TILE_URL_DARK`, `MAP_ATTRIBUTION`, `MAP_MAX_ZOOM` (pri builde) | Nie (predvolene OpenStreetMap) |
 | Odchádzajúci e-mail (SMTP) | Kontajner `backend` | Nezávislá od poskytovateľa (ľubovoľný štandardný SMTP server) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Nie (potrebná iba pri zapnutom e-mailovom OTP) |
 | Odchádzajúce SMS (HTTP brána) | Kontajner `backend` | `seven.io` REST API (zameniteľné v `smsVerificationProvider.ts`) | `SMS_API_KEY`, `SMS_FROM`, `SMS_API_URL` | Nie (potrebná iba pri zapnutom SMS OTP) |
+| Upozornenia na výpadky služieb | Kontajner `backend` | Odosielané cez nastavený SMTP server (`serviceHealthMonitor.ts`) | `ALERT_EMAIL` | Nie (pošle e-mail pri výpadku SMS brány alebo mapových dlaždíc, max. raz za 6 h počas výpadku) |
 | Mestský endpoint AUSEMIO | Kontajner `backend` | Multipart kontrakt mestského systému AUSEMIO (`backend/src/integrations/ausemio/`) | `AUSEMIO_SUBMIT_URL`, `AUSEMIO_LIVE_CONFIRM` | Nie (predvolene vypnuté) |
 
 ## Mapové dlaždice

@@ -8,6 +8,7 @@ dotenv.config({ quiet: true });
 
 const DEFAULT_JWT_SECRET = 'dev-only-change-in-production';
 const DEFAULT_AUSEMIO_SUBMIT_URL = 'https://kosice.ausem.io/public_issues';
+const DEFAULT_MAP_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 /** The literal that must be set, on purpose, before any real report leaves this server. */
 const AUSEMIO_LIVE_CONFIRMATION = 'SEND_REAL_REPORTS';
 
@@ -25,6 +26,8 @@ export interface RuntimeConfig {
   phoneVerification: { enabled: boolean; sms?: SmsSettings };
   /** `allowed` permits the admin switch to send for real; the switch itself is off by default. */
   ausemio: { submitUrl: string; allowed: boolean };
+  alerts: { email?: string };
+  mapTiles: { url: string };
 }
 
 /** The address one of the two sites is served on, e.g. https://mapa.example.sk. */
@@ -119,6 +122,12 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
     throw new Error('AUSEMIO_SUBMIT_URL must be an https URL.');
   }
 
+  const alertEmail = env.ALERT_EMAIL?.trim() || undefined;
+  if (alertEmail && (!/^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(alertEmail) || alertEmail.length > 254)) {
+    throw new Error('ALERT_EMAIL must be a valid e-mail address.');
+  }
+  const mapTileUrl = env.MAP_TILE_URL?.trim() || DEFAULT_MAP_TILE_URL;
+
   return {
     port: port(env, 'PORT', 5000),
     nodeEnv,
@@ -139,6 +148,8 @@ export function createRuntimeConfig(env: Env): RuntimeConfig {
     emailVerification: { enabled: emailVerificationEnabled, smtp },
     phoneVerification: { enabled: phoneVerificationEnabled, sms },
     ausemio: { submitUrl, allowed: env.AUSEMIO_LIVE_CONFIRM === AUSEMIO_LIVE_CONFIRMATION },
+    alerts: { email: alertEmail },
+    mapTiles: { url: mapTileUrl },
   };
 }
 

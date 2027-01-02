@@ -69,6 +69,8 @@ services:
       SMS_API_KEY: ${SMS_API_KEY:-}
       SMS_FROM: ${SMS_FROM:-Kosice}
       SMS_API_URL: ${SMS_API_URL:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
     depends_on:
       db:
         condition: service_healthy
