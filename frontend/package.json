@@ -21,7 +21,7 @@
     "typecheck": "npm run typecheck:apps && npm run typecheck:tests"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.20",
+    "@hookform/resolvers": "^7.0.29",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
     "react": "^18.3.1",

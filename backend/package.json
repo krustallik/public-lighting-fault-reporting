@@ -27,7 +27,7 @@
     "jsonwebtoken": "^9.0.3",
     "jsts": "2.12.1",
     "multer": "2.5.0",
-    "nodemailer": "^11.1.0",
+    "nodemailer": "^11.2.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
