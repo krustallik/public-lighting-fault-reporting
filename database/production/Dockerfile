@@ -1,4 +1,4 @@
-FROM postgis/postgis:16-3.6@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201
+FROM postgis/postgis:16-3.7@sha256:7c8b8ae51a120441fc62a8ff5a3109dd9d8f5f118394092b43d35615bc42bfbf
 LABEL org.public-lighting.application="db"
 # The published image lags behind the security fixes of its Debian and PostgreSQL packages.
 # PostGIS stays at the version of the image: its library and its scripts must match.
