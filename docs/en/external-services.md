@@ -8,6 +8,7 @@ Server-side external calls happen only from the `backend` container over the `eg
 |---|---|---|---|---|
 | Map tiles | Visitor's browser | Provider-independent (any `{z}/{x}/{y}` tile URL; defaults to OpenStreetMap) | `MAP_TILE_URL`, `MAP_TILE_URL_DARK`, `MAP_ATTRIBUTION`, `MAP_MAX_ZOOM` (build-time) | Optional (defaults to OpenStreetMap) |
 | Outgoing e-mail (SMTP) | `backend` container | Provider-independent (any standard SMTP server) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Optional (required only when e-mail OTP is enabled) |
+| Outgoing SMS (HTTP gateway) | `backend` container | `seven.io` REST API (swappable in `smsVerificationProvider.ts`) | `SMS_API_KEY`, `SMS_FROM`, `SMS_API_URL` | Optional (required only when SMS OTP is enabled) |
 | AUSEMIO reporting endpoint | `backend` container | Municipal AUSEMIO multipart contract (`backend/src/integrations/ausemio/`) | `AUSEMIO_SUBMIT_URL`, `AUSEMIO_LIVE_CONFIRM` | Optional (disabled by default) |
 
 ## Map tiles

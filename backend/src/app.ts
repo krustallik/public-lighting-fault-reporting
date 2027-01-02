@@ -14,10 +14,16 @@ import { kosiceServiceAreaClassifier } from './domain/serviceArea.js';
 import { createAdminCsrfGuard, createHostBoundary } from './middleware/productionRequestBoundary.js';
 import { pool } from './db/pool.js';
 import { createEmailVerificationRouter } from './routes/emailVerification.routes.js';
+import { createPhoneVerificationRouter } from './routes/phoneVerification.routes.js';
 import { EmailVerificationCrypto } from './services/emailVerification/emailVerificationCrypto.js';
 import type { EmailVerificationProvider } from './services/emailVerification/emailVerificationProvider.js';
 import { SmtpEmailVerificationProvider } from './services/emailVerification/emailVerificationProvider.js';
 import { EmailVerificationService } from './services/emailVerification/emailVerification.service.js';
+import { PhoneVerificationService } from './services/emailVerification/phoneVerification.service.js';
+import {
+  SevenSmsVerificationProvider,
+  type SmsVerificationProvider,
+} from './services/emailVerification/smsVerificationProvider.js';
 import type { EmailVerificationStore } from './services/emailVerification/types.js';
 import { PostgresEmailVerificationStore } from './services/emailVerification/emailVerificationStore.js';
 import { PostgresFaultHistoryStore } from './services/faultHistory/faultHistoryStore.js';
@@ -30,6 +36,7 @@ import { requireAdmin } from './middleware/requireAdmin.js';
 export interface AppOptions {
   serviceAreaClassifier?: typeof kosiceServiceAreaClassifier;
   emailVerificationProvider?: EmailVerificationProvider;
+  smsVerificationProvider?: SmsVerificationProvider;
   emailVerificationStore?: EmailVerificationStore;
   faultHistoryStore?: FaultHistoryStore;
   appSettings?: AppSettingsService;
@@ -65,23 +72,32 @@ export function createApp(env: Record<string, string | undefined> = process.env,
     createAppSettingsService({
       query: pool.query.bind(pool) as typeof pool.query,
       defaultEmailVerificationEnabled: runtimeConfig.emailVerification.enabled,
+      defaultPhoneVerificationEnabled: runtimeConfig.phoneVerification.enabled,
     });
+  const verificationStore = options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool);
+  const verificationCrypto = new EmailVerificationCrypto(runtimeConfig.jwtSecret);
   const { smtp } = runtimeConfig.emailVerification;
   const emailProvider = options.emailVerificationProvider ?? (smtp && new SmtpEmailVerificationProvider(smtp));
   const emailVerificationService =
-    emailProvider &&
-    new EmailVerificationService(
-      options.emailVerificationStore ?? new PostgresEmailVerificationStore(pool),
-      emailProvider,
-      new EmailVerificationCrypto(runtimeConfig.jwtSecret),
-    );
-  // Without a mail server no code can arrive, so none is asked for.
+    emailProvider && new EmailVerificationService(verificationStore, emailProvider, verificationCrypto);
+  const { sms } = runtimeConfig.phoneVerification;
+  const smsProvider = options.smsVerificationProvider ?? (sms && new SevenSmsVerificationProvider(sms));
+  const phoneVerificationService =
+    smsProvider && new PhoneVerificationService(verificationStore, smsProvider, verificationCrypto);
+  // Without a provider no code can arrive, so none is asked for.
   const isEmailVerificationEnabled = async () =>
     emailVerificationService !== undefined && (await appSettings.getEmailVerificationEnabled());
+  const isPhoneVerificationEnabled = async () =>
+    phoneVerificationService !== undefined && (await appSettings.getPhoneVerificationEnabled());
   app.use(
     '/api/reports',
     publicHost,
     createEmailVerificationRouter(isEmailVerificationEnabled, emailVerificationService),
+  );
+  app.use(
+    '/api/reports',
+    publicHost,
+    createPhoneVerificationRouter(isPhoneVerificationEnabled, phoneVerificationService),
   );
   app.use('/api/light-points', publicHost, lightPointsRoutes);
   const { submitUrl, allowed: forwardingAllowed } = runtimeConfig.ausemio;
@@ -94,6 +110,11 @@ export function createApp(env: Record<string, string | undefined> = process.env,
         isEnabled: isEmailVerificationEnabled,
         consumeSubmissionVerification:
           emailVerificationService.consumeSubmissionVerification.bind(emailVerificationService),
+      },
+      phoneVerification: phoneVerificationService && {
+        isEnabled: isPhoneVerificationEnabled,
+        consumeSubmissionVerification:
+          phoneVerificationService.consumeSubmissionVerification.bind(phoneVerificationService),
       },
       forwarding: forwardingAllowed
         ? {
@@ -109,10 +130,16 @@ export function createApp(env: Record<string, string | undefined> = process.env,
     adminHost,
     createAdminCsrfGuard(runtimeConfig),
     requireAdmin,
-    createAdminSettingsRouter(appSettings, emailVerificationService !== undefined, {
-      allowed: forwardingAllowed,
-      target: submitUrl,
-    }),
+    createAdminSettingsRouter(
+      appSettings,
+      emailVerificationService !== undefined,
+      { allowed: forwardingAllowed, target: submitUrl },
+      {
+        smsConfigured: phoneVerificationService !== undefined,
+        checkMailHealth: emailProvider?.checkHealth?.bind(emailProvider),
+        checkSmsHealth: smsProvider?.checkHealth?.bind(smsProvider),
+      },
+    ),
   );
   app.use('/api/admin', adminHost, createAdminCsrfGuard(runtimeConfig), adminRoutes);
 

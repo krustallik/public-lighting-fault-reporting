@@ -7,8 +7,15 @@ export interface VerificationEmail {
   locale: 'sk' | 'en';
 }
 
+export interface MailHealth {
+  works: boolean;
+  from: string;
+  error: 'login' | 'connection' | 'other' | null;
+}
+
 export interface EmailVerificationProvider {
   sendVerificationCode(message: VerificationEmail): Promise<void>;
+  checkHealth?(): Promise<MailHealth>;
 }
 
 export class EmailDeliveryError extends Error {
@@ -65,6 +72,22 @@ export class SmtpEmailVerificationProvider implements EmailVerificationProvider 
       });
     } catch {
       throw new EmailDeliveryError();
+    }
+  }
+
+  async checkHealth(): Promise<MailHealth> {
+    try {
+      await this.transport.verify();
+      return { works: true, from: this.settings.from, error: null };
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      const reason =
+        code === 'EAUTH'
+          ? 'login'
+          : typeof code === 'string' && /^(ECONNECTION|ETIMEDOUT|ESOCKET|EDNS|ENOTFOUND|ECONNREFUSED)$/.test(code)
+            ? 'connection'
+            : 'other';
+      return { works: false, from: this.settings.from, error: reason };
     }
   }
 }

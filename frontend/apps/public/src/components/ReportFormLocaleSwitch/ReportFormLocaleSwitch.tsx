@@ -30,16 +30,7 @@ export function ReportFormLocaleSwitch({ compact = false, mapControl = false }: 
             aria-label={code === 'sk' ? messages.map.slovakLanguageLabel : messages.map.englishLanguageLabel}
             onClick={() => setLocale(code)}
           >
-            {mapControl ? (
-              <>
-                <span aria-hidden="true">{code === 'sk' ? '🇸🇰' : '🇬🇧'}</span>
-                <span>{code.toUpperCase()}</span>
-              </>
-            ) : code === 'sk' ? (
-              messages.locale.sk
-            ) : (
-              messages.locale.en
-            )}
+            {mapControl ? <span>{code.toUpperCase()}</span> : code === 'sk' ? messages.locale.sk : messages.locale.en}
           </button>
         ))}
       </div>

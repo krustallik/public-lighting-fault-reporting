@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminPath } from '@admin/config/adminRoutes';
 import { AdminImportPanel } from '@admin/components/AdminImportPanel/AdminImportPanel';
-import { AusemioForwardingCard } from '@admin/components/AusemioForwardingCard/AusemioForwardingCard';
 import { EmailVerificationCard } from '@admin/components/EmailVerificationCard/EmailVerificationCard';
 import { ExportMenu } from '@admin/components/ExportMenu/ExportMenu';
 import { ReportsTable } from '@admin/components/ReportsTable/ReportsTable';
@@ -83,7 +82,6 @@ export function AdminDashboardPage() {
           <div className={pageStyles.tools}>
             <AdminImportPanel actions={<ExportMenu />} onImported={refresh} />
             <div className={pageStyles.settings}>
-              <AusemioForwardingCard />
               <EmailVerificationCard />
             </div>
           </div>

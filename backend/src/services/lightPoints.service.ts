@@ -59,6 +59,12 @@ function safeChangedFields(before: Record<string, unknown>, after: Record<string
   return result;
 }
 
+const ACTIVITY_ACTION: Record<'create' | 'update' | 'delete', string> = {
+  create: 'light_point_created',
+  update: 'light_point_updated',
+  delete: 'light_point_deleted',
+};
+
 async function insertAudit(
   client: PoolClient,
   actorAdminId: number | null,
@@ -74,6 +80,19 @@ async function insertAudit(
      VALUES ($1, $2, $3, $4, $5, $6)`,
     [actorAdminId, actorUsernameSnapshot, entityId, inventoryNumber, action, JSON.stringify(changedFields)],
   );
+  if (actorAdminId !== null) {
+    await client.query(
+      `INSERT INTO admin_activity_logs (admin_id, actor_username_snapshot, action, entity_type, entity_id, details)
+       VALUES ($1, COALESCE($2, (SELECT username FROM admins WHERE id = $1)), $3, 'light_point', $4, $5::jsonb)`,
+      [
+        actorAdminId,
+        actorUsernameSnapshot,
+        ACTIVITY_ACTION[action],
+        entityId,
+        JSON.stringify({ inventory_number: inventoryNumber }),
+      ],
+    );
+  }
 }
 
 export async function getLightPointById(id: string | number): Promise<LightPointRow | null> {

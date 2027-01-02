@@ -66,6 +66,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+      SMS_FROM: ${SMS_FROM:-Kosice}
+      SMS_API_URL: ${SMS_API_URL:-}
     depends_on:
       db:
         condition: service_healthy

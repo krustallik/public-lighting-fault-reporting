@@ -27,8 +27,16 @@ export class EmailVerificationCrypto {
     return this.digest('email', normalizeVerificationEmail(email));
   }
 
+  phoneDigest(phone: string): Buffer {
+    return this.digest('phone', phone);
+  }
+
   ipDigest(ip: string): Buffer {
     return this.digest('ip', ip);
+  }
+
+  phoneIpDigest(ip: string): Buffer {
+    return this.digest('phone-ip', ip);
   }
 
   otpDigest(intentId: string, emailDigest: Buffer, code: string): Buffer {

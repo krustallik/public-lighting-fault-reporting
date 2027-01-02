@@ -7,6 +7,7 @@ import { readReportDraft, type ReportDraft } from '../integrations/ausemio/repor
 import { createReportRateLimit } from '../middleware/reportRateLimit.js';
 import { ReportUploadError, type ReportUpload } from '../middleware/reportUpload.js';
 import type { EmailVerificationService } from '../services/emailVerification/emailVerification.service.js';
+import type { PhoneVerificationService } from '../services/emailVerification/phoneVerification.service.js';
 import { FaultHistoryInputError, type FaultHistoryStore } from '../services/faultHistory/types.js';
 import { logUnhandledError } from '../utils/logUnhandledError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -24,6 +25,10 @@ export interface ReportsRouterOptions {
   faultHistory: FaultHistoryStore;
   /** Absent when the server cannot send verification e-mails. The switch is read for every report. */
   emailVerification?: Pick<EmailVerificationService, 'consumeSubmissionVerification'> & {
+    isEnabled(): Promise<boolean>;
+  };
+  /** Absent when the server cannot send verification SMS. The switch is read for every report. */
+  phoneVerification?: Pick<PhoneVerificationService, 'consumeSubmissionVerification'> & {
     isEnabled(): Promise<boolean>;
   };
   /** Absent when the server does not permit sending to the city. */
@@ -60,20 +65,62 @@ function toRejection(error: unknown, request: Request): ReportRejection {
   return new ReportRejection(503, 'REPORT_UNAVAILABLE', 'The report could not be accepted. Try again later.');
 }
 
-function verifyEmail(
-  { email, verificationIntentId: intentId, verificationToken }: ReportDraft,
-  service: NonNullable<ReportsRouterOptions['emailVerification']>,
-) {
-  return async (client: PoolClient) =>
-    intentId !== undefined &&
-    verificationToken !== undefined &&
-    service.consumeSubmissionVerification({ email, intentId, verificationToken }, client);
+function verifyContacts(
+  draft: ReportDraft,
+  emailService?: NonNullable<ReportsRouterOptions['emailVerification']>,
+  phoneService?: NonNullable<ReportsRouterOptions['phoneVerification']>,
+): {
+  authorize: (client: PoolClient) => Promise<boolean>;
+  missingChannel: () => 'email' | 'phone';
+} {
+  let failedChannel: 'email' | 'phone' = 'email';
+  return {
+    missingChannel: () => failedChannel,
+    authorize: async (client: PoolClient) => {
+      if (phoneService) {
+        const ok =
+          draft.phoneVerificationIntentId !== undefined &&
+          draft.phoneVerificationToken !== undefined &&
+          (await phoneService.consumeSubmissionVerification(
+            {
+              phone: draft.telephone,
+              intentId: draft.phoneVerificationIntentId,
+              verificationToken: draft.phoneVerificationToken,
+            },
+            client,
+          ));
+        if (!ok) {
+          failedChannel = 'phone';
+          return false;
+        }
+      }
+      if (emailService) {
+        const ok =
+          draft.verificationIntentId !== undefined &&
+          draft.verificationToken !== undefined &&
+          (await emailService.consumeSubmissionVerification(
+            {
+              email: draft.email,
+              intentId: draft.verificationIntentId,
+              verificationToken: draft.verificationToken,
+            },
+            client,
+          ));
+        if (!ok) {
+          failedChannel = 'email';
+          return false;
+        }
+      }
+      return true;
+    },
+  };
 }
 
 /** `POST /` accepts a report; `GET /submission/status` tells the form whether reports go on to the city. */
 export function createReportsRouter({
   faultHistory,
   emailVerification,
+  phoneVerification,
   forwarding,
   upload,
 }: ReportsRouterOptions): Router {
@@ -102,8 +149,9 @@ export function createReportsRouter({
       );
     }
     // A code requested while verification was on may arrive after it was switched off; it is then ignored.
-    const authorize =
-      emailVerification && (await emailVerification.isEnabled()) ? verifyEmail(draft, emailVerification) : undefined;
+    const activeEmail = emailVerification && (await emailVerification.isEnabled()) ? emailVerification : undefined;
+    const activePhone = phoneVerification && (await phoneVerification.isEnabled()) ? phoneVerification : undefined;
+    const contactCheck = activeEmail || activePhone ? verifyContacts(draft, activeEmail, activePhone) : undefined;
 
     if (forwardTo) deliveries += 1;
     try {
@@ -114,12 +162,19 @@ export function createReportsRouter({
           detailDescription: draft.detailDescription,
           faultTypeCode: draft.faultType,
         },
-        authorize,
+        contactCheck?.authorize,
         forwardTo &&
           (({ lamp, deliveryCode }) => forwardTo(buildReportMultipart({ draft, lamp, files, code: deliveryCode }))),
       );
 
       if (!recorded.authorized) {
+        if (contactCheck?.missingChannel() === 'phone') {
+          throw new ReportRejection(
+            403,
+            'PHONE_VERIFICATION_REQUIRED',
+            'Verify the phone number before submitting this report.',
+          );
+        }
         throw new ReportRejection(
           403,
           'EMAIL_VERIFICATION_REQUIRED',

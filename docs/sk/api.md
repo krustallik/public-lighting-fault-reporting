@@ -91,6 +91,12 @@ V produkcii vyžaduje `PUBLIC_HOST`, bez prihlásenia.
 
 V produkcii vyžaduje `PUBLIC_HOST`, bez prihlásenia.
 
+### `GET /api/reports/phone-verification/status`, `POST /api/reports/phone-verification/request`, `POST /api/reports/phone-verification/verify`
+- **Účel:** Rovnaký životný cyklus 6-miestneho OTP ako pri e-maile, doručovaný cez SMS (`phone` normalizované do medzinárodného formátu E.164). Používa doménovo oddelené HMAC odtlačky v rovnakých tabuľkách.
+- **Požiadavka (`request`):** `{ "phone": "+421901234567", "locale": "sk", "intentId": "<volitelne-uuidv4>" }`
+- **Požiadavka (`verify`):** `{ "intentId": "<uuidv4>", "phone": "+421901234567", "code": "123456" }`
+- **Chyby:** `PHONE_VERIFICATION_*` ekvivalenty chýb e-mailového overenia.
+
 ### `GET /api/reports/submission/status`
 - **Účel:** Vráti, či je zapnuté reálne odosielanie do AUSEMIO.
 - **Odpoveď (`200`):** `{ "forwarding": false }`
@@ -111,7 +117,8 @@ V produkcii vyžaduje `PUBLIC_HOST`, bez prihlásenia.
 | `properties[iny_druh_poruchy]` | Iba pri `typ_poruchy=Q99` | <= 2 000 znakov; pri iných typoch zakázané |
 | `properties[detail_decription]` | Nie | <= 2 000 znakov (presný AUSEMIO názov `decription`) |
 | `forwardingConsent` | Ak je zapnuté odosielanie | Musí mať hodnotu `"true"` |
-| `emailVerificationIntentId`, `emailVerificationToken` | Ak je zapnuté OTP | Z `/api/reports/email-verification/*` |
+| `emailVerificationIntentId`, `emailVerificationToken` | Ak je zapnuté e-mailové OTP | Z `/api/reports/email-verification/*` |
+| `phoneVerificationIntentId`, `phoneVerificationToken` | Ak je zapnuté SMS OTP | Z `/api/reports/phone-verification/*` |
 | `files[]` | Nie | 0–5 príloh |
 
 - **Odpoveď (`200` potvrdené/lokálne, alebo `202` nepotvrdené doručenie do AUSEMIO):**
@@ -181,7 +188,10 @@ Vyžaduje `ADMIN_HOST` a prihlásenie.
 | `GET /api/admin/logs/inventory` | Auditný log ručných úprav svietidiel (`import_batch_id IS NULL`) | Rovnaké | `200 { success: true, data: { items, total, limit, offset } }` | `400` |
 | `GET /api/admin/logs/imports` | História hromadných importov | Rovnaké | `200 { success: true, data: { items, total, limit, offset, page, totalPages } }` | `400` |
 | `GET /api/admin/logs/integration` | Posledných 100 anonymizovaných záznamov AUSEMIO (bez stránkovania) | — | `200 { success: true, data: [{ id, reference_code, integration_type, status, error_message, created_at }] }` | — |
+| `GET /api/admin/settings/contact-verification` | Spoločný stav e-mailového a SMS OTP vrátane živej kontroly SMTP a SMS brány | — | `200 { success: true, data: { email, phone } }` | — |
 | `GET /api/admin/settings/email-verification` | Stav e-mailového OTP a dostupnosti SMTP | — | `200 { success: true, data: { enabled, mailConfigured } }` | — |
 | `PUT /api/admin/settings/email-verification` | Prepnutie e-mailového OTP | Presné telo `{ enabled: boolean }` | `200 { success: true, data: { enabled, mailConfigured } }` | `400`, `409` ak `!mailConfigured` |
+| `GET /api/admin/settings/phone-verification` | Stav SMS OTP a dostupnosti SMS brány | — | `200 { success: true, data: { enabled, smsConfigured } }` | — |
+| `PUT /api/admin/settings/phone-verification` | Prepnutie SMS OTP | Presné telo `{ enabled: boolean }` | `200 { success: true, data: { enabled, smsConfigured } }` | `400`, `409` ak `!smsConfigured` |
 | `GET /api/admin/settings/ausemio-forwarding` | Stav odosielania do AUSEMIO, povolenie servera a cieľová URL | — | `200 { success: true, data: { enabled, allowed, target } }` | — |
 | `PUT /api/admin/settings/ausemio-forwarding` | Prepnutie reálneho odosielania do AUSEMIO | `{ enabled: boolean, confirmation?: "ODOSLAT" }` (`confirmation` povinné pri zapnutí) | `200 { success: true, data: { enabled, allowed, target } }` | `400`, `409` ak `!allowed` |

@@ -111,6 +111,10 @@ Pre lokálne úpravy portov alebo mapy použite `.env.example`, pre produkciu `.
 | `SMTP_USER` | Prihlasovacie meno k SMTP (nechajte prázdne pre relay bez autentifikácie) | Nie | `otp@example.sk` |
 | `SMTP_PASSWORD` (alebo `_FILE`) | Heslo k SMTP | Ak je `SMTP_USER` | `<smtp-heslo>` |
 | `MAIL_FROM` | Adresa odosielateľa (<= 254 znakov) | Ak je `SMTP_HOST` | `otp@example.sk` |
+| `PHONE_VERIFICATION_ENABLED` | Počiatočná hodnota (`true`/`false`) SMS OTP pred prepnutím v administrácii | Nie | `false` |
+| `SMS_API_KEY` (alebo `_FILE`) | API kľúč pre SMS bránu (`seven.io`) na odosielanie SMS OTP kódov | Ak je SMS OTP zapnuté | `<sms-api-kluc>` |
+| `SMS_FROM` | Alfanumerický odosielateľ SMS (max. 11 GSM-7 znakov) | Nie | `Kosice` |
+| `SMS_API_URL` | URL adresa SMS brány | Nie | `https://gateway.seven.io/api/sms` |
 | `AUSEMIO_SUBMIT_URL` | Mestský endpoint na hlásenia (`https://...`; predvolene `https://kosice.ausem.io/public_issues`) | Nie | `https://kosice.ausem.io/public_issues` |
 | `AUSEMIO_LIVE_CONFIRM` | Musí mať presnú hodnotu `SEND_REAL_REPORTS`, aby sa dalo v administrácii zapnúť reálne odosielanie do AUSEMIO | Nie | `SEND_REAL_REPORTS` |
 | `BACKUP_DIR` | Priečinok na hostiteľovi pripojený ako `/backups` v kontajneri `backup` | Nie | `/srv/lighting/backups` |

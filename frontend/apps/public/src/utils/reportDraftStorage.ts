@@ -7,9 +7,12 @@ export {
 } from './reportDraft/draftParser';
 export { readReportDraft, removeReportDraft, saveReportDraft } from './reportDraft/draftStore';
 export {
+  readPhoneVerification,
   readReportVerification,
   removeReportVerification,
+  savePhoneVerification,
   saveReportVerification,
+  type StoredPhoneVerification,
   type StoredReportVerification,
 } from './reportDraft/verificationStore';
 export { readReportAttachments, removeReportAttachments, saveReportAttachments } from './reportDraft/attachmentStore';

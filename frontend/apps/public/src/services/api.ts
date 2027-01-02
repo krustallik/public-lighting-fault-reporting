@@ -62,8 +62,14 @@ async function readReceipt(response: Response): Promise<ReportReceipt> {
   return body as unknown as ReportReceipt;
 }
 
-async function postEmailVerification<T>(path: string, payload: Record<string, string>): Promise<T> {
-  const response = await fetch(`${API_BASE}/reports/email-verification/${path}`, {
+async function postVerification<T>(
+  channel: 'email-verification' | 'phone-verification',
+  path: string,
+  payload: Record<string, string>,
+): Promise<T> {
+  const unavailable =
+    channel === 'phone-verification' ? 'PHONE_VERIFICATION_UNAVAILABLE' : 'EMAIL_VERIFICATION_UNAVAILABLE';
+  const response = await fetch(`${API_BASE}/reports/${channel}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -73,12 +79,12 @@ async function postEmailVerification<T>(path: string, payload: Record<string, st
   try {
     body = await response.json();
   } catch {
-    throw new EmailVerificationApiError(response.status, 'EMAIL_VERIFICATION_UNAVAILABLE');
+    throw new EmailVerificationApiError(response.status, unavailable);
   }
-  if (!isRecord(body)) throw new EmailVerificationApiError(response.status, 'EMAIL_VERIFICATION_UNAVAILABLE');
+  if (!isRecord(body)) throw new EmailVerificationApiError(response.status, unavailable);
   if (!response.ok) {
     const error = body.error;
-    const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'EMAIL_VERIFICATION_UNAVAILABLE';
+    const code = isRecord(error) && typeof error.code === 'string' ? error.code : unavailable;
     const retryAfter = Number(response.headers.get('Retry-After'));
     throw new EmailVerificationApiError(
       response.status,
@@ -86,7 +92,7 @@ async function postEmailVerification<T>(path: string, payload: Record<string, st
       Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     );
   }
-  if (body.success !== true) throw new EmailVerificationApiError(response.status, 'EMAIL_VERIFICATION_UNAVAILABLE');
+  if (body.success !== true) throw new EmailVerificationApiError(response.status, unavailable);
   return body as T;
 }
 
@@ -100,6 +106,19 @@ export const api = {
     const body: unknown = await response.json();
     if (!isRecord(body) || typeof body.enabled !== 'boolean') {
       throw new EmailVerificationApiError(response.status, 'EMAIL_VERIFICATION_STATUS_UNAVAILABLE');
+    }
+    return { enabled: body.enabled };
+  },
+
+  getPhoneVerificationStatus: async (): Promise<EmailVerificationStatus> => {
+    const response = await fetch(`${API_BASE}/reports/phone-verification/status`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new EmailVerificationApiError(response.status, 'PHONE_VERIFICATION_STATUS_UNAVAILABLE');
+    const body: unknown = await response.json();
+    if (!isRecord(body) || typeof body.enabled !== 'boolean') {
+      throw new EmailVerificationApiError(response.status, 'PHONE_VERIFICATION_STATUS_UNAVAILABLE');
     }
     return { enabled: body.enabled };
   },
@@ -124,14 +143,28 @@ export const api = {
     locale: 'sk' | 'en',
     intentId?: string,
   ): Promise<EmailVerificationRequestResponse> =>
-    postEmailVerification('request', {
+    postVerification('email-verification', 'request', {
       email,
       locale,
       ...(intentId ? { intentId } : {}),
     }),
 
   verifyEmailCode: async (intentId: string, email: string, code: string): Promise<EmailVerificationConfirmResponse> =>
-    postEmailVerification('verify', { intentId, email, code }),
+    postVerification('email-verification', 'verify', { intentId, email, code }),
+
+  requestPhoneVerificationCode: async (
+    phone: string,
+    locale: 'sk' | 'en',
+    intentId?: string,
+  ): Promise<EmailVerificationRequestResponse> =>
+    postVerification('phone-verification', 'request', {
+      phone,
+      locale,
+      ...(intentId ? { intentId } : {}),
+    }),
+
+  verifyPhoneCode: async (intentId: string, phone: string, code: string): Promise<EmailVerificationConfirmResponse> =>
+    postVerification('phone-verification', 'verify', { intentId, phone, code }),
 
   submitReport: async (formData: FormData): Promise<ReportReceipt> => {
     let response: Response;

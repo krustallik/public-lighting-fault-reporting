@@ -10,6 +10,7 @@ import { discardReport } from '../discardReport';
 import type { EmailVerification } from './useEmailVerification';
 import type { Forwarding } from './useForwarding';
 import { mayRepeatNow, type PendingSubmission, type PendingSubmissionState } from './usePendingSubmission';
+import type { PhoneVerification } from './usePhoneVerification';
 import type { ReportAttachments } from './useReportAttachments';
 import type { ReportDraft, ReportStep } from './useReportDraft';
 
@@ -21,6 +22,7 @@ interface SubmitReportOptions {
   draft: ReportDraft;
   attachments: ReportAttachments;
   verification: EmailVerification;
+  phoneVerification: PhoneVerification;
   forwarding: Forwarding;
   submission: PendingSubmissionState;
 }
@@ -31,7 +33,18 @@ interface SubmitReportOptions {
  * In a browser that forbids storage the lock lasts as long as the page; the id stays in its address.
  */
 export function useSubmitReport(options: SubmitReportOptions) {
-  const { lightPointId, step, lastStep, setStep, draft, attachments, verification, forwarding, submission } = options;
+  const {
+    lightPointId,
+    step,
+    lastStep,
+    setStep,
+    draft,
+    attachments,
+    verification,
+    phoneVerification,
+    forwarding,
+    submission,
+  } = options;
   const {
     locale,
     messages: { form: t },
@@ -57,7 +70,24 @@ export function useSubmitReport(options: SubmitReportOptions) {
     setStep(atStep);
   };
 
-  const emailIsProven = (): boolean => {
+  const contactsAreProven = (): boolean => {
+    if (phoneVerification.enabled === null) {
+      refuse(t.emailVerificationStatusUnavailable);
+      return false;
+    }
+    if (phoneVerification.enabled) {
+      const phoneProof = phoneVerification.checkProof();
+      if (phoneProof === 'missing') {
+        phoneVerification.setError(t.phoneVerificationRequired);
+        refuse(t.phoneVerificationRequired, 1);
+        return false;
+      }
+      if (phoneProof === 'expired') {
+        phoneVerification.dropToken();
+        refuse(t.emailVerificationExpired, 1);
+        return false;
+      }
+    }
     if (verification.enabled === null) {
       refuse(t.emailVerificationStatusUnavailable);
       return false;
@@ -90,6 +120,10 @@ export function useSubmitReport(options: SubmitReportOptions) {
     if (verification.enabled && verification.proof) {
       request.set('emailVerificationIntentId', verification.proof.intentId);
       request.set('emailVerificationToken', verification.proof.token);
+    }
+    if (phoneVerification.enabled && phoneVerification.proof) {
+      request.set('phoneVerificationIntentId', phoneVerification.proof.intentId);
+      request.set('phoneVerificationToken', phoneVerification.proof.token);
     }
     return request;
   };
@@ -135,6 +169,12 @@ export function useSubmitReport(options: SubmitReportOptions) {
         verification.setError(t.emailVerificationExpired);
         setStep(2);
         return;
+      case 'PHONE_VERIFICATION_REQUIRED':
+        unlock(1);
+        phoneVerification.reset();
+        phoneVerification.setError(t.emailVerificationExpired);
+        setStep(1);
+        return;
       case 'REPORT_CONNECTION_FAILED':
       case 'REPORT_UNAVAILABLE':
         if (!verification.enabled) break;
@@ -152,7 +192,7 @@ export function useSubmitReport(options: SubmitReportOptions) {
     if (pending) {
       submission.refreshClock();
       if (!mayRepeatNow(pending)) return;
-    } else if (step !== lastStep || !emailIsProven()) return;
+    } else if (step !== lastStep || !contactsAreProven()) return;
 
     setError(null);
     if (!attachments.complete) return;

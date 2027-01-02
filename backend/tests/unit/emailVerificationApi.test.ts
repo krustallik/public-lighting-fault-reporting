@@ -175,10 +175,15 @@ class FakeEmailProvider implements EmailVerificationProvider {
 /** In-memory stand-in for the DB-backed switch, so these tests need no database. */
 function memorySettings(enabled: boolean): AppSettingsService {
   let current = enabled;
+  let phone = false;
   return {
     getEmailVerificationEnabled: async () => current,
     setEmailVerificationEnabled: async (next) => {
       current = next;
+    },
+    getPhoneVerificationEnabled: async () => phone,
+    setPhoneVerificationEnabled: async (next) => {
+      phone = next;
     },
     getAusemioForwardingEnabled: async () => false,
     setAusemioForwardingEnabled: async () => {},

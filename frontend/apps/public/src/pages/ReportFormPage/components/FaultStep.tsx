@@ -4,19 +4,22 @@ import { AUSEMIO_FAULT_TYPE_CODES, AUSEMIO_FAULT_TYPE_OTHER } from '@/config/aus
 import type { ReportFormMessages } from '@/i18n/reportFormMessages';
 import { shouldShowOtherFault, type ReportFormValues } from '@/schemas/reportSchema';
 import { normalizePhone } from '@/utils/phone';
+import type { PhoneVerification } from '../hooks/usePhoneVerification';
 import type { SelectedLampState } from '../hooks/useSelectedLamp';
 import styles from '../fields.module.css';
 import { errorAttributes, FieldError } from './FieldError';
+import { PhoneVerificationFields } from './PhoneVerificationFields';
 import { SelectedLamp } from './SelectedLamp';
 
 interface FaultStepProps {
   form: UseFormReturn<ReportFormValues>;
   messages: ReportFormMessages;
   lamp: SelectedLampState;
+  phoneVerification: PhoneVerification;
 }
 
 /** Step 1: the lamp, what is wrong with it and a phone number. */
-export function FaultStep({ form, messages, lamp }: FaultStepProps) {
+export function FaultStep({ form, messages, lamp, phoneVerification }: FaultStepProps) {
   const {
     register,
     setValue,
@@ -33,7 +36,8 @@ export function FaultStep({ form, messages, lamp }: FaultStepProps) {
   const enteredPhone = watch('phone').trim();
   const understoodPhone = normalizePhone(enteredPhone);
   const phone = register('phone', {
-    onChange: () => {
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      phoneVerification.phoneChanged(event.target.value);
       if (errors.phone) void trigger('phone');
     },
   });
@@ -108,6 +112,7 @@ export function FaultStep({ form, messages, lamp }: FaultStepProps) {
         </p>
         <FieldError field="phone" message={errors.phone?.message} />
       </div>
+      {phoneVerification.enabled && <PhoneVerificationFields verification={phoneVerification} messages={messages} />}
     </>
   );
 }

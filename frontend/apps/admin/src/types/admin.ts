@@ -113,10 +113,35 @@ export interface ImportConfirmResult {
   totalRows: number;
 }
 
+export interface MailHealth {
+  works: boolean;
+  from: string;
+  error: 'login' | 'connection' | 'other' | null;
+}
+
+export interface SmsHealth {
+  works: boolean;
+  balance: number | null;
+  currency: string;
+  from: string;
+  error: 'auth' | 'credit' | 'connection' | 'other' | null;
+}
+
+export interface ContactVerificationSettings {
+  email: { enabled: boolean; configured: boolean; health: MailHealth | null };
+  phone: { enabled: boolean; configured: boolean; health: SmsHealth | null };
+}
+
 export interface EmailVerificationSetting {
   enabled: boolean;
   /** Without a mail server set on the server the switch can only be turned off. */
   mailConfigured: boolean;
+}
+
+export interface PhoneVerificationSetting {
+  enabled: boolean;
+  /** Without an SMS gateway set on the server the switch can only be turned off. */
+  smsConfigured: boolean;
 }
 
 export interface AusemioForwardingSetting {

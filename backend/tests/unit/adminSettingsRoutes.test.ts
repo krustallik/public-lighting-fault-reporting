@@ -24,8 +24,8 @@ afterEach(async () => {
   server = undefined;
 });
 
-function fakeSettings(initial: boolean): AppSettingsService & { enabled: boolean } {
-  const state = { enabled: initial };
+function fakeSettings(initial: boolean): AppSettingsService & { enabled: boolean; phoneEnabled: boolean } {
+  const state = { enabled: initial, phoneEnabled: false };
   return Object.assign(state, {
     getAusemioForwardingEnabled: vi.fn(async () => false),
     setAusemioForwardingEnabled: vi.fn(async () => undefined),
@@ -33,6 +33,11 @@ function fakeSettings(initial: boolean): AppSettingsService & { enabled: boolean
     setEmailVerificationEnabled: vi.fn(async (enabled: boolean, options: { mailConfigured: boolean }) => {
       if (enabled && !options.mailConfigured) throw new AppError(409, 'no key');
       state.enabled = enabled;
+    }),
+    getPhoneVerificationEnabled: vi.fn(async () => state.phoneEnabled),
+    setPhoneVerificationEnabled: vi.fn(async (enabled: boolean, options: { smsConfigured: boolean }) => {
+      if (enabled && !options.smsConfigured) throw new AppError(409, 'no sms key');
+      state.phoneEnabled = enabled;
     }),
   });
 }
