@@ -15,6 +15,7 @@ export interface MailHealth {
 
 export interface EmailVerificationProvider {
   sendVerificationCode(message: VerificationEmail): Promise<void>;
+  sendAlertEmail?(to: string, subject: string, text: string): Promise<void>;
   checkHealth?(): Promise<MailHealth>;
 }
 
@@ -73,6 +74,15 @@ export class SmtpEmailVerificationProvider implements EmailVerificationProvider 
     } catch {
       throw new EmailDeliveryError();
     }
+  }
+
+  async sendAlertEmail(to: string, subject: string, text: string): Promise<void> {
+    await this.transport.sendMail({
+      from: this.settings.from,
+      to: { name: '', address: to },
+      subject,
+      text,
+    });
   }
 
   async checkHealth(): Promise<MailHealth> {

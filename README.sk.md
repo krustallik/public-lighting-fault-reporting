@@ -115,6 +115,7 @@ Pre lokálne úpravy portov alebo mapy použite `.env.example`, pre produkciu `.
 | `SMS_API_KEY` (alebo `_FILE`) | API kľúč pre SMS bránu (`seven.io`) na odosielanie SMS OTP kódov | Ak je SMS OTP zapnuté | `<sms-api-kluc>` |
 | `SMS_FROM` | Alfanumerický odosielateľ SMS (max. 11 GSM-7 znakov) | Nie | `Kosice` |
 | `SMS_API_URL` | URL adresa SMS brány | Nie | `https://gateway.seven.io/api/sms` |
+| `ALERT_EMAIL` | E-mailová adresa pre automatické upozornenia pri výpadku externej služby (SMS brána, mapové dlaždice); vyžaduje `SMTP_*` | Nie | `ops@example.sk` |
 | `AUSEMIO_SUBMIT_URL` | Mestský endpoint na hlásenia (`https://...`; predvolene `https://kosice.ausem.io/public_issues`) | Nie | `https://kosice.ausem.io/public_issues` |
 | `AUSEMIO_LIVE_CONFIRM` | Musí mať presnú hodnotu `SEND_REAL_REPORTS`, aby sa dalo v administrácii zapnúť reálne odosielanie do AUSEMIO | Nie | `SEND_REAL_REPORTS` |
 | `BACKUP_DIR` | Priečinok na hostiteľovi pripojený ako `/backups` v kontajneri `backup` | Nie | `/srv/lighting/backups` |

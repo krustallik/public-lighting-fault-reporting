@@ -29,6 +29,7 @@ import { PostgresEmailVerificationStore } from './services/emailVerification/ema
 import { PostgresFaultHistoryStore } from './services/faultHistory/faultHistoryStore.js';
 import type { FaultHistoryStore } from './services/faultHistory/types.js';
 import { createAppSettingsService, type AppSettingsService } from './services/appSettings.service.js';
+import { createServiceHealthMonitor, type ServiceHealthMonitor } from './services/serviceHealthMonitor.js';
 import { createAdminSettingsRouter } from './routes/adminSettings.routes.js';
 import { requireAdmin } from './middleware/requireAdmin.js';
 
@@ -42,6 +43,7 @@ export interface AppOptions {
   appSettings?: AppSettingsService;
   ausemioSubmitter?: AusemioSubmitter;
   reportUploadLimits?: ReportUploadLimits;
+  healthMonitor?: ServiceHealthMonitor;
 }
 
 /** Builds the API without starting the database connection or the background work. */
@@ -125,6 +127,15 @@ export function createApp(env: Record<string, string | undefined> = process.env,
       upload: createReportUpload(forwardingAllowed, options.reportUploadLimits),
     }),
   );
+  const healthMonitor =
+    options.healthMonitor ??
+    createServiceHealthMonitor({
+      mapTileUrl: runtimeConfig.mapTiles.url,
+      alertEmail: runtimeConfig.alerts.email,
+      checkMailHealth: emailProvider?.checkHealth?.bind(emailProvider),
+      checkSmsHealth: smsProvider?.checkHealth?.bind(smsProvider),
+      sendAlertEmail: emailProvider?.sendAlertEmail?.bind(emailProvider),
+    });
   app.use(
     '/api/admin/settings',
     adminHost,
@@ -136,8 +147,7 @@ export function createApp(env: Record<string, string | undefined> = process.env,
       { allowed: forwardingAllowed, target: submitUrl },
       {
         smsConfigured: phoneVerificationService !== undefined,
-        checkMailHealth: emailProvider?.checkHealth?.bind(emailProvider),
-        checkSmsHealth: smsProvider?.checkHealth?.bind(smsProvider),
+        healthMonitor,
       },
     ),
   );

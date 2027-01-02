@@ -3,14 +3,14 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: var(--space-md);
 }
 
-.body {
+.header {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
 }
 
 .card h2 {
@@ -18,40 +18,126 @@
   font-size: 1.1rem;
 }
 
-.channels {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-}
-
-.channel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
-}
-
-.channel:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.ok,
-.warn {
-  margin: 0;
-  font-size: 0.85rem;
-}
-
-.ok {
+.helpButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
   color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
+  border-radius: 50%;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
-.warn {
-  color: var(--color-danger-text, var(--color-error-text));
+.helpButton:hover,
+.helpButton[aria-expanded='true'] {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  border-color: var(--color-primary);
 }
 
-.footerNote {
+.helpButton:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.helpPanel {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-muted);
+  background: var(--color-hover-bg);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+}
+
+.helpPanel p {
   margin: 0;
-  font-size: 0.85rem;
+}
+
+.serviceList {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.serviceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-hover-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.toggleLabel {
+  margin: 0;
+  min-width: 0;
+}
+
+.serviceMeta {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.serviceDetail {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statusPill::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.statusPill[data-state='works'] {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 14%, var(--color-surface));
+}
+
+.statusPill[data-state='warn'] {
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+}
+
+.statusPill[data-state='broken'] {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
+}
+
+.statusPill[data-state='off'] {
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
 }

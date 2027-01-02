@@ -1,35 +1,60 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { adminApi } from '@admin/services/adminApi';
-import type { ContactVerificationSettings, MailHealth, SmsHealth } from '@admin/types/admin';
+import type { ContactVerificationSettings, MailHealth, MapTilesHealth, SmsHealth } from '@admin/types/admin';
 import shared from '@admin/styles/adminShared.module.css';
 import { errorMessage } from '@admin/utils/errorMessage';
 import styles from './EmailVerificationCard.module.css';
 
-function mailStatusText(configured: boolean, health: MailHealth | null): { ok: boolean; text: string } {
-  if (!configured) return { ok: false, text: 'E-mailová služba nie je na serveri nastavená.' };
-  if (!health) return { ok: true, text: 'E-mailová služba je nastavená.' };
-  if (health.works) return { ok: true, text: `E-mail funguje (${health.from}).` };
-  if (health.error === 'login') return { ok: false, text: 'E-mail: prihlásenie na SMTP server zlyhalo.' };
-  if (health.error === 'connection') return { ok: false, text: 'E-mail: nepodarilo sa pripojiť na SMTP server.' };
-  return { ok: false, text: 'E-mail: služba momentálne hlási chybu.' };
+type PillState = 'works' | 'warn' | 'broken' | 'off';
+
+function formatCredit(balance: number, currency: string): string {
+  const formatted = balance.toLocaleString('sk-SK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${formatted} ${currency === 'EUR' ? '€' : currency}`;
 }
 
-function smsStatusText(configured: boolean, health: SmsHealth | null): { ok: boolean; text: string } {
-  if (!configured) return { ok: false, text: 'SMS brána nie je na serveri nastavená.' };
-  if (!health) return { ok: true, text: 'SMS brána je nastavená.' };
+function mailPill(
+  configured: boolean,
+  health: MailHealth | null,
+): { state: PillState; label: string; detail?: string } {
+  if (!configured) return { state: 'off', label: 'Vypnuté', detail: 'SMTP server nie je nastavený.' };
+  if (!health) return { state: 'works', label: 'Nastavené' };
+  if (health.works) return { state: 'works', label: 'Funguje', detail: health.from };
+  if (health.error === 'login') return { state: 'broken', label: 'Nefunguje', detail: 'Prihlásenie na SMTP zlyhalo.' };
+  if (health.error === 'connection')
+    return { state: 'broken', label: 'Nefunguje', detail: 'Nedá sa pripojiť na SMTP.' };
+  return { state: 'broken', label: 'Nefunguje', detail: 'SMTP server hlási chybu.' };
+}
+
+function smsPill(configured: boolean, health: SmsHealth | null): { state: PillState; label: string; detail?: string } {
+  if (!configured) return { state: 'off', label: 'Vypnuté', detail: 'SMS brána nie je nastavená.' };
+  if (!health) return { state: 'works', label: 'Nastavené' };
   if (health.works) {
-    const credit = health.balance !== null ? ` · kredit ${health.balance.toFixed(2)} ${health.currency}` : '';
-    return { ok: true, text: `SMS funguje (${health.from})${credit}.` };
+    const low = health.balance !== null && health.balance < 1;
+    const label = health.balance !== null ? `Funguje · ${formatCredit(health.balance, health.currency)}` : 'Funguje';
+    return { state: low ? 'warn' : 'works', label, detail: `Odosielateľ: ${health.from}` };
   }
-  if (health.error === 'credit') return { ok: false, text: 'SMS: došiel kredit na bráne.' };
-  if (health.error === 'auth') return { ok: false, text: 'SMS: neplatný API kľúč.' };
-  if (health.error === 'connection') return { ok: false, text: 'SMS: nepodarilo sa spojiť s SMS bránou.' };
-  return { ok: false, text: 'SMS: brána momentálne hlási chybu.' };
+  if (health.error === 'credit') return { state: 'broken', label: 'Nefunguje', detail: 'Došiel kredit na SMS bráne.' };
+  if (health.error === 'auth') return { state: 'broken', label: 'Nefunguje', detail: 'Neplatný API kľúč SMS brány.' };
+  if (health.error === 'connection')
+    return { state: 'broken', label: 'Nefunguje', detail: 'Nedá sa spojiť s SMS bránou.' };
+  return { state: 'broken', label: 'Nefunguje', detail: 'SMS brána hlási chybu.' };
 }
 
-/** Runtime switches for one-time e-mail and SMS verification codes on the public report form. */
+function mapPill(health: MapTilesHealth | null | undefined): { state: PillState; label: string; detail?: string } {
+  if (!health) return { state: 'off', label: 'Neoverené' };
+  if (health.works) return { state: 'works', label: 'Funguje', detail: health.provider };
+  return {
+    state: 'broken',
+    label: 'Nefunguje',
+    detail: health.error === 'http' ? `${health.provider} vrátil chybu.` : `${health.provider} je nedostupný.`,
+  };
+}
+
+/** Runtime switches for one-time e-mail/SMS OTP codes and live status of external services. */
 export function EmailVerificationCard() {
+  const helpId = useId();
   const [settings, setSettings] = useState<ContactVerificationSettings | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState<'email' | 'phone' | null>(null);
@@ -85,58 +110,109 @@ export function EmailVerificationCard() {
     }
   };
 
-  const mailStatus = settings ? mailStatusText(settings.email.configured, settings.email.health) : null;
-  const smsStatus = settings ? smsStatusText(settings.phone.configured, settings.phone.health) : null;
+  const mail = settings ? mailPill(settings.email.configured, settings.email.health) : null;
+  const sms = settings ? smsPill(settings.phone.configured, settings.phone.health) : null;
+  const tiles = settings?.mapTiles ? mapPill(settings.mapTiles) : null;
 
   return (
     <section className={`${shared.card} ${styles.card}`} aria-labelledby="contact-verification-heading">
-      <div className={styles.body}>
-        <h2 id="contact-verification-heading">Overenie kontaktov (OTP)</h2>
-        {settings && (
-          <div className={styles.channels}>
-            <div className={styles.channel}>
-              <label
-                className={shared.checkboxRow}
-                title={settings.email.configured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
-              >
-                <input
-                  type="checkbox"
-                  checked={settings.email.enabled}
-                  disabled={saving !== null || (!settings.email.enabled && !settings.email.configured)}
-                  onChange={(event) => void toggleEmail(event.target.checked)}
-                />
-                <span>Overovať e-mail jednorazovým kódom</span>
-              </label>
-              {mailStatus && <p className={mailStatus.ok ? styles.ok : styles.warn}>{mailStatus.text}</p>}
-            </div>
-
-            <div className={styles.channel}>
-              <label
-                className={shared.checkboxRow}
-                title={settings.phone.configured ? undefined : 'Na serveri ešte nie je nastavená SMS brána'}
-              >
-                <input
-                  type="checkbox"
-                  checked={settings.phone.enabled}
-                  disabled={saving !== null || (!settings.phone.enabled && !settings.phone.configured)}
-                  onChange={(event) => void togglePhone(event.target.checked)}
-                />
-                <span>Overovať telefónne číslo SMS kódom</span>
-              </label>
-              {smsStatus && <p className={smsStatus.ok ? styles.ok : styles.warn}>{smsStatus.text}</p>}
-            </div>
-          </div>
-        )}
-        {error && (
-          <p className={shared.error} role="alert">
-            {error}
-          </p>
-        )}
-        {!settings && !loadFailed && <p>Načítavam…</p>}
+      <div className={styles.header}>
+        <h2 id="contact-verification-heading">Overenie kontaktov a stav služieb</h2>
+        <button
+          type="button"
+          className={styles.helpButton}
+          aria-expanded={helpOpen}
+          aria-controls={helpId}
+          aria-label="Nápoveda: Overenie kontaktov a stav služieb"
+          title={helpOpen ? 'Skryť vysvetlenie' : 'Zobraziť vysvetlenie'}
+          onClick={() => setHelpOpen((open) => !open)}
+        >
+          ?
+        </button>
       </div>
-      <p className={`${shared.muted} ${styles.footerNote}`}>
-        Formát telefónu aj e-mailu sa kontroluje vždy. Prepínače zapínajú dodatočné 6-miestne jednorazové kódy.
-      </p>
+
+      {helpOpen && (
+        <div id={helpId} className={styles.helpPanel}>
+          <p>Formát telefónu aj e-mailu sa kontroluje vždy. Prepínače zapínajú dodatočné 6-miestne jednorazové kódy.</p>
+          <p>
+            Server pravidelne kontroluje dostupnosť SMTP, SMS brány a mapových podkladov.
+            {settings?.alertEmailConfigured
+              ? ' Pri výpadku externej služby automaticky odošle upozornenie na e-mail správcu (ALERT_EMAIL).'
+              : ' Ak správca nastaví ALERT_EMAIL na serveri, pri výpadku dostane automatické upozornenie e-mailom.'}
+          </p>
+        </div>
+      )}
+
+      {settings && mail && sms && (
+        <div className={styles.serviceList}>
+          <div className={styles.serviceRow}>
+            <label
+              className={`${shared.checkboxRow} ${styles.toggleLabel}`}
+              title={settings.email.configured ? undefined : 'Na serveri ešte nie je nastavené odosielanie e-mailov'}
+            >
+              <input
+                type="checkbox"
+                checked={settings.email.enabled}
+                disabled={saving !== null || (!settings.email.enabled && !settings.email.configured)}
+                onChange={(event) => void toggleEmail(event.target.checked)}
+              />
+              <span>Overovať e-mail jednorazovým kódom</span>
+            </label>
+            <span className={styles.statusPill} data-state={mail.state}>
+              {mail.label}
+            </span>
+            {mail.detail && (
+              <p className={`${mail.state === 'broken' ? shared.error : shared.muted} ${styles.serviceDetail}`}>
+                {mail.detail}
+              </p>
+            )}
+          </div>
+
+          <div className={styles.serviceRow}>
+            <label
+              className={`${shared.checkboxRow} ${styles.toggleLabel}`}
+              title={settings.phone.configured ? undefined : 'Na serveri ešte nie je nastavená SMS brána'}
+            >
+              <input
+                type="checkbox"
+                checked={settings.phone.enabled}
+                disabled={saving !== null || (!settings.phone.enabled && !settings.phone.configured)}
+                onChange={(event) => void togglePhone(event.target.checked)}
+              />
+              <span>Overovať telefónne číslo SMS kódom</span>
+            </label>
+            <span className={styles.statusPill} data-state={sms.state}>
+              {sms.label}
+            </span>
+            {sms.detail && (
+              <p className={`${sms.state === 'broken' ? shared.error : shared.muted} ${styles.serviceDetail}`}>
+                {sms.detail}
+              </p>
+            )}
+          </div>
+
+          {tiles && (
+            <div className={styles.serviceRow}>
+              <div className={styles.serviceMeta}>
+                <strong>Mapové podklady</strong>
+                {tiles.detail && (
+                  <span className={tiles.state === 'broken' ? shared.error : shared.muted}>{tiles.detail}</span>
+                )}
+              </div>
+              <span className={styles.statusPill} data-state={tiles.state}>
+                {tiles.label}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p className={shared.error} role="alert">
+          {error}
+        </p>
+      )}
+      {!settings && !loadFailed && <p>Načítavam…</p>}
     </section>
   );
 }

@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import { logAdminActivity } from '../services/adminActivity.service.js';
 import type { AppSettingsService } from '../services/appSettings.service.js';
-import type { MailHealth } from '../services/emailVerification/emailVerificationProvider.js';
-import type { SmsHealth } from '../services/emailVerification/smsVerificationProvider.js';
+import type { ServiceHealthMonitor } from '../services/serviceHealthMonitor.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -18,8 +17,7 @@ export interface ForwardingSettingOptions {
 
 export interface VerificationHealthOptions {
   smsConfigured?: boolean;
-  checkMailHealth?: () => Promise<MailHealth>;
-  checkSmsHealth?: () => Promise<SmsHealth>;
+  healthMonitor?: ServiceHealthMonitor;
 }
 
 function readBooleanBody(body: unknown): boolean {
@@ -89,17 +87,18 @@ export function createAdminSettingsRouter(
   router.get(
     '/contact-verification',
     asyncHandler(async (_request, response) => {
-      const [emailEnabled, phoneEnabled, mailHealth, smsHealth] = await Promise.all([
+      const [emailEnabled, phoneEnabled, health] = await Promise.all([
         settings.getEmailVerificationEnabled(),
         settings.getPhoneVerificationEnabled(),
-        mailConfigured && verification.checkMailHealth ? verification.checkMailHealth() : Promise.resolve(null),
-        smsConfigured && verification.checkSmsHealth ? verification.checkSmsHealth() : Promise.resolve(null),
+        verification.healthMonitor ? verification.healthMonitor.checkAll() : Promise.resolve(null),
       ]);
       response.json({
         success: true,
         data: {
-          email: { enabled: emailEnabled, configured: mailConfigured, health: mailHealth },
-          phone: { enabled: phoneEnabled, configured: smsConfigured, health: smsHealth },
+          email: { enabled: emailEnabled, configured: mailConfigured, health: health?.mail ?? null },
+          phone: { enabled: phoneEnabled, configured: smsConfigured, health: health?.sms ?? null },
+          mapTiles: health?.mapTiles ?? null,
+          alertEmailConfigured: verification.healthMonitor?.alertEmailConfigured ?? false,
         },
       });
     }),

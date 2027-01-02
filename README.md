@@ -115,6 +115,7 @@ Copy `.env.example` for local port/map overrides, or `.env.production.example` f
 | `SMS_API_KEY` (or `_FILE`) | API key for the SMS gateway (`seven.io`) used for phone OTP codes | If SMS OTP enabled | `<sms-api-key>` |
 | `SMS_FROM` | Alphanumeric SMS sender ID (up to 11 GSM-7 chars) | No | `Kosice` |
 | `SMS_API_URL` | SMS gateway endpoint URL | No | `https://gateway.seven.io/api/sms` |
+| `ALERT_EMAIL` | E-mail address notified automatically when an external service (SMS gateway, map tiles) fails; requires `SMTP_*` | No | `ops@example.sk` |
 | `AUSEMIO_SUBMIT_URL` | Municipal reporting endpoint (`https://...`; defaults to `https://kosice.ausem.io/public_issues`) | No | `https://kosice.ausem.io/public_issues` |
 | `AUSEMIO_LIVE_CONFIRM` | Must equal exact literal `SEND_REAL_REPORTS` to allow enabling real AUSEMIO forwarding in admin | No | `SEND_REAL_REPORTS` |
 | `BACKUP_DIR` | Host directory mounted at `/backups` in `backup` | No | `/srv/lighting/backups` |

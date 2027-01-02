@@ -25,6 +25,8 @@ beforeEach(() => {
       configured: true,
       health: { works: true, balance: 0.5, currency: 'EUR', from: 'Kosice', error: null },
     },
+    mapTiles: { works: true, provider: 'tile.openstreetmap.org', error: null },
+    alertEmailConfigured: true,
   });
 });
 
@@ -32,7 +34,7 @@ const emailLabel = 'Overovať e-mail jednorazovým kódom';
 const phoneLabel = 'Overovať telefónne číslo SMS kódom';
 
 describe('EmailVerificationCard', () => {
-  it('shows both email and SMS OTP switches with live status and saves toggles', async () => {
+  it('shows colored status pills, map tiles status, collapsible help, and saves toggles', async () => {
     setEmailVerificationSetting.mockResolvedValue({ enabled: true, mailConfigured: true });
     setPhoneVerificationSetting.mockResolvedValue({ enabled: true, smsConfigured: true });
     const user = userEvent.setup();
@@ -43,8 +45,16 @@ describe('EmailVerificationCard', () => {
     const phoneToggle = screen.getByRole('checkbox', { name: phoneLabel }) as HTMLInputElement;
     expect(emailToggle.checked).toBe(false);
     expect(phoneToggle.checked).toBe(false);
-    expect(screen.getByText(/E-mail funguje \(hlasenia@example\.test\)/)).toBeTruthy();
-    expect(screen.getByText(/SMS funguje \(Kosice\) · kredit 0\.50 EUR/)).toBeTruthy();
+    expect(screen.getByText('hlasenia@example.test')).toBeTruthy();
+    expect(screen.getByText('Odosielateľ: Kosice')).toBeTruthy();
+    expect(screen.getByText('Mapové podklady')).toBeTruthy();
+    expect(screen.getByText('tile.openstreetmap.org')).toBeTruthy();
+
+    // Helper text stays hidden behind the "?" toggle until clicked.
+    expect(screen.queryByText(/Formát telefónu aj e-mailu/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Nápoveda/ }));
+    expect(screen.getByText(/Formát telefónu aj e-mailu/)).toBeTruthy();
+    expect(screen.getByText(/ALERT_EMAIL/)).toBeTruthy();
 
     await user.click(emailToggle);
     await waitFor(() => expect(setEmailVerificationSetting).toHaveBeenCalledWith(true));
